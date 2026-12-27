@@ -171,3 +171,181 @@ test("starts a new session after thirty minutes of inactivity", async () => {
     Date.now = originalNow;
   }
 });
+
+test("automatically tracks outbound links and file downloads without query strings", async () => {
+  const originalDocument = globalThis.document;
+  const originalAddEventListener = globalThis.addEventListener;
+  const originalRemoveEventListener = globalThis.removeEventListener;
+  const listeners = {};
+  globalThis.document = {
+    addEventListener: (name, handler) => {
+      listeners[name] = handler;
+    },
+    removeEventListener: () => {},
+  };
+  globalThis.addEventListener = (name, handler) => {
+    listeners[name] = handler;
+  };
+  globalThis.removeEventListener = () => {};
+
+  try {
+    const { client } = createClient();
+    const file = {
+      href: "https://cdn.example.test/reports/annual.pdf?token=private",
+      download: "",
+      hasAttribute: () => false,
+    };
+    const outbound = {
+      href: "https://external.example.test/guide?email=private",
+      download: "",
+      hasAttribute: () => false,
+    };
+    const targetFor = (anchor) => ({
+      nodeType: 1,
+      closest: (selector) =>
+        selector === "[data-aster-ignore]" ? null : selector === "a" ? anchor : null,
+    });
+
+    listeners.click({ target: targetFor(file) });
+    listeners.click({ target: targetFor(outbound) });
+
+    const events = client.queue;
+    assert.equal(events[0].event_name, "File Download");
+    assert.equal(events[0].properties.file_name, "annual.pdf");
+    assert.equal(events[0].properties.url, "https://cdn.example.test/reports/annual.pdf");
+    assert.equal(events[1].event_name, "Outbound Link: Click");
+    assert.equal(events[1].properties.domain, "external.example.test");
+    assert.equal(events[1].properties.url, "https://external.example.test/guide");
+    assert.ok(events.every((event) => !JSON.stringify(event).includes("private")));
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+    if (originalAddEventListener === undefined) delete globalThis.addEventListener;
+    else globalThis.addEventListener = originalAddEventListener;
+    if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
+  }
+});
+
+test("automatically tracks form metadata without collecting field values", async () => {
+  const originalDocument = globalThis.document;
+  const originalAddEventListener = globalThis.addEventListener;
+  const originalRemoveEventListener = globalThis.removeEventListener;
+  const listeners = {};
+  globalThis.document = {
+    addEventListener: (name, handler) => {
+      listeners[name] = handler;
+    },
+    removeEventListener: () => {},
+  };
+  globalThis.addEventListener = (name, handler) => {
+    listeners[name] = handler;
+  };
+  globalThis.removeEventListener = () => {};
+
+  try {
+    const { client } = createClient();
+    const form = {
+      nodeType: 1,
+      id: "signup",
+      name: "newsletter",
+      method: "post",
+      action: "https://www.example.com/signup?email=private",
+      closest: (selector) => (selector === "form" ? form : null),
+    };
+
+    listeners.submit({ target: form });
+
+    assert.equal(client.queue[0].event_name, "Form Submission");
+    assert.deepEqual(client.queue[0].properties, {
+      form_id: "signup",
+      form_name: "newsletter",
+      form_method: "POST",
+      form_action: "https://www.example.com/signup",
+    });
+    assert.ok(!JSON.stringify(client.queue[0]).includes("private"));
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+    if (originalAddEventListener === undefined) delete globalThis.addEventListener;
+    else globalThis.addEventListener = originalAddEventListener;
+    if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
+  }
+});
+
+test("tracks scroll depth thresholds once per pageview", async () => {
+  const originalDocument = globalThis.document;
+  const originalAddEventListener = globalThis.addEventListener;
+  const originalRemoveEventListener = globalThis.removeEventListener;
+  const listeners = {};
+  const fakeDocument = {
+    documentElement: { scrollHeight: 1_000, clientHeight: 500, scrollTop: 0 },
+    defaultView: { scrollY: 0 },
+    addEventListener: (name, handler) => {
+      listeners[name] = handler;
+    },
+    removeEventListener: () => {},
+  };
+  globalThis.document = fakeDocument;
+  globalThis.addEventListener = (name, handler) => {
+    listeners[name] = handler;
+  };
+  globalThis.removeEventListener = () => {};
+
+  try {
+    const { client } = createClient();
+    client.pageview();
+    for (const scrollY of [150, 300, 400, 500]) {
+      fakeDocument.defaultView.scrollY = scrollY;
+      listeners.scroll();
+    }
+
+    assert.deepEqual(
+      client.queue
+        .filter((event) => event.event_name === "Scroll Depth")
+        .map((event) => event.properties.percent),
+      [25, 50, 75, 100],
+    );
+
+    client.pageview();
+    fakeDocument.defaultView.scrollY = 150;
+    listeners.scroll();
+    assert.equal(
+      client.queue.filter((event) => event.event_name === "Scroll Depth").length,
+      5,
+    );
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+    if (originalAddEventListener === undefined) delete globalThis.addEventListener;
+    else globalThis.addEventListener = originalAddEventListener;
+    if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
+  }
+});
+
+test("can disable automatic event capture", async () => {
+  const originalDocument = globalThis.document;
+  const listeners = {};
+  globalThis.document = {
+    addEventListener: (name, handler) => {
+      listeners[name] = handler;
+    },
+    removeEventListener: () => {},
+  };
+
+  try {
+    const { client } = createClient({ autoCapture: false });
+    assert.equal(listeners.click, undefined);
+    assert.equal(listeners.submit, undefined);
+    assert.equal(client.autoCapture, false);
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
