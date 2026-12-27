@@ -100,7 +100,7 @@ pub struct TopItem {
 }
 
 #[derive(Debug)]
-enum AnalyticsError {
+pub(crate) enum AnalyticsError {
     Unauthorized,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
