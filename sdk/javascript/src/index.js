@@ -2,6 +2,8 @@ const MAX_BATCH_SIZE = 100;
 const MAX_BATCH_BYTES = 240 * 1024;
 const MAX_QUEUE_SIZE = 1_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1_000;
+const SCROLL_DEPTH_THRESHOLDS = [25, 50, 75, 100];
+const DOWNLOAD_EXTENSION = /\\.(?:pdf|zip|csv|tsv|doc|docx|xls|xlsx|ppt|pptx|txt|rtf|mp3|mp4|wav|ogg|mov|avi|epub|ics|dmg|exe|msi|apk|tar|gz|7z|rar)$/i;
 
 function createId() {
   const cryptoApi = globalThis.crypto;
@@ -79,6 +81,7 @@ export class AsterClient {
     fetcher = globalThis.fetch?.bind(globalThis),
     contextProvider = readPageContext,
     onError = () => {},
+    autoCapture = true,
   } = {}) {
     if (typeof apiKey !== "string" || apiKey.trim() === "") {
       throw new TypeError("apiKey is required");
@@ -94,6 +97,9 @@ export class AsterClient {
     }
     if (typeof contextProvider !== "function") {
       throw new TypeError("contextProvider must be a function");
+    }
+    if (typeof autoCapture !== "boolean") {
+      throw new TypeError("autoCapture must be a boolean");
     }
     if (typeof onError !== "function") {
       throw new TypeError("onError must be a function");
@@ -116,6 +122,9 @@ export class AsterClient {
     this.contextProvider = contextProvider;
     this.campaignContext = {};
     this.onError = onError;
+    this.autoCapture = autoCapture;
+    this.pageviewActive = false;
+    this.scrollDepths = new Set();
     this.queue = [];
     this.inFlightCount = 0;
     this.flushPromise = null;
@@ -130,11 +139,89 @@ export class AsterClient {
       }
     };
 
+    this.handleClick = (event) => {
+      const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
+      if (!target || target.closest?.("[data-aster-ignore]")) return;
+      const anchor = target.closest?.("a");
+      if (!anchor) return;
+
+      const href = anchor.href || anchor.getAttribute?.("href");
+      if (!href) return;
+      let url;
+      try {
+        url = new URL(href, globalThis.location?.href || "http://localhost");
+      } catch {
+        return;
+      }
+      if (url.protocol !== "http:" && url.protocol !== "https:") return;
+
+      const safeUrl = url.origin + url.pathname;
+      const fileName = url.pathname.split("/").filter(Boolean).pop() || "";
+      if (anchor.hasAttribute?.("download") || DOWNLOAD_EXTENSION.test(url.pathname)) {
+        this.track("File Download", {
+          file_name: anchor.download || fileName,
+          url: safeUrl,
+        });
+        return;
+      }
+
+      const currentOrigin = globalThis.location?.origin || "http://localhost";
+      if (url.origin !== currentOrigin) {
+        this.track("Outbound Link: Click", {
+          url: safeUrl,
+          domain: url.hostname,
+        });
+      }
+    };
+    this.handleFormSubmit = (event) => {
+      const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
+      const form = target?.closest?.("form");
+      if (!form || form.closest?.("[data-aster-ignore]")) return;
+
+      let action;
+      try {
+        action = new URL(form.action || globalThis.location?.href || "http://localhost");
+      } catch {
+        action = new URL(globalThis.location?.href || "http://localhost");
+      }
+      this.track("Form Submission", {
+        form_id: form.id || null,
+        form_name: form.name || null,
+        form_method: (form.method || "get").toUpperCase(),
+        form_action: action.origin + action.pathname,
+      });
+    };
+    this.handleScroll = () => {
+      if (!this.pageviewActive || this.destroyed) return;
+      const document = globalThis.document;
+      const root = document?.documentElement;
+      const viewport = globalThis.innerHeight || root?.clientHeight || 0;
+      const scrollTop =
+        globalThis.scrollY || document?.defaultView?.scrollY || root?.scrollTop || 0;
+      const scrollableHeight = (root?.scrollHeight || 0) - viewport;
+      const percent =
+        scrollableHeight <= 0
+          ? 100
+          : Math.min(100, Math.floor((scrollTop / scrollableHeight) * 100));
+
+      for (const threshold of SCROLL_DEPTH_THRESHOLDS) {
+        if (percent >= threshold && !this.scrollDepths.has(threshold)) {
+          this.scrollDepths.add(threshold);
+          this.track("Scroll Depth", { percent: threshold });
+        }
+      }
+    };
+
     globalThis.addEventListener?.("pagehide", this.handlePageHide);
     globalThis.document?.addEventListener?.(
       "visibilitychange",
       this.handleVisibilityChange,
     );
+    if (autoCapture) {
+      globalThis.document?.addEventListener?.("click", this.handleClick, true);
+      globalThis.document?.addEventListener?.("submit", this.handleFormSubmit, true);
+      globalThis.addEventListener?.("scroll", this.handleScroll, { passive: true });
+    }
 
     if (flushInterval > 0) {
       this.flushTimer = globalThis.setInterval(() => {
@@ -195,6 +282,8 @@ export class AsterClient {
   }
 
   pageview(properties = {}) {
+    this.pageviewActive = true;
+    this.scrollDepths.clear();
     return this.track("pageview", properties);
   }
 
@@ -268,6 +357,11 @@ export class AsterClient {
       "visibilitychange",
       this.handleVisibilityChange,
     );
+    if (this.autoCapture) {
+      globalThis.document?.removeEventListener?.("click", this.handleClick, true);
+      globalThis.document?.removeEventListener?.("submit", this.handleFormSubmit, true);
+      globalThis.removeEventListener?.("scroll", this.handleScroll);
+    }
     if (flush) {
       await this.flush();
     }
