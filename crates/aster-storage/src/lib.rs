@@ -2,6 +2,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use http_body_util::{BodyExt, Full};
 use hyper::{
     Request, StatusCode, Uri,
@@ -203,6 +204,35 @@ pub enum StorageError {
     ClickHouseRejected { status: StatusCode, body: String },
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Organization {
+    pub id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Project {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub domain: Option<String>,
+    pub platform: String,
+    pub timezone: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ApiKeyInfo {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub key_prefix: String,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
@@ -216,6 +246,87 @@ impl PostgresStore {
             .await?;
 
         Ok(Self { pool })
+    }
+
+    pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
+        Ok(sqlx::query_as::<_, Organization>(
+            "SELECT id, name, slug, created_at FROM organizations ORDER BY created_at, name",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_organization(
+        &self,
+        name: &str,
+        slug: &str,
+    ) -> Result<Organization, StorageError> {
+        Ok(sqlx::query_as::<_, Organization>(
+            "INSERT INTO organizations (name, slug) VALUES ($1, $2) RETURNING id, name, slug, created_at",
+        )
+        .bind(name)
+        .bind(slug)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_projects(
+        &self,
+        organization_id: Uuid,
+    ) -> Result<Vec<Project>, StorageError> {
+        Ok(sqlx::query_as::<_, Project>(
+            "SELECT id, organization_id, name, domain, platform, timezone, created_at FROM projects WHERE organization_id = $1 ORDER BY created_at, name",
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_project(
+        &self,
+        organization_id: Uuid,
+        name: &str,
+        domain: Option<&str>,
+        platform: &str,
+        timezone: &str,
+    ) -> Result<Project, StorageError> {
+        Ok(sqlx::query_as::<_, Project>(
+            "INSERT INTO projects (organization_id, name, domain, platform, timezone) VALUES ($1, $2, $3, $4, $5) RETURNING id, organization_id, name, domain, platform, timezone, created_at",
+        )
+        .bind(organization_id)
+        .bind(name)
+        .bind(domain)
+        .bind(platform)
+        .bind(timezone)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_api_key(
+        &self,
+        project_id: Uuid,
+        raw_key: &str,
+    ) -> Result<ApiKeyInfo, StorageError> {
+        let key_prefix = raw_key.chars().take(16).collect::<String>();
+        let key_hash = hash_api_key(raw_key);
+        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+            "INSERT INTO api_keys (project_id, key_prefix, key_hash) VALUES ($1, $2, $3) RETURNING id, project_id, key_prefix, created_at, last_used_at, revoked_at",
+        )
+        .bind(project_id)
+        .bind(key_prefix)
+        .bind(key_hash)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn revoke_api_key(&self, key_id: Uuid) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id",
+        )
+        .bind(key_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
     }
 
     /// Validate a raw API key and atomically update its last-used timestamp.
