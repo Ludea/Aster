@@ -1,0 +1,57 @@
+# JavaScript browser SDK
+
+The browser SDK is published from `sdk/javascript` as `@aster-analytics/browser`.
+It sends batches to `POST /api/v1/events` using a project ingestion key.
+
+## Provision a project
+
+Use the trusted server-side control-plane API to create an organization, project
+and project API key. Follow [the control-plane guide](control-plane.md). Never
+expose `ASTER_ADMIN_TOKEN` to a browser.
+
+Configure the API's `ASTER_CORS_ORIGINS` with the exact origin serving the
+browser application when the API is cross-origin.
+
+## Install and initialize
+
+```sh
+npm install @aster-analytics/browser
+```
+
+```js
+import { AsterClient } from "@aster-analytics/browser";
+
+const analytics = new AsterClient({
+  apiKey: "ast_live_...",
+  endpoint: "https://analytics.example.com/api/v1/events",
+});
+
+analytics.pageview();
+analytics.track("signup", { plan: "pro" });
+```
+
+For a same-origin API, `endpoint` can be omitted. For a single-page application,
+call `pageview()` after each successful route change.
+
+## Batching and lifecycle
+
+- The default batch threshold is 10 events.
+- The default periodic flush interval is 5 seconds.
+- A batch contains at most 100 events, matching the API limit.
+- The SDK flushes when the page becomes hidden or receives `pagehide`.
+- Call `await analytics.flush()` to explicitly send queued events.
+- Call `await analytics.destroy()` to stop timers and listeners and flush the
+  remaining queue.
+
+Failed batches are returned to the front of the in-memory queue. The SDK does
+not persist queued events across reloads.
+
+## Privacy defaults
+
+The SDK does not write cookies or browser storage. Its default `distinctId`
+and `sessionId` are generated in memory and change when the SDK instance is
+recreated. An application may pass its own pseudonymous identifiers, but should
+do so only with an appropriate privacy and consent basis.
+
+The SDK collects page hostname, path, title, referrer hostname and screen width.
+It does not collect IP addresses, use fingerprinting, or read browser storage.
