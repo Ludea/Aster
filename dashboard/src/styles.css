@@ -380,3 +380,12 @@
     flex: 1;
   }
 }
+
+.aster-dashboard .goal-event {
+  display: block;
+  overflow: hidden;
+  color: #81919f;
+  font-size: 10px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
