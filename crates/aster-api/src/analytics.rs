@@ -1,7 +1,7 @@
 use crate::{auth::bearer_token, ingestion::AppState};
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -634,6 +634,7 @@ struct GoalRevenueRow {
 pub(crate) enum AnalyticsError {
     Unauthorized,
     Forbidden,
+    NotFound,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -648,6 +649,7 @@ impl IntoResponse for AnalyticsError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
+            Self::NotFound => (StatusCode::NOT_FOUND, "annotation not found".to_owned()),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "API key does not allow analytics queries".to_owned(),
@@ -665,12 +667,11 @@ impl IntoResponse for AnalyticsError {
     }
 }
 
-async fn authenticate_project(
+async fn authenticate_read_api_key(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-
     let api_key = state
         .postgres
         .authenticate_api_key(token)
@@ -680,6 +681,13 @@ async fn authenticate_project(
         return Err(AnalyticsError::Forbidden);
     }
     Ok(api_key.project_id)
+}
+
+async fn authenticate_project(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Uuid, AnalyticsError> {
+    authenticate_read_api_key(state, headers).await
 }
 
 fn resolve_date_range(
@@ -781,6 +789,61 @@ fn fill_timeseries(
     }
 
     filled
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAnnotationRequest {
+    date: NaiveDate,
+    label: String,
+}
+
+pub async fn annotations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    Ok(Json(
+        state
+            .postgres
+            .list_annotations(project_id, from, to)
+            .await?,
+    ))
+}
+
+pub async fn create_annotation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateAnnotationRequest>,
+) -> Result<(StatusCode, Json<aster_storage::AnalyticsAnnotation>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let label = input.label.trim();
+    if label.is_empty() || label.len() > 160 {
+        return Err(AnalyticsError::Invalid("label must contain 1 to 160 bytes"));
+    }
+    let annotation = state
+        .postgres
+        .create_annotation(project_id, input.date, label)
+        .await?;
+    Ok((StatusCode::CREATED, Json(annotation)))
+}
+
+pub async fn delete_annotation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(annotation_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .delete_annotation(project_id, annotation_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn realtime(

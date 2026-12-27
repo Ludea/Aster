@@ -5,9 +5,9 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals,
-    operating_systems, properties, property_values, realtime, regions, summary, timeseries,
-    top_events, top_pages, top_referrers,
+    annotations, browsers, campaigns, cities, countries, create_annotation, delete_annotation,
+    devices, entry_pages, exit_pages, goals, operating_systems, properties, property_values,
+    realtime, regions, summary, timeseries, top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -121,6 +121,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/countries", get(countries))
         .route("/api/v1/analytics/regions", get(regions))
         .route("/api/v1/analytics/cities", get(cities))
+        .route(
+            "/api/v1/analytics/annotations",
+            get(annotations).post(create_annotation),
+        )
+        .route(
+            "/api/v1/analytics/annotations/{annotation_id}",
+            delete(delete_annotation),
+        )
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))

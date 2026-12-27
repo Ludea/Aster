@@ -239,3 +239,14 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Analytics annotations
+
+`GET /api/v1/analytics/annotations` lists project annotations within the
+selected date range. Create one with
+`POST /api/v1/analytics/annotations` and a JSON body containing an ISO date
+and a label (1–160 bytes). Delete an annotation with
+`DELETE /api/v1/analytics/annotations/{annotation_id}`. Annotations are
+project-scoped, stored in PostgreSQL and shown as markers on the daily
+pageviews chart.
