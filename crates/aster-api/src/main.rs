@@ -6,7 +6,7 @@ mod ingestion;
 
 use analytics::{
     browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals,
-    operating_systems, properties, property_values, realtime, regions, summary, timeseries,
+    operating_systems, properties, property_values, realtime, regions, site_search, summary, timeseries,
     top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
