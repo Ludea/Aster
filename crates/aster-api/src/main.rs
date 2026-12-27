@@ -1,7 +1,7 @@
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
-use axum::{routing::get, Json, Router};
+use axum::{Json, Router, routing::get};
 use std::net::SocketAddr;
 use tracing_subscriber::EnvFilter;
 
@@ -9,8 +9,8 @@ use tracing_subscriber::EnvFilter;
 async fn main() -> anyhow::Result<()> {
     let settings = Settings::from_env().context("failed to load Aster configuration")?;
 
-    let filter = EnvFilter::try_new(&settings.log_filter)
-        .unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter =
+        EnvFilter::try_new(&settings.log_filter).unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let app = Router::new()
