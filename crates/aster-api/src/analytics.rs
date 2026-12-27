@@ -480,7 +480,10 @@ mod tests {
             limit: None,
             offset: None,
         };
-        assert_eq!(resolve_date_range(&single_day, today).unwrap(), (today, today));
+        assert_eq!(
+            resolve_date_range(&single_day, today).unwrap(),
+            (today, today)
+        );
 
         let maximum = AnalyticsQuery {
             from: Some(today - Duration::days(364)),
@@ -528,7 +531,10 @@ mod tests {
         let filled = fill_timeseries(Vec::new(), from, to);
 
         assert_eq!(
-            filled.iter().map(|point| point.date.as_str()).collect::<Vec<_>>(),
+            filled
+                .iter()
+                .map(|point| point.date.as_str())
+                .collect::<Vec<_>>(),
             ["2024-02-28", "2024-02-29", "2024-03-01"]
         );
     }
