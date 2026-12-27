@@ -1,4 +1,5 @@
 const MAX_BATCH_SIZE = 100;
+const MAX_BATCH_BYTES = 240 * 1024;
 const MAX_QUEUE_SIZE = 1_000;
 
 function createId() {
@@ -181,9 +182,21 @@ export class AsterClient {
 
     this.flushPromise = (async () => {
       while (this.queue.length > 0) {
-        const batch = this.queue.splice(0, MAX_BATCH_SIZE);
+        const batch = [];
+        let body = "";
+        while (this.queue.length > 0 && batch.length < MAX_BATCH_SIZE) {
+          const candidate = [...batch, this.queue[0]];
+          const candidateBody = JSON.stringify({ events: candidate });
+          if (utf8Length(candidateBody) > MAX_BATCH_BYTES) {
+            if (batch.length === 0) {
+              throw new RangeError("a single event exceeds the Aster request size budget");
+            }
+            break;
+          }
+          batch.push(this.queue.shift());
+          body = candidateBody;
+        }
         this.inFlightCount += batch.length;
-        const body = JSON.stringify({ events: batch });
 
         try {
           const response = await this.fetcher(this.endpoint, {
