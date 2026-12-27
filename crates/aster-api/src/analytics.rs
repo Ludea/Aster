@@ -391,7 +391,7 @@ FORMAT JSONEachRow
 
 
 const REGIONS_QUERY: &str = r#"
-SELECT region AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+SELECT concat(region, ' (', country_code, ')') AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -403,17 +403,15 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND ({country:String} = '' OR country_code = {country:String})
-  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview' AND region != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
-GROUP BY region ORDER BY pageviews DESC, value ASC LIMIT 100
+GROUP BY region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
 const CITIES_QUERY: &str = r#"
-SELECT city AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+SELECT concat(city, ', ', region, ', ', country_code) AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -430,7 +428,7 @@ WHERE project_id = {project_id:UUID}
   AND event_name = 'pageview' AND city != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
-GROUP BY city ORDER BY pageviews DESC, value ASC LIMIT 100
+GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
