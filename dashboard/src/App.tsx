@@ -765,14 +765,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 title="Entry pages"
                 items={analytics.entryPages}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <SessionPageList
                 title="Exit pages"
                 items={analytics.exitPages}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <CampaignList
