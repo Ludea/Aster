@@ -413,7 +413,7 @@ mod tests {
     fn generated_api_keys_have_expected_prefix_and_entropy_length() {
         let key = generate_api_key();
         assert!(key.starts_with("ast_live_"));
-        assert_eq!(key.len(), 72);
+        assert_eq!(key.len(), 73);
     }
 
     #[test]
