@@ -98,6 +98,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
     import.meta.env.VITE_ASTER_API_BASE_URL ??
     ""
   ).replace(/\/+$/, "");
+  const projectApiKey = apiKey ?? import.meta.env.VITE_ASTER_PROJECT_API_KEY ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
