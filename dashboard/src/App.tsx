@@ -8,6 +8,8 @@ type AnalyticsFilters = {
   source: string;
   campaign: string;
   pathname: string;
+  country: string;
+  region: string;
 };
 
 const EMPTY_FILTERS: AnalyticsFilters = {
@@ -17,6 +19,8 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   source: "",
   campaign: "",
   pathname: "",
+  country: "",
+  region: "",
 };
 
 type Health = {
@@ -1037,6 +1041,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     ["source", "Referrer source", "example.com"],
                     ["campaign", "UTM campaign", "spring-launch"],
                     ["pathname", "Page path", "/pricing"],
+                    ["country", "Country code", "FR"],
+                    ["region", "Region", "Île-de-France"],
                   ] as const
                 ).map(([key, label, placeholder]) => (
                   <label key={key}>
