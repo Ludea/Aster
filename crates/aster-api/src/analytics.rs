@@ -2,7 +2,7 @@ use crate::{auth::bearer_token, ingestion::AppState};
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, NaiveDate, Utc};
