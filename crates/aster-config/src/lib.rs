@@ -17,7 +17,11 @@ pub struct ConfigError {
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "environment variable {} cannot be empty", self.variable)
+        write!(
+            formatter,
+            "environment variable {} cannot be empty",
+            self.variable
+        )
     }
 }
 
@@ -28,7 +32,10 @@ impl Settings {
         let settings = Self {
             bind_addr: value("ASTER_BIND_ADDR", "0.0.0.0:8080"),
             log_filter: value("ASTER_LOG_FILTER", "info"),
-            postgres_url: value("ASTER_POSTGRES_URL", "postgres://aster:aster@localhost:5432/aster"),
+            postgres_url: value(
+                "ASTER_POSTGRES_URL",
+                "postgres://aster:aster@localhost:5432/aster",
+            ),
             clickhouse_url: value("ASTER_CLICKHOUSE_URL", "http://localhost:8123"),
         };
 
@@ -49,4 +56,21 @@ impl Settings {
 
 fn value(name: &str, default: &str) -> String {
     env::var(name).unwrap_or_else(|_| default.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_error_identifies_the_invalid_variable() {
+        let error = ConfigError {
+            variable: "ASTER_BIND_ADDR",
+        };
+
+        assert_eq!(
+            error.to_string(),
+            "environment variable ASTER_BIND_ADDR cannot be empty"
+        );
+    }
 }
