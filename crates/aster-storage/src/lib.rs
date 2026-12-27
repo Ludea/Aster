@@ -202,6 +202,10 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
     ClickHouseRejected { status: StatusCode, body: String },
+    #[error("DNS-over-HTTPS resolver rejected the query ({status}): {body}")]
+    DnsResolverRejected { status: StatusCode, body: String },
+    #[error("DNS-over-HTTPS query timed out")]
+    DnsResolverTimeout,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -218,9 +222,16 @@ pub struct Project {
     pub organization_id: Uuid,
     pub name: String,
     pub domain: Option<String>,
+    pub domain_verified_at: Option<DateTime<Utc>>,
     pub platform: String,
     pub timezone: String,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ProjectDomainChallenge {
+    pub domain: String,
+    pub token: String,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -272,7 +283,7 @@ impl PostgresStore {
 
     pub async fn list_projects(&self, organization_id: Uuid) -> Result<Vec<Project>, StorageError> {
         Ok(sqlx::query_as::<_, Project>(
-            "SELECT id, organization_id, name, domain, platform, timezone, created_at FROM projects WHERE organization_id = $1 ORDER BY created_at, name",
+            "SELECT id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at FROM projects WHERE organization_id = $1 ORDER BY created_at, name",
         )
         .bind(organization_id)
         .fetch_all(&self.pool)
@@ -283,19 +294,60 @@ impl PostgresStore {
         &self,
         organization_id: Uuid,
         name: &str,
-        domain: Option<&str>,
         platform: &str,
         timezone: &str,
     ) -> Result<Project, StorageError> {
         Ok(sqlx::query_as::<_, Project>(
-            "INSERT INTO projects (organization_id, name, domain, platform, timezone) VALUES ($1, $2, $3, $4, $5) RETURNING id, organization_id, name, domain, platform, timezone, created_at",
+            "INSERT INTO projects (organization_id, name, platform, timezone) VALUES ($1, $2, $3, $4) RETURNING id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at",
         )
         .bind(organization_id)
         .bind(name)
-        .bind(domain)
         .bind(platform)
         .bind(timezone)
         .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn set_project_domain(
+        &self,
+        project_id: Uuid,
+        domain: &str,
+        token: &str,
+    ) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE projects SET domain = $2, domain_verification_token = $3, domain_verified_at = NULL WHERE id = $1 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(domain)
+        .bind(token)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn get_project_domain_challenge(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Option<ProjectDomainChallenge>, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectDomainChallenge>(
+            "SELECT domain, domain_verification_token AS token FROM projects WHERE id = $1 AND domain IS NOT NULL AND domain_verification_token IS NOT NULL",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn mark_project_domain_verified(
+        &self,
+        project_id: Uuid,
+        token: &str,
+    ) -> Result<Option<DateTime<Utc>>, StorageError> {
+        Ok(sqlx::query_scalar::<_, DateTime<Utc>>(
+            "UPDATE projects SET domain_verified_at = now() WHERE id = $1 AND domain_verification_token = $2 RETURNING domain_verified_at",
+        )
+        .bind(project_id)
+        .bind(token)
+        .fetch_optional(&self.pool)
         .await?)
     }
 
@@ -340,6 +392,73 @@ impl PostgresStore {
         .await?;
 
         Ok(row.map(|(project_id,)| project_id))
+    }
+}
+
+#[derive(Clone)]
+pub struct DomainVerifier {
+    client: ClickHouseHttpClient,
+}
+
+impl DomainVerifier {
+    pub fn new() -> Result<Self, StorageError> {
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let tls_config = ClientConfig::builder_with_provider(Arc::new(ring_crypto_provider()))
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let client = Client::builder(TokioExecutor::new()).build(TcpConnector {
+            tls: TlsConnector::from(Arc::new(tls_config)),
+        });
+        Ok(Self { client })
+    }
+
+    /// Check a TXT record through Cloudflare's DNS-over-HTTPS JSON endpoint.
+    pub async fn verify_txt_record(
+        &self,
+        name: &str,
+        expected_value: &str,
+    ) -> Result<bool, StorageError> {
+        let mut endpoint = Url::parse("https://cloudflare-dns.com/dns-query")?;
+        endpoint
+            .query_pairs_mut()
+            .append_pair("name", name)
+            .append_pair("type", "TXT");
+        let request = Request::get(endpoint.as_str())
+            .header("accept", "application/dns-json")
+            .body(Full::new(Bytes::new()))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            self.client.request(request),
+        )
+        .await
+        .map_err(|_| StorageError::DnsResolverTimeout)??;
+        let status = response.status();
+        let body = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            response.into_body().collect(),
+        )
+        .await
+        .map_err(|_| StorageError::DnsResolverTimeout)??.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::DnsResolverRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        let document: serde_json::Value = serde_json::from_slice(&body)?;
+        let answers = document
+            .get("Answer")
+            .and_then(serde_json::Value::as_array);
+        Ok(answers.is_some_and(|answers| {
+            answers.iter().any(|answer| {
+                answer
+                    .get("data")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|value| value.trim_matches('"') == expected_value)
+            })
+        }))
     }
 }
 
