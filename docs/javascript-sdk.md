@@ -1,6 +1,6 @@
 # JavaScript browser SDK
 
-The browser SDK is published from `sdk/javascript` as `@aster-analytics/browser`.
+The browser SDK package source lives in `sdk/javascript`; it is not yet published to npm.
 It sends batches to `POST /api/v1/events` using a project ingestion key.
 
 ## Provision a project
@@ -20,6 +20,8 @@ repository:
 ```sh
 npm install ./sdk/javascript
 ```
+
+After publication, install it with `npm install @aster-analytics/browser`.
 
 ```js
 import { AsterClient } from "@aster-analytics/browser";
