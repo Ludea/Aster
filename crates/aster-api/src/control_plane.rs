@@ -17,6 +17,12 @@ pub struct CreateOrganization {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CreateApiKeyRequest {
+    scope: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateProject {
     name: String,
     platform: Option<String>,
@@ -274,14 +280,22 @@ pub async fn create_api_key(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
+    Json(input): Json<CreateApiKeyRequest>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
+    let scope = input.scope.as_deref().unwrap_or("ingest");
+    if !matches!(scope, "ingest" | "read") {
+        return Err(ControlPlaneError::Invalid("scope must be ingest or read"));
+    }
     let secret = format!(
         "ast_live_{}{}",
         Uuid::new_v4().simple(),
         Uuid::new_v4().simple()
     );
-    let key = state.postgres.create_api_key(project_id, &secret).await?;
+    let key = state
+        .postgres
+        .create_api_key(project_id, &secret, scope)
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
 }
 
