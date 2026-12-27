@@ -466,6 +466,25 @@ pub async fn top_referrers(
     ))
 }
 
+pub async fn campaigns(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<CampaignAnalytics>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_CAMPAIGNS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,23 +640,4 @@ mod tests {
         assert!(resolve_limit(Some(0)).is_err());
         assert!(resolve_limit(Some(51)).is_err());
     }
-}
-
-pub async fn campaigns(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<AnalyticsQuery>,
-) -> Result<Json<Vec<CampaignAnalytics>>, AnalyticsError> {
-    let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
-    let project_id = project_id.to_string();
-    let from = from.format("%Y-%m-%d").to_string();
-    let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
-    Ok(Json(
-        state
-            .clickhouse
-            .query_json(TOP_CAMPAIGNS_QUERY, &parameters)
-            .await?,
-    ))
 }
