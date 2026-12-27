@@ -9,8 +9,8 @@ type Health = {
 
 type DashboardProps = {
   apiBaseUrl?: string;
-  /** Public project ingestion key; never pass the administrator token here. */
-  apiKey?: string;
+  /** Read-scoped project key; never pass the administrator token here. */
+  analyticsKey?: string;
 };
 
 type AnalyticsSummary = {
@@ -79,14 +79,14 @@ function TopList({ title, items }: { title: string; items: TopItem[] }) {
   );
 }
 
-export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
+export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
-  const projectApiKey = apiKey ?? import.meta.env.VITE_ASTER_PROJECT_API_KEY ?? "";
+  const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -198,7 +198,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
           <div className="analytics-notice">
             <strong>Connect a project</strong>
             <p>
-              Pass a project ingestion key through the <code>apiKey</code> prop to load analytics.
+              Pass a project ingestion key through the <code>analyticsKey</code> prop to load analytics.
               Never use the administrator token in a browser.
             </p>
           </div>
