@@ -112,6 +112,7 @@ export class AsterClient {
     this.flushInterval = flushInterval;
     this.fetcher = fetcher;
     this.contextProvider = contextProvider;
+    this.campaignContext = {};
     this.onError = onError;
     this.queue = [];
     this.inFlightCount = 0;
@@ -153,6 +154,11 @@ export class AsterClient {
     }
 
     const context = this.contextProvider() || {};
+    for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
+      if (typeof context[key] === "string" && context[key].trim() !== "") {
+        this.campaignContext[key] = context[key];
+      }
+    }
     const event = {
       event_id: createId(),
       event_name: eventName.trim(),
@@ -165,11 +171,11 @@ export class AsterClient {
       page_title: context.page_title || null,
       screen_width: context.screen_width ?? null,
       properties: validateProperties(properties),
-      utm_source: context.utm_source || null,
-      utm_medium: context.utm_medium || null,
-      utm_campaign: context.utm_campaign || null,
-      utm_content: context.utm_content || null,
-      utm_term: context.utm_term || null,
+      utm_source: this.campaignContext.utm_source || null,
+      utm_medium: this.campaignContext.utm_medium || null,
+      utm_campaign: this.campaignContext.utm_campaign || null,
+      utm_content: this.campaignContext.utm_content || null,
+      utm_term: this.campaignContext.utm_term || null,
     };
 
     this.queue.push(event);
