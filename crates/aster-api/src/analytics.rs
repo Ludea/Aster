@@ -26,6 +26,8 @@ session_metrics AS (
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -59,6 +61,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 FORMAT JSONEachRow
@@ -122,6 +126,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY toDate(occurred_at)
@@ -143,6 +149,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -167,6 +175,8 @@ WITH session_pages AS (
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -200,6 +210,8 @@ WITH session_pages AS (
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -232,6 +244,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND referrer_source != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -261,6 +275,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
@@ -284,6 +300,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -307,6 +325,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND browser != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -331,6 +351,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND operating_system != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -355,6 +377,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND country_code != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -362,6 +386,51 @@ WHERE project_id = {project_id:UUID}
 GROUP BY country_code
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+
+const REGIONS_QUERY: &str = r#"
+SELECT region AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND event_name = 'pageview' AND region != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY region ORDER BY pageviews DESC, value ASC LIMIT 100
+FORMAT JSONEachRow
+"#;
+
+const CITIES_QUERY: &str = r#"
+SELECT city AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND event_name = 'pageview' AND city != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY city ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
@@ -380,6 +449,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY property
@@ -402,6 +473,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND JSONHas(properties, {property:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -425,6 +498,8 @@ WHERE project_id = {project_id:UUID}
   AND ({source:String} = '' OR referrer_source = {source:String})
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY event_name
@@ -447,6 +522,8 @@ pub struct AnalyticsQuery {
     campaign: Option<String>,
     pathname: Option<String>,
     property: Option<String>,
+    country: Option<String>,
+    region: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -662,7 +739,7 @@ fn query_parameters<'a>(
     from: &'a str,
     to: &'a str,
     query: &'a AnalyticsQuery,
-) -> [(&'static str, &'a str); 9] {
+) -> [(&'static str, &'a str); 11] {
     [
         ("project_id", project_id),
         ("from", from),
@@ -673,6 +750,8 @@ fn query_parameters<'a>(
         ("source", query.source.as_deref().unwrap_or("")),
         ("campaign", query.campaign.as_deref().unwrap_or("")),
         ("pathname", query.pathname.as_deref().unwrap_or("")),
+        ("country", query.country.as_deref().unwrap_or("")),
+        ("region", query.region.as_deref().unwrap_or("")),
     ]
 }
 
@@ -1211,6 +1290,31 @@ pub async fn countries(
             .query_json(COUNTRIES_QUERY, &parameters)
             .await?,
     ))
+}
+
+
+pub async fn regions(
+    State(state): State<AppState>, headers: HeaderMap, Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(state.clickhouse.query_json(REGIONS_QUERY, &parameters).await?))
+}
+
+pub async fn cities(
+    State(state): State<AppState>, headers: HeaderMap, Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(state.clickhouse.query_json(CITIES_QUERY, &parameters).await?))
 }
 
 pub async fn properties(
