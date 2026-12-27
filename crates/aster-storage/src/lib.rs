@@ -416,6 +416,16 @@ impl PostgresStore {
         .await?)
     }
 
+    /// List key metadata for a project. Secret material and hashes are never returned.
+    pub async fn list_api_keys(&self, project_id: Uuid) -> Result<Vec<ApiKeyInfo>, StorageError> {
+        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+            "SELECT id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at FROM api_keys WHERE project_id = $1 ORDER BY created_at DESC, id",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub async fn revoke_api_key(&self, key_id: Uuid) -> Result<bool, StorageError> {
         let row = sqlx::query_scalar::<_, Uuid>(
             "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id",

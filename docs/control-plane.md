@@ -115,6 +115,16 @@ time out after five seconds. Changing a project's domain resets its verification
 
 ## Project API keys
 
+List project key metadata (the secret is never returned by this endpoint):
+
+```http
+GET /api/v1/admin/projects/<project-id>/keys
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+The response includes each key's ID, visible prefix, scope, creation time, last use and
+revocation time. It never includes the stored hash or plaintext secret.
+
 Create a project key:
 
 ```http

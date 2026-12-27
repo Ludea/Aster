@@ -347,6 +347,15 @@ pub async fn create_api_key(
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
 }
 
+pub async fn list_api_keys(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<aster_storage::ApiKeyInfo>>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    Ok(Json(state.postgres.list_api_keys(project_id).await?))
+}
+
 pub async fn revoke_api_key(
     State(state): State<AppState>,
     headers: HeaderMap,
