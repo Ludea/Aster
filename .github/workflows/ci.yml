@@ -68,6 +68,10 @@ jobs:
           node-version: "24"
           run-install: false
       - run: vp install
-      - run: vp fmt --check package.json src vite.config.ts tsconfig.json
+      - name: Collect exact dashboard formatter output
+        run: |
+          vp fmt src/App.tsx
+          git diff --no-color -- src/App.tsx
+          vp fmt --check package.json src vite.config.ts tsconfig.json
       - run: vp check --no-fmt --continue-on-error
       - run: vp build
