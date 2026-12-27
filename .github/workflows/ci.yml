@@ -73,6 +73,15 @@ jobs:
       - name: Validate package archive
         working-directory: sdk/javascript
         run: npm pack --dry-run
+      - name: Install React SDK test dependencies
+        working-directory: sdk/react
+        run: npm install --no-save react@19 react-test-renderer@19 ../javascript
+      - name: Test React SDK
+        working-directory: sdk/react
+        run: npm test
+      - name: Validate React package archive
+        working-directory: sdk/react
+        run: npm pack --dry-run
 
   dashboard:
     name: React dashboard remote
