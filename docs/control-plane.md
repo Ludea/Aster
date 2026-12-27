@@ -93,11 +93,21 @@ Create a project key:
 ```http
 POST /api/v1/admin/projects/<project-id>/keys
 Authorization: Bearer <ASTER_ADMIN_TOKEN>
+Content-Type: application/json
+
+{
+  "scope": "ingest"
+}
 ```
 
-The response contains the key metadata and the plaintext `secret`. The secret is returned only
-once; Aster stores only its SHA-256 hash and key prefix. Save it securely and send it to SDKs as
-`Authorization: Bearer <secret>`.
+The `scope` is either `ingest` (the default) or `read`. Ingestion keys may submit events but
+cannot query analytics. Read keys may query analytics but cannot submit events. Create a separate
+read key for a browser dashboard; it grants read access to that project's aggregates and should
+be treated as a public, read-only credential when embedded in a browser.
+
+The response contains the key metadata, its scope and the plaintext `secret`. The secret is
+returned only once; Aster stores only its SHA-256 hash and key prefix. Save it securely and send
+it to the appropriate SDK or dashboard as `Authorization: Bearer <secret>`.
 
 Revoke a key:
 
