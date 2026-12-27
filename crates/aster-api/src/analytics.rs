@@ -1014,7 +1014,9 @@ pub async fn goals(
                     goal_type: goal.goal_type,
                     event_name: goal.event_name,
                     pathname: goal.pathname,
-                    revenue: revenue_counts.remove(&goal.id.to_string()).unwrap_or_default(),
+                    revenue: revenue_counts
+                        .remove(&goal.id.to_string())
+                        .unwrap_or_default(),
                     events,
                     visitors,
                 }
