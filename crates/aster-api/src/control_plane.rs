@@ -56,7 +56,10 @@ impl IntoResponse for ControlPlaneError {
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::Storage(error) => {
                 tracing::error!(%error, "control-plane request failed");
-                (StatusCode::INTERNAL_SERVER_ERROR, "control-plane request failed".to_owned())
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "control-plane request failed".to_owned(),
+                )
             }
         };
         (status, Json(ErrorBody { error: message })).into_response()
@@ -93,15 +96,21 @@ pub async fn create_organization(
     let name = input.name.trim();
     let slug = input.slug.trim();
     if name.is_empty() || name.len() > 120 {
-        return Err(ControlPlaneError::Invalid("name must contain 1 to 120 bytes"));
+        return Err(ControlPlaneError::Invalid(
+            "name must contain 1 to 120 bytes",
+        ));
     }
     if slug.is_empty()
         || slug.len() > 63
-        || !slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || !slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         || slug.starts_with('-')
         || slug.ends_with('-')
     {
-        return Err(ControlPlaneError::Invalid("slug must be 1-63 lowercase ASCII letters, digits or hyphens"));
+        return Err(ControlPlaneError::Invalid(
+            "slug must be 1-63 lowercase ASCII letters, digits or hyphens",
+        ));
     }
     let organization = state.postgres.create_organization(name, slug).await?;
     Ok((StatusCode::CREATED, Json(organization)))
@@ -126,20 +135,35 @@ pub async fn create_project(
     let name = input.name.trim();
     let platform = input.platform.as_deref().unwrap_or("web");
     let timezone = input.timezone.as_deref().unwrap_or("UTC");
-    let domain = input.domain.as_deref().map(str::trim).filter(|value| !value.is_empty());
+    let domain = input
+        .domain
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     if name.is_empty() || name.len() > 120 {
-        return Err(ControlPlaneError::Invalid("name must contain 1 to 120 bytes"));
+        return Err(ControlPlaneError::Invalid(
+            "name must contain 1 to 120 bytes",
+        ));
     }
     if !matches!(platform, "web" | "native" | "server") {
-        return Err(ControlPlaneError::Invalid("platform must be web, native or server"));
+        return Err(ControlPlaneError::Invalid(
+            "platform must be web, native or server",
+        ));
     }
     if timezone.is_empty() || timezone.len() > 64 {
-        return Err(ControlPlaneError::Invalid("timezone must contain 1 to 64 bytes"));
+        return Err(ControlPlaneError::Invalid(
+            "timezone must contain 1 to 64 bytes",
+        ));
     }
     if domain.is_some_and(|value| value.len() > 253) {
-        return Err(ControlPlaneError::Invalid("domain must be at most 253 bytes"));
+        return Err(ControlPlaneError::Invalid(
+            "domain must be at most 253 bytes",
+        ));
     }
-    let project = state.postgres.create_project(organization_id, name, domain, platform, timezone).await?;
+    let project = state
+        .postgres
+        .create_project(organization_id, name, domain, platform, timezone)
+        .await?;
     Ok((StatusCode::CREATED, Json(project)))
 }
 
@@ -149,7 +173,11 @@ pub async fn create_api_key(
     Path(project_id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
-    let secret = format!("ast_live_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let secret = format!(
+        "ast_live_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
     let key = state.postgres.create_api_key(project_id, &secret).await?;
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
 }
@@ -172,7 +200,15 @@ mod tests {
     #[test]
     fn organization_slug_policy_is_ascii_safe() {
         let valid = "my-product-2";
-        assert!(valid.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'));
-        assert!(!"My Product".bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'));
+        assert!(
+            valid
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        );
+        assert!(
+            !"My Product"
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        );
     }
 }
