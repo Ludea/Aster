@@ -58,11 +58,7 @@ impl GeoIpResolver {
     }
 }
 
-pub fn resolve_client_ip(
-    peer: IpAddr,
-    headers: &HeaderMap,
-    trusted_proxies: &[IpNet],
-) -> IpAddr {
+pub fn resolve_client_ip(peer: IpAddr, headers: &HeaderMap, trusted_proxies: &[IpNet]) -> IpAddr {
     if !is_trusted(peer, trusted_proxies) {
         return peer;
     }
@@ -98,7 +94,9 @@ pub fn resolve_client_ip(
 }
 
 fn is_trusted(address: IpAddr, trusted_proxies: &[IpNet]) -> bool {
-    trusted_proxies.iter().any(|network| network.contains(&address))
+    trusted_proxies
+        .iter()
+        .any(|network| network.contains(&address))
 }
 
 #[cfg(test)]
@@ -113,10 +111,7 @@ mod tests {
     #[test]
     fn ignores_forwarded_headers_from_untrusted_peers() {
         let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-forwarded-for",
-            HeaderValue::from_static("198.51.100.10"),
-        );
+        headers.insert("x-forwarded-for", HeaderValue::from_static("198.51.100.10"));
 
         assert_eq!(
             resolve_client_ip("203.0.113.5".parse().unwrap(), &headers, &trusted_proxies()),
