@@ -14,6 +14,8 @@ pub enum StorageError {
     Postgres(#[from] sqlx::Error),
     #[error("ClickHouse HTTP request failed: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("event serialization failed: {0}")]
+    Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
     ClickHouseRejected { status: StatusCode, body: String },
 }
@@ -64,9 +66,7 @@ impl ClickHouseStore {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> Result<Self, StorageError> {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()?;
+        let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
 
         Ok(Self {
             client,
@@ -84,12 +84,7 @@ impl ClickHouseStore {
 
         let mut body = String::new();
         for event in events {
-            body.push_str(&serde_json::to_string(event).map_err(|error| {
-                StorageError::ClickHouseRejected {
-                    status: StatusCode::INTERNAL_SERVER_ERROR,
-                    body: error.to_string(),
-                }
-            })?);
+            body.push_str(&serde_json::to_string(event)?);
             body.push('\n');
         }
 

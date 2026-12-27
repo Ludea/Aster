@@ -31,6 +31,8 @@ impl Error for ConfigError {}
 
 impl Settings {
     pub fn from_env() -> Result<Self, ConfigError> {
+        let _ = dotenvy::dotenv();
+
         let settings = Self {
             bind_addr: value("ASTER_BIND_ADDR", "0.0.0.0:8080"),
             log_filter: value("ASTER_LOG_FILTER", "info"),

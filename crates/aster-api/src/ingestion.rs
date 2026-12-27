@@ -91,10 +91,7 @@ impl IntoResponse for IngestError {
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Self::Storage(error) => {
                 tracing::error!(%error, "event ingestion failed");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "event ingestion failed",
-                )
+                (StatusCode::INTERNAL_SERVER_ERROR, "event ingestion failed")
             }
         };
 
@@ -124,7 +121,9 @@ pub async fn ingest_events(
         return Err(IngestError::Invalid("events must not be empty"));
     }
     if batch.events.len() > 100 {
-        return Err(IngestError::Invalid("a batch cannot contain more than 100 events"));
+        return Err(IngestError::Invalid(
+            "a batch cannot contain more than 100 events",
+        ));
     }
 
     let mut supplied_ids = HashSet::with_capacity(batch.events.len());
@@ -253,4 +252,52 @@ fn validate_event(event: &EventPayload) -> Result<(), IngestError> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid_event() -> EventPayload {
+        EventPayload {
+            event_id: None,
+            event_name: "pageview".into(),
+            occurred_at: None,
+            distinct_id: "visitor-1".into(),
+            session_id: None,
+            hostname: "example.com".into(),
+            pathname: "/pricing".into(),
+            referrer_source: None,
+            page_title: None,
+            screen_width: None,
+            properties: None,
+        }
+    }
+
+    #[test]
+    fn valid_event_is_accepted() {
+        assert!(validate_event(&valid_event()).is_ok());
+    }
+
+    #[test]
+    fn event_path_must_be_absolute() {
+        let mut event = valid_event();
+        event.pathname = "pricing".into();
+
+        assert!(validate_event(&event).is_err());
+    }
+
+    #[test]
+    fn properties_must_be_an_object() {
+        let mut event = valid_event();
+        event.properties = Some(Value::String("not an object".into()));
+
+        assert!(validate_event(&event).is_err());
+    }
+
+    #[test]
+    fn payload_rejects_unrecognized_fields() {
+        let payload = r#"{"event_name":"pageview","distinct_id":"v1","hostname":"example.com","pathname":"/","ip":"192.0.2.1"}"#;
+        assert!(serde_json::from_str::<EventPayload>(payload).is_err());
+    }
 }
