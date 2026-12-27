@@ -1255,6 +1255,7 @@ mod tests {
             source: Some("example.com".into()),
             campaign: Some("spring".into()),
             pathname: Some("/pricing".into()),
+            property: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
