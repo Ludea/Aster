@@ -442,6 +442,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
           campaigns,
+          entryPages,
+          exitPages,
         ]) => {
           setAnalytics({
             summary,
@@ -452,6 +454,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             topEvents,
             goals,
             campaigns,
+            entryPages,
+            exitPages,
           });
           setPaginationHasMore({
             pages: topPages.length === 10,
