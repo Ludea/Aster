@@ -471,6 +471,69 @@ mod tests {
     }
 
     #[test]
+    fn accepts_single_day_and_maximum_date_ranges() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+
+        let single_day = AnalyticsQuery {
+            from: Some(today),
+            to: Some(today),
+            limit: None,
+            offset: None,
+        };
+        assert_eq!(resolve_date_range(&single_day, today).unwrap(), (today, today));
+
+        let maximum = AnalyticsQuery {
+            from: Some(today - Duration::days(364)),
+            to: Some(today),
+            limit: None,
+            offset: None,
+        };
+        assert_eq!(
+            resolve_date_range(&maximum, today).unwrap(),
+            (today - Duration::days(364), today)
+        );
+    }
+
+    #[test]
+    fn partial_date_ranges_use_the_expected_default_endpoint() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let from_only = AnalyticsQuery {
+            from: Some(today - Duration::days(6)),
+            to: None,
+            limit: None,
+            offset: None,
+        };
+        let to_only = AnalyticsQuery {
+            from: None,
+            to: Some(today - Duration::days(10)),
+            limit: None,
+            offset: None,
+        };
+
+        assert_eq!(
+            resolve_date_range(&from_only, today).unwrap(),
+            (today - Duration::days(6), today)
+        );
+        assert_eq!(
+            resolve_date_range(&to_only, today).unwrap(),
+            (today - Duration::days(39), today - Duration::days(10))
+        );
+    }
+
+    #[test]
+    fn fills_timeseries_across_leap_day() {
+        let from = NaiveDate::from_ymd_opt(2024, 2, 28).unwrap();
+        let to = NaiveDate::from_ymd_opt(2024, 3, 1).unwrap();
+
+        let filled = fill_timeseries(Vec::new(), from, to);
+
+        assert_eq!(
+            filled.iter().map(|point| point.date.as_str()).collect::<Vec<_>>(),
+            ["2024-02-28", "2024-02-29", "2024-03-01"]
+        );
+    }
+
+    #[test]
     fn validates_pagination_offset() {
         assert_eq!(resolve_offset(None).unwrap(), 0);
         assert_eq!(resolve_offset(Some(0)).unwrap(), 0);
