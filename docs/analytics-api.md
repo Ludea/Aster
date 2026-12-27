@@ -209,3 +209,7 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## Real-time analytics
 
 `GET /api/v1/analytics/realtime` returns activity from the preceding five minutes: approximate active visitors, pageviews, the most-viewed paths and top referrer sources. The endpoint uses server time, excludes known crawlers and refreshes independently of the selected historical date range. The dashboard polls it every 10 seconds.
+
+## Report filters
+
+Historical analytics endpoints accept optional exact-match filters: `device`, `browser`, `os`, `source`, `campaign` and `pathname`. Filters are combined with AND semantics and are applied consistently to summary, time series, top lists, campaigns, goals, session pages and visitor dimension reports. Each value is limited to 256 UTF-8 bytes. The dashboard exposes these filters and carries them into previous-period comparisons and paginated requests. The real-time endpoint remains an independent unfiltered five-minute view.
