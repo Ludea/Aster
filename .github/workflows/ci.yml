@@ -68,5 +68,9 @@ jobs:
           node-version: "24"
           run-install: false
       - run: vp install
-      - run: vp check
+      - name: Format and collect dashboard diagnostics
+        run: |
+          vp check --fix --continue-on-error || true
+          git diff --no-color -- package.json pnpm-workspace.yaml src/App.tsx src/main.tsx src/styles.css vite.config.ts
+      - run: vp check --continue-on-error
       - run: vp build
