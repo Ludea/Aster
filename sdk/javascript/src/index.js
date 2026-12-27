@@ -1,6 +1,7 @@
 const MAX_BATCH_SIZE = 100;
 const MAX_BATCH_BYTES = 240 * 1024;
 const MAX_QUEUE_SIZE = 1_000;
+const SESSION_TIMEOUT_MS = 30 * 60 * 1_000;
 
 function createId() {
   const cryptoApi = globalThis.crypto;
@@ -108,6 +109,7 @@ export class AsterClient {
     this.endpoint = parsedEndpoint.toString();
     this.distinctId = distinctId || createId();
     this.sessionId = sessionId || createId();
+    this.lastActivityAt = Date.now();
     this.flushAt = flushAt;
     this.flushInterval = flushInterval;
     this.fetcher = fetcher;
@@ -152,6 +154,13 @@ export class AsterClient {
     if (this.queue.length + this.inFlightCount >= MAX_QUEUE_SIZE) {
       throw new RangeError("Aster event queue is full");
     }
+
+    const now = Date.now();
+    if (now - this.lastActivityAt >= SESSION_TIMEOUT_MS) {
+      this.sessionId = createId();
+      this.campaignContext = {};
+    }
+    this.lastActivityAt = now;
 
     const context = this.contextProvider() || {};
     for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {

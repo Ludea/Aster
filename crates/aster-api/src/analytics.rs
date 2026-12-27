@@ -11,12 +11,39 @@ use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
+WITH
+session_metrics AS (
+    SELECT
+        session_id,
+        count() AS pageviews,
+        dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND event_name = 'pageview'
+      AND session_id IS NOT NULL
+      AND session_id != ''
+    GROUP BY session_id
+),
+session_summary AS (
+    SELECT
+        count() AS sessions,
+        ifNull(avg(pageviews), 0) AS views_per_visit,
+        if(count() = 0, 0, countIf(pageviews = 1) / count()) AS bounce_rate,
+        ifNull(avg(duration_seconds), 0) AS visit_duration
+    FROM session_metrics
+)
 SELECT
     count() AS events,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
-    uniqCombined64(session_id) AS sessions
+    any(session_summary.sessions) AS sessions,
+    any(session_summary.views_per_visit) AS views_per_visit,
+    any(session_summary.bounce_rate) AS bounce_rate,
+    any(session_summary.visit_duration) AS visit_duration
 FROM events
+CROSS JOIN session_summary
 WHERE project_id = {project_id:UUID}
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -50,6 +77,58 @@ WHERE project_id = {project_id:UUID}
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
+FORMAT JSONEachRow
+"#;
+
+const ENTRY_PAGES_QUERY: &str = r#"
+WITH session_pages AS (
+    SELECT
+        session_id,
+        argMin(pathname, tuple(occurred_at, event_id)) AS entry_page,
+        argMin(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND event_name = 'pageview'
+      AND session_id IS NOT NULL
+      AND session_id != ''
+    GROUP BY session_id
+)
+SELECT
+    entry_page AS value,
+    count() AS visits,
+    uniqCombined64(visitor_id) AS visitors
+FROM session_pages
+GROUP BY entry_page
+ORDER BY visits DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const EXIT_PAGES_QUERY: &str = r#"
+WITH session_pages AS (
+    SELECT
+        session_id,
+        argMax(pathname, tuple(occurred_at, event_id)) AS exit_page,
+        argMax(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND event_name = 'pageview'
+      AND session_id IS NOT NULL
+      AND session_id != ''
+    GROUP BY session_id
+)
+SELECT
+    exit_page AS value,
+    count() AS visits,
+    uniqCombined64(visitor_id) AS visitors
+FROM session_pages
+GROUP BY exit_page
+ORDER BY visits DESC, value ASC
+LIMIT 50
 FORMAT JSONEachRow
 "#;
 
@@ -121,12 +200,22 @@ pub struct AnalyticsSummary {
     pub pageviews: u64,
     pub visitors: u64,
     pub sessions: u64,
+    pub views_per_visit: f64,
+    pub bounce_rate: f64,
+    pub visit_duration: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TimeSeriesPoint {
     pub date: String,
     pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SessionPageMetric {
+    pub value: String,
+    pub visits: u64,
     pub visitors: u64,
 }
 
@@ -462,6 +551,44 @@ pub async fn top_referrers(
         state
             .clickhouse
             .query_json(TOP_REFERRERS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn entry_pages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(ENTRY_PAGES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn exit_pages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(EXIT_PAGES_QUERY, &parameters)
             .await?,
     ))
 }

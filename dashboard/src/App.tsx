@@ -18,11 +18,20 @@ type AnalyticsSummary = {
   pageviews: number;
   visitors: number;
   sessions: number;
+  views_per_visit: number;
+  bounce_rate: number;
+  visit_duration: number;
 };
 
 type TimeSeriesPoint = {
   date: string;
   pageviews: number;
+  visitors: number;
+};
+
+type SessionPageMetric = {
+  value: string;
+  visits: number;
   visitors: number;
 };
 
@@ -66,6 +75,8 @@ type AnalyticsData = {
   topEvents: TopEvent[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
+  entryPages: SessionPageMetric[];
+  exitPages: SessionPageMetric[];
 };
 
 function formatCount(value: number): string {
@@ -85,22 +96,41 @@ function formatComparison(current: number, previous: number) {
   };
 }
 
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total}s`;
+  if (total < 3_600) {
+    return Math.floor(total / 60) + "m " + (total % 60) + "s";
+  }
+  return Math.floor(total / 3_600) + "h " + Math.floor((total % 3_600) / 60) + "m";
+}
+
+function formatRate(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function formatAverage(value: number): string {
+  return value.toFixed(2);
+}
+
 function MetricCard({
   label,
   value,
   previousValue,
   detail,
+  formatValue = formatCount,
 }: {
   label: string;
   value: number;
   previousValue: number;
   detail: string;
+  formatValue?: (value: number) => string;
 }) {
   const comparison = formatComparison(value, previousValue);
   return (
     <article className="metric-card">
       <p className="panel-label">{label}</p>
-      <strong>{formatCount(value)}</strong>
+      <strong>{formatValue(value)}</strong>
       <span>{detail}</span>
       <span className={`metric-comparison ${comparison.trend}`}>
         {comparison.label} <span className="comparison-caption">vs previous period</span>
@@ -192,6 +222,40 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function SessionPageList({
+  title,
+  items,
+  rangeLabel,
+}: {
+  title: string;
+  items: SessionPageMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>{title}</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.visits)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No session page data for this period.</p>
       )}
     </section>
   );
@@ -365,6 +429,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
+      getJson<SessionPageMetric[]>(`entry-pages${query}`),
+      getJson<SessionPageMetric[]>(`exit-pages${query}`),
     ])
       .then(
         ([
@@ -376,6 +442,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
           campaigns,
+          entryPages,
+          exitPages,
         ]) => {
           setAnalytics({
             summary,
@@ -386,6 +454,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             topEvents,
             goals,
             campaigns,
+            entryPages,
+            exitPages,
           });
           setPaginationHasMore({
             pages: topPages.length === 10,
@@ -604,6 +674,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 detail="Sessions"
               />
               <MetricCard
+                label="VIEWS / VISIT"
+                value={analytics.summary.views_per_visit}
+                previousValue={analytics.previousSummary.views_per_visit}
+                detail="Average pages per visit"
+                formatValue={formatAverage}
+              />
+              <MetricCard
+                label="BOUNCE RATE"
+                value={analytics.summary.bounce_rate}
+                previousValue={analytics.previousSummary.bounce_rate}
+                detail="Single-page visits"
+                formatValue={formatRate}
+              />
+              <MetricCard
+                label="VISIT DURATION"
+                value={analytics.summary.visit_duration}
+                previousValue={analytics.previousSummary.visit_duration}
+                detail="Average time per visit"
+                formatValue={formatDuration}
+              />
+              <MetricCard
                 label="EVENTS"
                 value={analytics.summary.events}
                 previousValue={analytics.previousSummary.events}
@@ -673,6 +764,20 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
+              />
+              <SessionPageList
+                title="Entry pages"
+                items={analytics.entryPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <SessionPageList
+                title="Exit pages"
+                items={analytics.exitPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
               />
               <CampaignList
                 items={analytics.campaigns}

@@ -61,3 +61,6 @@ The browser SDK automatically reads `utm_source`, `utm_medium`, `utm_campaign`, 
 ## Campaign attribution
 
 The browser client automatically captures the standard `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` URL parameters. It retains observed values in memory for the lifetime of the client so subsequent SPA pageviews and custom events remain attributed to the landing campaign. You can provide these fields from a custom `contextProvider` in non-browser environments.
+
+
+The SDK starts a new session after 30 minutes without tracked activity. Session IDs and campaign attribution remain in memory only; a new session clears the prior session's campaign context.

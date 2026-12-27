@@ -3,7 +3,10 @@ mod auth;
 mod control_plane;
 mod ingestion;
 
-use analytics::{campaigns, goals, summary, timeseries, top_events, top_pages, top_referrers};
+use analytics::{
+    campaigns, entry_pages, exit_pages, goals, summary, timeseries, top_events, top_pages,
+    top_referrers,
+};
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
@@ -87,6 +90,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/top-referrers", get(top_referrers))
         .route("/api/v1/analytics/top-events", get(top_events))
         .route("/api/v1/analytics/campaigns", get(campaigns))
+        .route("/api/v1/analytics/entry-pages", get(entry_pages))
+        .route("/api/v1/analytics/exit-pages", get(exit_pages))
         .route("/api/v1/analytics/goals", get(goals))
         .route(
             "/api/v1/admin/organizations",

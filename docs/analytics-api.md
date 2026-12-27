@@ -30,14 +30,20 @@ Response:
   "events": 18320,
   "pageviews": 12450,
   "visitors": 3810,
-  "sessions": 4960
+  "sessions": 4960,
+  "views_per_visit": 2.51,
+  "bounce_rate": 0.42,
+  "visit_duration": 96
 }
 ```
 
 - `events`: all accepted events.
 - `pageviews`: events whose `event_name` is `pageview`.
 - `visitors`: approximate distinct `distinct_id` count among pageviews.
-- `sessions`: approximate distinct non-null `session_id` count.
+- `sessions`: sessions containing at least one pageview.
+- `views_per_visit`: average pageviews per session.
+- `bounce_rate`: fraction of sessions containing exactly one pageview (0–1).
+- `visit_duration`: average elapsed seconds between the first and last pageview in each session. A one-pageview session has a duration of zero.
 
 ## Daily time series
 
@@ -188,3 +194,8 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## UTM campaigns
 
 `GET /api/v1/analytics/campaigns` returns rows grouped by the five standard UTM dimensions (`source`, `medium`, `campaign`, `content`, `term`) for the selected date range. Each row includes pageviews, approximate unique pageview visitors and total events. Rows without any UTM value are excluded; the endpoint returns the top 50 groups by pageviews.
+
+
+## Entry and exit pages
+
+`GET /api/v1/analytics/entry-pages` and `GET /api/v1/analytics/exit-pages` group sessions by the first and last pageview path respectively. Each result includes the number of sessions (`visits`) and approximate unique visitors. Only sessions with a non-empty `session_id` and at least one pageview are included. Results are ordered by visits and limited to the top 50 paths.
