@@ -1,0 +1,301 @@
+use crate::ingestion::AppState;
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
+    response::{IntoResponse, Response},
+};
+use chrono::{Duration, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+const SUMMARY_QUERY: &str = r#"
+SELECT
+    count() AS events,
+    countIf(event_name = 'pageview') AS pageviews,
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
+    uniqCombined64(session_id) AS sessions
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+"#;
+
+const TIMESERIES_QUERY: &str = r#"
+SELECT
+    toString(toDate(occurred_at)) AS date,
+    countIf(event_name = 'pageview') AS pageviews,
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY toDate(occurred_at)
+ORDER BY toDate(occurred_at)
+"#;
+
+const TOP_PAGES_QUERY: &str = r#"
+SELECT
+    pathname AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'pageview'
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY pathname
+ORDER BY pageviews DESC, value ASC
+LIMIT {limit:UInt8}
+"#;
+
+const TOP_REFERRERS_QUERY: &str = r#"
+SELECT
+    referrer_source AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'pageview'
+  AND referrer_source != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY referrer_source
+ORDER BY pageviews DESC, value ASC
+LIMIT {limit:UInt8}
+"#;
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AnalyticsQuery {
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    limit: Option<u8>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct AnalyticsSummary {
+    pub events: u64,
+    pub pageviews: u64,
+    pub visitors: u64,
+    pub sessions: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TimeSeriesPoint {
+    pub date: String,
+    pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TopItem {
+    pub value: String,
+    pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug)]
+enum AnalyticsError {
+    Unauthorized,
+    Invalid(&'static str),
+    Storage(aster_storage::StorageError),
+}
+
+impl From<aster_storage::StorageError> for AnalyticsError {
+    fn from(error: aster_storage::StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+impl IntoResponse for AnalyticsError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
+            Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
+            Self::Storage(error) => {
+                tracing::error!(%error, "analytics query failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "analytics query failed".to_owned(),
+                )
+            }
+        };
+        (status, Json(serde_json::json!({ "error": message }))).into_response()
+    }
+}
+
+async fn authenticate_project(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Uuid, AnalyticsError> {
+    let token = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .filter(|value| !value.is_empty())
+        .ok_or(AnalyticsError::Unauthorized)?;
+
+    state
+        .postgres
+        .authenticate_api_key(token)
+        .await?
+        .ok_or(AnalyticsError::Unauthorized)
+}
+
+fn resolve_date_range(
+    query: &AnalyticsQuery,
+    today: NaiveDate,
+) -> Result<(NaiveDate, NaiveDate), AnalyticsError> {
+    let to = query.to.unwrap_or(today);
+    let from = query.from.unwrap_or(to - Duration::days(29));
+    if from > to {
+        return Err(AnalyticsError::Invalid("from must be on or before to"));
+    }
+    if to.signed_duration_since(from).num_days() > 364 {
+        return Err(AnalyticsError::Invalid(
+            "date range cannot exceed 365 days",
+        ));
+    }
+    Ok((from, to))
+}
+
+fn resolve_limit(limit: Option<u8>) -> Result<u8, AnalyticsError> {
+    let limit = limit.unwrap_or(10);
+    if !(1..=50).contains(&limit) {
+        return Err(AnalyticsError::Invalid("limit must be between 1 and 50"));
+    }
+    Ok(limit)
+}
+
+fn query_parameters<'a>(
+    project_id: &'a str,
+    from: &'a str,
+    to: &'a str,
+) -> [(&'static str, &'a str); 3] {
+    [
+        ("project_id", project_id),
+        ("from", from),
+        ("to", to),
+    ]
+}
+
+pub async fn summary(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<AnalyticsSummary>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    let mut rows = state
+        .clickhouse
+        .query_json::<AnalyticsSummary>(SUMMARY_QUERY, &parameters)
+        .await?;
+    Ok(Json(rows.pop().unwrap_or_default()))
+}
+
+pub async fn timeseries(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TimeSeriesPoint>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TIMESERIES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn top_pages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let limit = resolve_limit(query.limit)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    parameters.push(("limit", &limit));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_PAGES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn top_referrers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let limit = resolve_limit(query.limit)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    parameters.push(("limit", &limit));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_REFERRERS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_range_covers_thirty_days() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let (from, to) = resolve_date_range(&AnalyticsQuery::default(), today).unwrap();
+        assert_eq!(from, today - Duration::days(29));
+        assert_eq!(to, today);
+    }
+
+    #[test]
+    fn rejects_inverted_or_excessive_date_ranges() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let inverted = AnalyticsQuery {
+            from: Some(today),
+            to: Some(today - Duration::days(1)),
+            limit: None,
+        };
+        assert!(resolve_date_range(&inverted, today).is_err());
+
+        let excessive = AnalyticsQuery {
+            from: Some(today - Duration::days(365)),
+            to: Some(today),
+            limit: None,
+        };
+        assert!(resolve_date_range(&excessive, today).is_err());
+    }
+
+    #[test]
+    fn validates_top_item_limit() {
+        assert_eq!(resolve_limit(None).unwrap(), 10);
+        assert_eq!(resolve_limit(Some(50)).unwrap(), 50);
+        assert!(resolve_limit(Some(0)).is_err());
+        assert!(resolve_limit(Some(51)).is_err());
+    }
+}
