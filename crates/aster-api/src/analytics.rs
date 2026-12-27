@@ -359,7 +359,11 @@ mod tests {
         let filled = fill_timeseries(Vec::new(), from, to);
 
         assert_eq!(filled.len(), 2);
-        assert!(filled.iter().all(|point| point.pageviews == 0 && point.visitors == 0));
+        assert!(
+            filled
+                .iter()
+                .all(|point| point.pageviews == 0 && point.visitors == 0)
+        );
     }
 
     #[test]
