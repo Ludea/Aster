@@ -492,6 +492,13 @@ pub struct DimensionMetric {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct PropertyMetric {
+    pub value: String,
+    pub events: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TopEvent {
     pub value: String,
     pub events: u64,
@@ -982,7 +989,7 @@ pub async fn properties(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<AnalyticsQuery>,
-) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+) -> Result<Json<Vec<PropertyMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let project_id = project_id.to_string();
@@ -1001,7 +1008,7 @@ pub async fn property_values(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<AnalyticsQuery>,
-) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+) -> Result<Json<Vec<PropertyMetric>>, AnalyticsError> {
     let property = query
         .property
         .as_deref()
@@ -1021,7 +1028,7 @@ pub async fn property_values(
     Ok(Json(
         state
             .clickhouse
-            .query_json(PROPERTY_VALUES_QUERY, &parameters)
+            .query_json::<PropertyMetric>(PROPERTY_VALUES_QUERY, &parameters)
             .await?,
     ))
 }
