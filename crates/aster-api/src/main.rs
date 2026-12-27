@@ -18,8 +18,8 @@ use axum::{
 };
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
-    rotate_api_key,
-    list_organizations, list_projects, revoke_api_key, set_project_domain, verify_project_domain, revoke_project_api_key,
+    list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
+    set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
