@@ -673,7 +673,12 @@ pub async fn devices(
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to);
-    Ok(Json(state.clickhouse.query_json(DEVICES_QUERY, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(DEVICES_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn browsers(
@@ -687,7 +692,12 @@ pub async fn browsers(
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to);
-    Ok(Json(state.clickhouse.query_json(BROWSERS_QUERY, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(BROWSERS_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn operating_systems(
