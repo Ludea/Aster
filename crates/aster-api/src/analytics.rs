@@ -1071,6 +1071,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -1085,6 +1086,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1104,6 +1106,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1121,6 +1124,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1142,6 +1146,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -1154,6 +1159,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
 
         assert_eq!(
@@ -1272,6 +1278,7 @@ mod tests {
             source: None,
             campaign: None,
             pathname: None,
+            property: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
