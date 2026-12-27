@@ -29,6 +29,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type DimensionMetric = {
+  value: string;
+  pageviews: number;
+  visitors: number;
+};
+
 type SessionPageMetric = {
   value: string;
   visits: number;
@@ -77,6 +83,9 @@ type AnalyticsData = {
   campaigns: CampaignMetric[];
   entryPages: SessionPageMetric[];
   exitPages: SessionPageMetric[];
+  devices: DimensionMetric[];
+  browsers: DimensionMetric[];
+  operatingSystems: DimensionMetric[];
 };
 
 function formatCount(value: number): string {
@@ -222,6 +231,40 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function DimensionList({
+  title,
+  items,
+  rangeLabel,
+}: {
+  title: string;
+  items: DimensionMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>{title}</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.visitors)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No visitor dimension data for this period.</p>
       )}
     </section>
   );
@@ -431,6 +474,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<CampaignMetric[]>(`campaigns${query}`),
       getJson<SessionPageMetric[]>(`entry-pages${query}`),
       getJson<SessionPageMetric[]>(`exit-pages${query}`),
+      getJson<DimensionMetric[]>(`devices${query}`),
+      getJson<DimensionMetric[]>(`browsers${query}`),
+      getJson<DimensionMetric[]>(`operating-systems${query}`),
     ])
       .then(
         ([
@@ -444,6 +490,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           campaigns,
           entryPages,
           exitPages,
+          devices,
+          browsers,
+          operatingSystems,
         ]) => {
           setAnalytics({
             summary,
@@ -456,6 +505,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             campaigns,
             entryPages,
             exitPages,
+            devices,
+            browsers,
+            operatingSystems,
           });
           setPaginationHasMore({
             pages: topPages.length === 10,
@@ -777,6 +829,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 items={analytics.exitPages}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Devices"
+                items={analytics.devices}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Browsers"
+                items={analytics.browsers}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Operating systems"
+                items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
                 }
               />
               <CampaignList
