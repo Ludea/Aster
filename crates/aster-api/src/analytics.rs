@@ -431,6 +431,50 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
+const AI_TRAFFIC_QUERY: &str = r#"
+SELECT
+    referrer_source AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'pageview'
+  AND device_type != 'bot'
+  AND referrer_source != ''
+  AND arrayExists(
+      domain -> referrer_source = domain OR endsWith(referrer_source, concat('.', domain)),
+      [
+          'chatgpt.com',
+          'chat.openai.com',
+          'claude.ai',
+          'perplexity.ai',
+          'gemini.google.com',
+          'copilot.microsoft.com',
+          'you.com',
+          'poe.com',
+          'phind.com',
+          'meta.ai',
+          'mistral.ai',
+          'deepseek.com',
+          'grok.com'
+      ]
+  )
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY referrer_source
+ORDER BY visitors DESC, pageviews DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -584,6 +628,13 @@ pub struct CampaignAnalytics {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DimensionMetric {
+    pub value: String,
+    pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AiTrafficMetric {
     pub value: String,
     pub pageviews: u64,
     pub visitors: u64,
@@ -1325,6 +1376,25 @@ pub async fn cities(
         state
             .clickhouse
             .query_json(CITIES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn ai_traffic(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<AiTrafficMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(AI_TRAFFIC_QUERY, &parameters)
             .await?,
     ))
 }

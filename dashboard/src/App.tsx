@@ -59,6 +59,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type AiTrafficMetric = {
+  value: string;
+  pageviews: number;
+  visitors: number;
+};
+
 type PropertyMetric = {
   value: string;
   events: number;
@@ -128,6 +134,7 @@ type AnalyticsData = {
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
+  aiTraffic: AiTrafficMetric[];
   properties: PropertyMetric[];
 };
 
@@ -402,6 +409,34 @@ function SessionPageList({
         </ol>
       ) : (
         <p className="empty-state">No session page data for this period.</p>
+      )}
+    </section>
+  );
+}
+
+function AiTrafficReport({ items, rangeLabel }: { items: AiTrafficMetric[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>AI assistant referrals</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {formatCount(item.pageviews)} pageviews
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No AI assistant referrals for this period yet.</p>
       )}
     </section>
   );
@@ -721,6 +756,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<AiTrafficMetric[]>(`ai-traffic${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -741,6 +777,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           countries,
           regions,
           cities,
+          aiTraffic,
           properties,
         ]) => {
           setAnalytics({
@@ -760,6 +797,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             countries,
             regions,
             cities,
+            aiTraffic,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1237,6 +1275,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <AiTrafficReport
+                items={analytics.aiTraffic}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

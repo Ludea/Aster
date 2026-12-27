@@ -239,3 +239,14 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## AI assistant referrals
+
+`GET /api/v1/analytics/ai-traffic` reports pageviews and approximate unique
+visitors referred by recognized AI assistant domains, including ChatGPT,
+Claude, Perplexity, Gemini, Copilot, Poe, and others. Subdomains are matched
+against the configured domain suffixes. The endpoint accepts the standard
+date range and report filters. This report relies on browser referrer data;
+direct visits and referrers hidden by browsers or privacy tools are not
+attributed.
