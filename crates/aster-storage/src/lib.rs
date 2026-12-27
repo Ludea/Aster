@@ -12,6 +12,7 @@ use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::TokioExecutor,
 };
+use rustls::crypto::ring;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -25,6 +26,8 @@ type ClickHouseHttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
+    #[error("ClickHouse TLS configuration failed: {0}")]
+    Tls(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
     HttpTransport(#[from] hyper_util::client::legacy::Error),
     #[error("ClickHouse response body failed: {0}")]
@@ -86,7 +89,7 @@ impl ClickHouseStore {
         password: impl Into<String>,
     ) -> Result<Self, StorageError> {
         let connector = HttpsConnectorBuilder::new()
-            .with_webpki_roots()
+            .with_provider_and_webpki_roots(ring::default_provider())?
             .https_or_http()
             .enable_http1()
             .build();
