@@ -232,6 +232,16 @@ pub struct Project {
     pub created_at: DateTime<Utc>,
 }
 
+pub struct NewGoal<'a> {
+    pub project_id: Uuid,
+    pub name: &'a str,
+    pub goal_type: &'a str,
+    pub event_name: Option<&'a str>,
+    pub pathname: Option<&'a str>,
+    pub revenue_property: Option<&'a str>,
+    pub currency_property: Option<&'a str>,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Goal {
     pub id: Uuid,
