@@ -23,6 +23,14 @@ type AnalyticsSummary = {
   visit_duration: number;
 };
 
+type RealtimeData = {
+  active_visitors: number;
+  pageviews: number;
+  top_pages: TopItem[];
+  top_sources: TopItem[];
+  generated_at: string;
+};
+
 type TimeSeriesPoint = {
   date: string;
   pageviews: number;
@@ -236,6 +244,66 @@ function TopEventsList({
   );
 }
 
+function RealtimeList({ title, items }: { title: string; items: TopItem[] }) {
+  return (
+    <div className="realtime-list">
+      <h4>{title}</h4>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.slice(0, 5).map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.visitors)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No activity yet.</p>
+      )}
+    </div>
+  );
+}
+
+function RealtimePanel({ data, error }: { data: RealtimeData | null; error: string | null }) {
+  return (
+    <section className="analytics-card realtime-card">
+      <div className="card-heading">
+        <h3>Real-time</h3>
+        <span>Last 5 minutes · refreshes every 10 seconds</span>
+      </div>
+      {error ? (
+        <p className="analytics-error">{error}</p>
+      ) : data ? (
+        <>
+          <div className="realtime-stats">
+            <div>
+              <strong>{formatCount(data.active_visitors)}</strong>
+              <span>Active visitors</span>
+            </div>
+            <div>
+              <strong>{formatCount(data.pageviews)}</strong>
+              <span>Pageviews</span>
+            </div>
+            <div>
+              <strong>{new Date(data.generated_at).toLocaleTimeString()}</strong>
+              <span>Last updated</span>
+            </div>
+          </div>
+          <div className="realtime-reports">
+            <RealtimeList title="Top pages" items={data.top_pages} />
+            <RealtimeList title="Top sources" items={data.top_sources} />
+          </div>
+        </>
+      ) : (
+        <p className="empty-state">Waiting for real-time analytics…</p>
+      )}
+    </section>
+  );
+}
+
 function DimensionList({
   title,
   items,
@@ -369,6 +437,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [realtime, setRealtime] = useState<RealtimeData | null>(null);
+  const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
@@ -412,6 +482,47 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
     return () => controller.abort();
   }, [apiBase]);
+
+  useEffect(() => {
+    if (!projectApiKey) {
+      setRealtime(null);
+      setRealtimeError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await fetch(`${apiBase}/api/v1/analytics/realtime`, {
+          headers: { Authorization: "Bearer " + projectApiKey },
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error("Analytics API returned HTTP " + response.status);
+        }
+        const data = (await response.json()) as RealtimeData;
+        setRealtime(data);
+        setRealtimeError(null);
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setRealtimeError(
+          cause instanceof Error ? cause.message : "Real-time analytics unavailable",
+        );
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 10_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [apiBase, projectApiKey]);
 
   useEffect(() => {
     ++analyticsRequestId.current;
@@ -706,6 +817,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           </p>
         ) : analytics ? (
           <>
+            <RealtimePanel data={realtime} error={realtimeError} />
             <div className="metric-grid">
               <MetricCard
                 label="PAGEVIEWS"

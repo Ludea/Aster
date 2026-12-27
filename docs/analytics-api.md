@@ -204,3 +204,8 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## Visitor dimensions
 
 `GET /api/v1/analytics/devices`, `/api/v1/analytics/browsers` and `/api/v1/analytics/operating-systems` return the top 50 pageview breakdowns by device category, browser family and operating-system family. Each row includes pageviews and approximate unique visitors. The backend derives these dimensions from the request `User-Agent` header and stores the family/version fields without retaining the raw header. Known crawler user agents are marked as bots and excluded from analytics reports.
+
+
+## Real-time analytics
+
+`GET /api/v1/analytics/realtime` returns activity from the preceding five minutes: approximate active visitors, pageviews, the most-viewed paths and top referrer sources. The endpoint uses server time, excludes known crawlers and refreshes independently of the selected historical date range. The dashboard polls it every 10 seconds.
