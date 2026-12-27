@@ -546,3 +546,53 @@
     grid-template-columns: 1fr;
   }
 }
+
+.filter-card {
+  margin-bottom: 18px;
+}
+.filter-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.filter-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #8796a4;
+  font-size: 12px;
+}
+.filter-fields input,
+.filter-fields select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #101923;
+  color: #e7edf3;
+  padding: 9px 10px;
+  font: inherit;
+}
+.filter-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.filter-actions button {
+  border: 1px solid #426b94;
+  border-radius: 8px;
+  background: #254766;
+  color: #fff;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.filter-actions .secondary-button {
+  background: transparent;
+  border-color: #475569;
+  color: #b6c2ce;
+}
+@media (max-width: 700px) {
+  .filter-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
