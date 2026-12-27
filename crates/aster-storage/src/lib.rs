@@ -270,10 +270,7 @@ impl PostgresStore {
         .await?)
     }
 
-    pub async fn list_projects(
-        &self,
-        organization_id: Uuid,
-    ) -> Result<Vec<Project>, StorageError> {
+    pub async fn list_projects(&self, organization_id: Uuid) -> Result<Vec<Project>, StorageError> {
         Ok(sqlx::query_as::<_, Project>(
             "SELECT id, organization_id, name, domain, platform, timezone, created_at FROM projects WHERE organization_id = $1 ORDER BY created_at, name",
         )
