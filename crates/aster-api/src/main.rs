@@ -5,7 +5,7 @@ mod ingestion;
 mod geoip;
 
 use analytics::{
-    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, properties,
+    browsers, campaigns, countries, devices, entry_pages, exit_pages, goals, operating_systems, properties,
     property_values, realtime, summary, timeseries, top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
