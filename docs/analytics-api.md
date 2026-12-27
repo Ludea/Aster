@@ -9,7 +9,7 @@ ID in the request.
 
 All endpoints accept optional `from` and `to` query parameters in
 `YYYY-MM-DD` format. Dates are inclusive and interpreted in UTC. The dashboard
-offers 7, 30, 90 and 365-day presets and sends the selected dates to all four
+offers 7, 30, 90 and 365-day presets and sends the selected dates to all five
 analytics endpoints.
 
 - If omitted, the range defaults to the last 30 calendar days, including today.
@@ -83,6 +83,26 @@ Authorization: Bearer ast_live_...
 Returns non-empty referrer hostnames ranked by pageviews. Both top-list
 endpoints accept the date range parameters and an optional `limit` from 1 to
 50 (default 10).
+
+## Top events
+
+```http
+GET /api/v1/analytics/top-events?from=2026-12-01&to=2026-12-27&limit=10
+Authorization: Bearer ast_live_...
+```
+
+Returns event names ranked by total occurrences, with approximate unique
+visitors for each event:
+
+```json
+[
+  { "value": "pageview", "events": 12450, "visitors": 3810 },
+  { "value": "signup", "events": 180, "visitors": 176 }
+]
+```
+
+The endpoint uses the same inclusive date range and 1–50 limit as the other
+top-list endpoints. It includes all event names, including `pageview`.
 
 ## Counting and errors
 
