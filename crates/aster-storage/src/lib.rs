@@ -2,6 +2,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use http_body_util::{BodyExt, Full};
 use hyper::{
     Request, StatusCode, Uri,
@@ -201,6 +202,46 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
     ClickHouseRejected { status: StatusCode, body: String },
+    #[error("DNS-over-HTTPS resolver rejected the query ({status}): {body}")]
+    DnsResolverRejected { status: StatusCode, body: String },
+    #[error("DNS-over-HTTPS query timed out")]
+    DnsResolverTimeout,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Organization {
+    pub id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Project {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub domain: Option<String>,
+    pub domain_verified_at: Option<DateTime<Utc>>,
+    pub platform: String,
+    pub timezone: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ProjectDomainChallenge {
+    pub domain: String,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ApiKeyInfo {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub key_prefix: String,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone)]
@@ -214,8 +255,128 @@ impl PostgresStore {
             .max_connections(10)
             .connect(url)
             .await?;
+        sqlx::migrate!("../../migrations").run(&pool).await?;
 
         Ok(Self { pool })
+    }
+
+    pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
+        Ok(sqlx::query_as::<_, Organization>(
+            "SELECT id, name, slug, created_at FROM organizations ORDER BY created_at, name",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_organization(
+        &self,
+        name: &str,
+        slug: &str,
+    ) -> Result<Organization, StorageError> {
+        Ok(sqlx::query_as::<_, Organization>(
+            "INSERT INTO organizations (name, slug) VALUES ($1, $2) RETURNING id, name, slug, created_at",
+        )
+        .bind(name)
+        .bind(slug)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_projects(&self, organization_id: Uuid) -> Result<Vec<Project>, StorageError> {
+        Ok(sqlx::query_as::<_, Project>(
+            "SELECT id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at FROM projects WHERE organization_id = $1 ORDER BY created_at, name",
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_project(
+        &self,
+        organization_id: Uuid,
+        name: &str,
+        platform: &str,
+        timezone: &str,
+    ) -> Result<Project, StorageError> {
+        Ok(sqlx::query_as::<_, Project>(
+            "INSERT INTO projects (organization_id, name, platform, timezone) VALUES ($1, $2, $3, $4) RETURNING id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at",
+        )
+        .bind(organization_id)
+        .bind(name)
+        .bind(platform)
+        .bind(timezone)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn set_project_domain(
+        &self,
+        project_id: Uuid,
+        domain: &str,
+        token: &str,
+    ) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE projects SET domain = $2, domain_verification_token = $3, domain_verified_at = NULL WHERE id = $1 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(domain)
+        .bind(token)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn get_project_domain_challenge(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Option<ProjectDomainChallenge>, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectDomainChallenge>(
+            "SELECT domain, domain_verification_token AS token FROM projects WHERE id = $1 AND domain IS NOT NULL AND domain_verification_token IS NOT NULL",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn mark_project_domain_verified(
+        &self,
+        project_id: Uuid,
+        token: &str,
+    ) -> Result<Option<DateTime<Utc>>, StorageError> {
+        Ok(sqlx::query_scalar::<_, DateTime<Utc>>(
+            "UPDATE projects SET domain_verified_at = now() WHERE id = $1 AND domain_verification_token = $2 RETURNING domain_verified_at",
+        )
+        .bind(project_id)
+        .bind(token)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_api_key(
+        &self,
+        project_id: Uuid,
+        raw_key: &str,
+    ) -> Result<ApiKeyInfo, StorageError> {
+        let key_prefix = raw_key.chars().take(16).collect::<String>();
+        let key_hash = hash_api_key(raw_key);
+        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+            "INSERT INTO api_keys (project_id, key_prefix, key_hash) VALUES ($1, $2, $3) RETURNING id, project_id, key_prefix, created_at, last_used_at, revoked_at",
+        )
+        .bind(project_id)
+        .bind(key_prefix)
+        .bind(key_hash)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn revoke_api_key(&self, key_id: Uuid) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id",
+        )
+        .bind(key_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
     }
 
     /// Validate a raw API key and atomically update its last-used timestamp.
@@ -232,6 +393,66 @@ impl PostgresStore {
         .await?;
 
         Ok(row.map(|(project_id,)| project_id))
+    }
+}
+
+#[derive(Clone)]
+pub struct DomainVerifier {
+    client: ClickHouseHttpClient,
+}
+
+impl DomainVerifier {
+    pub fn new() -> Result<Self, StorageError> {
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let tls_config = ClientConfig::builder_with_provider(Arc::new(ring_crypto_provider()))
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let client = Client::builder(TokioExecutor::new()).build(TcpConnector {
+            tls: TlsConnector::from(Arc::new(tls_config)),
+        });
+        Ok(Self { client })
+    }
+
+    /// Check a TXT record through Cloudflare's DNS-over-HTTPS JSON endpoint.
+    pub async fn verify_txt_record(
+        &self,
+        name: &str,
+        expected_value: &str,
+    ) -> Result<bool, StorageError> {
+        let mut endpoint = Url::parse("https://cloudflare-dns.com/dns-query")?;
+        endpoint
+            .query_pairs_mut()
+            .append_pair("name", name)
+            .append_pair("type", "TXT");
+        let request = Request::get(endpoint.as_str())
+            .header("accept", "application/dns-json")
+            .body(Full::new(Bytes::new()))?;
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            self.client.request(request),
+        )
+        .await
+        .map_err(|_| StorageError::DnsResolverTimeout)??;
+        let status = response.status();
+        let body = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            response.into_body().collect(),
+        )
+        .await
+        .map_err(|_| StorageError::DnsResolverTimeout)??.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::DnsResolverRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        let document: serde_json::Value = serde_json::from_slice(&body)?;
+        let answers = document
+            .get("Answer")
+            .and_then(serde_json::Value::as_array);
+        Ok(dns_txt_record_matches(&document, expected_value))
     }
 }
 
@@ -304,6 +525,20 @@ impl ClickHouseStore {
     }
 }
 
+fn dns_txt_record_matches(document: &serde_json::Value, expected_value: &str) -> bool {
+    document
+        .get("Answer")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|answers| {
+            answers.iter().any(|answer| {
+                answer
+                    .get("data")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|value| value.trim_matches('"') == expected_value)
+            })
+        })
+}
+
 /// API keys are high-entropy random secrets, so a fast SHA-256 digest is
 /// sufficient for lookup without storing the raw credential.
 pub fn hash_api_key(raw_key: &str) -> String {
@@ -337,5 +572,15 @@ mod tests {
         assert_eq!(query[0].1, "aster");
         assert_eq!(query[1].0, "query");
         assert_eq!(query[1].1, "INSERT INTO events FORMAT JSONEachRow");
+    }
+
+    #[test]
+    fn dns_txt_verification_matches_exact_token() {
+        let answer = serde_json::json!({
+            "Answer": [{"type": 16, "data": "\"aster-example-token\""}]
+        });
+        assert!(dns_txt_record_matches(&answer, "aster-example-token"));
+        assert!(!dns_txt_record_matches(&answer, "aster-other-token"));
+        assert!(!dns_txt_record_matches(&serde_json::json!({}), "aster-example-token"));
     }
 }
