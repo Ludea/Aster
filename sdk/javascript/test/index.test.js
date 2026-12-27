@@ -66,6 +66,25 @@ test("splits queues into API batches of at most 100 events", async () => {
   await client.destroy({ flush: false });
 });
 
+test("keeps every request below the API body limit", async () => {
+  const { client, requests } = createClient();
+  for (let index = 0; index < 40; index += 1) {
+    client.track("large-properties", { payload: "x".repeat(7_000), index });
+  }
+
+  await client.flush();
+
+  assert.ok(requests.length > 1);
+  assert.ok(
+    requests.every(({ init }) => new TextEncoder().encode(init.body).length <= 240 * 1024),
+  );
+  assert.equal(
+    requests.reduce((count, { init }) => count + JSON.parse(init.body).events.length, 0),
+    40,
+  );
+  await client.destroy({ flush: false });
+});
+
 test("requeues a batch when the transport fails", async () => {
   let attempt = 0;
   const { client, requests } = createClient({
