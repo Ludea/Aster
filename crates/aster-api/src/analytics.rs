@@ -1,4 +1,4 @@
-use crate::ingestion::AppState;
+use crate::{auth::bearer_token, ingestion::AppState};
 use axum::{
     Json,
     extract::{Query, State},
@@ -171,12 +171,7 @@ async fn authenticate_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
-    let token = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .filter(|value| !value.is_empty())
-        .ok_or(AnalyticsError::Unauthorized)?;
+    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
 
     let api_key = state
         .postgres
