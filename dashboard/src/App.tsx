@@ -102,6 +102,7 @@ type GoalMetric = {
   goal_type: string;
   event_name: string | null;
   pathname: string | null;
+  revenue: { currency: string; amount: number }[];
   events: number;
   visitors: number;
 };
@@ -492,6 +493,18 @@ function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLab
   );
 }
 
+function formatRevenue(amount: number, currency: string): string {
+  if (!currency) return amount.toFixed(2);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currency.toUpperCase(),
+    }).format(amount);
+  } catch {
+    return amount.toFixed(2) + " " + currency;
+  }
+}
+
 function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: string }) {
   return (
     <section className="analytics-card">
@@ -510,8 +523,17 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
               >
                 {item.name}
                 <small className="goal-event">
-                  {item.goal_type === "pageview" ? `Pageview: ${item.pathname}` : item.event_name}
+                  {item.goal_type === "pageview"
+                    ? `Pageview: ${item.pathname}`
+                    : item.goal_type === "revenue"
+                      ? `Revenue event: ${item.event_name}`
+                      : item.event_name}
                 </small>
+                {item.revenue.map((revenue) => (
+                  <small className="goal-event" key={revenue.currency}>
+                    {formatRevenue(revenue.amount, revenue.currency)}
+                  </small>
+                ))}
               </span>
               <span className="top-count">{formatCount(item.events)}</span>
             </li>

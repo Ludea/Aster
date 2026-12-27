@@ -192,3 +192,5 @@ roles and audit history are not implemented yet. Domain ownership verification i
 ## Goals
 
 Create an event goal with `POST /api/v1/admin/projects/{project_id}/goals` and body `{"name":"Signup","event_name":"signup"}`. Pageview goals use `{"name":"Pricing page","goal_type":"pageview","pathname":"/pricing"}`. Event goals remain the default when `goal_type` is omitted. Pageview paths must be absolute and at most 2048 bytes. A project can have up to 100 goals.
+
+Revenue goals use `{"name":"Purchases","goal_type":"revenue","event_name":"purchase","revenue_property":"amount","currency_property":"currency"}`. The `revenue_property` must reference a numeric JSON event property. `currency_property` is optional; when omitted, revenue is reported with an empty currency code rather than assuming a currency.

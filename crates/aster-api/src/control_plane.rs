@@ -28,6 +28,8 @@ pub struct CreateGoal {
     goal_type: Option<String>,
     event_name: Option<String>,
     pathname: Option<String>,
+    revenue_property: Option<String>,
+    currency_property: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -171,7 +173,7 @@ pub async fn create_goal(
     }
 
     let goal_type = input.goal_type.as_deref().unwrap_or("event");
-    let (event_name, pathname) = match goal_type {
+    let (event_name, pathname, revenue_property, currency_property) = match goal_type {
         "event" => {
             let event_name = input.event_name.as_deref().unwrap_or("").trim();
             if event_name.is_empty() || event_name.len() > 100 {
@@ -179,12 +181,15 @@ pub async fn create_goal(
                     "event goals require an event_name of 1 to 100 bytes",
                 ));
             }
-            if input.pathname.is_some() {
+            if input.pathname.is_some()
+                || input.revenue_property.is_some()
+                || input.currency_property.is_some()
+            {
                 return Err(ControlPlaneError::Invalid(
-                    "event goals cannot specify a pathname",
+                    "event goals cannot specify pageview or revenue properties",
                 ));
             }
-            (Some(event_name), None)
+            (Some(event_name), None, None, None)
         }
         "pageview" => {
             let pathname = input.pathname.as_deref().unwrap_or("").trim();
@@ -193,16 +198,54 @@ pub async fn create_goal(
                     "pageview goals require an absolute pathname of at most 2048 bytes",
                 ));
             }
-            if input.event_name.is_some() {
+            if input.event_name.is_some()
+                || input.revenue_property.is_some()
+                || input.currency_property.is_some()
+            {
                 return Err(ControlPlaneError::Invalid(
-                    "pageview goals cannot specify an event_name",
+                    "pageview goals cannot specify event or revenue properties",
                 ));
             }
-            (None, Some(pathname))
+            (None, Some(pathname), None, None)
+        }
+        "revenue" => {
+            let event_name = input.event_name.as_deref().unwrap_or("").trim();
+            let revenue_property = input.revenue_property.as_deref().unwrap_or("").trim();
+            let currency_property = input
+                .currency_property
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if event_name.is_empty() || event_name.len() > 100 {
+                return Err(ControlPlaneError::Invalid(
+                    "revenue goals require an event_name of 1 to 100 bytes",
+                ));
+            }
+            if revenue_property.is_empty() || revenue_property.len() > 128 {
+                return Err(ControlPlaneError::Invalid(
+                    "revenue goals require a revenue_property of 1 to 128 bytes",
+                ));
+            }
+            if currency_property.is_some_and(|value| value.len() > 128) {
+                return Err(ControlPlaneError::Invalid(
+                    "currency_property must not exceed 128 bytes",
+                ));
+            }
+            if input.pathname.is_some() {
+                return Err(ControlPlaneError::Invalid(
+                    "revenue goals cannot specify a pathname",
+                ));
+            }
+            (
+                Some(event_name),
+                None,
+                Some(revenue_property),
+                currency_property,
+            )
         }
         _ => {
             return Err(ControlPlaneError::Invalid(
-                "goal_type must be event or pageview",
+                "goal_type must be event, pageview or revenue",
             ));
         }
     };
@@ -215,7 +258,15 @@ pub async fn create_goal(
     }
     let goal = state
         .postgres
-        .create_goal(project_id, name, goal_type, event_name, pathname)
+        .create_goal(aster_storage::NewGoal {
+            project_id,
+            name,
+            goal_type,
+            event_name,
+            pathname,
+            revenue_property,
+            currency_property,
+        })
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
 }
