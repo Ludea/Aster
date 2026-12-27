@@ -102,6 +102,7 @@ pub struct TopItem {
 #[derive(Debug)]
 pub(crate) enum AnalyticsError {
     Unauthorized,
+    Forbidden,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -116,6 +117,10 @@ impl IntoResponse for AnalyticsError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
+            Self::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "API key does not allow analytics queries".to_owned(),
+            ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::Storage(error) => {
                 tracing::error!(%error, "analytics query failed");
@@ -140,11 +145,15 @@ async fn authenticate_project(
         .filter(|value| !value.is_empty())
         .ok_or(AnalyticsError::Unauthorized)?;
 
-    state
+    let api_key = state
         .postgres
         .authenticate_api_key(token)
         .await?
-        .ok_or(AnalyticsError::Unauthorized)
+        .ok_or(AnalyticsError::Unauthorized)?;
+    if api_key.scope != "read" {
+        return Err(AnalyticsError::Forbidden);
+    }
+    Ok(api_key.project_id)
 }
 
 fn resolve_date_range(
