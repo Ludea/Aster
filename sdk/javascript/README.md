@@ -56,3 +56,8 @@ administrator token (`ASTER_ADMIN_TOKEN`) in browser code.
 
 
 The browser SDK automatically reads `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` from the current page URL and attaches them to collected events. Custom `contextProvider` implementations can provide the same fields. The SDK does not persist visitor identifiers in cookies or local storage.
+
+
+## Campaign attribution
+
+The browser client automatically captures the standard `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` URL parameters. It retains observed values in memory for the lifetime of the client so subsequent SPA pageviews and custom events remain attributed to the landing campaign. You can provide these fields from a custom `contextProvider` in non-browser environments.
