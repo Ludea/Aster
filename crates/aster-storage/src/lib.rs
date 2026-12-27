@@ -237,7 +237,9 @@ pub struct Goal {
     pub id: Uuid,
     pub project_id: Uuid,
     pub name: String,
-    pub event_name: String,
+    pub goal_type: String,
+    pub event_name: Option<String>,
+    pub pathname: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -331,7 +333,7 @@ impl PostgresStore {
 
     pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "SELECT id, project_id, name, event_name, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
+            "SELECT id, project_id, name, goal_type, event_name, pathname, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -342,14 +344,18 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         name: &str,
-        event_name: &str,
+        goal_type: &str,
+        event_name: Option<&str>,
+        pathname: Option<&str>,
     ) -> Result<Goal, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "INSERT INTO goals (project_id, name, event_name) VALUES ($1, $2, $3) RETURNING id, project_id, name, event_name, created_at",
+            "INSERT INTO goals (project_id, name, goal_type, event_name, pathname) VALUES ($1, $2, $3, $4, $5) RETURNING id, project_id, name, goal_type, event_name, pathname, created_at",
         )
         .bind(project_id)
         .bind(name)
+        .bind(goal_type)
         .bind(event_name)
+        .bind(pathname)
         .fetch_one(&self.pool)
         .await?)
     }
