@@ -1015,7 +1015,9 @@ pub async fn property_values(
         .filter(|value| !value.is_empty())
         .ok_or(AnalyticsError::Invalid("property is required"))?;
     if property.len() > 256 {
-        return Err(AnalyticsError::Invalid("property must not exceed 256 bytes"));
+        return Err(AnalyticsError::Invalid(
+            "property must not exceed 256 bytes",
+        ));
     }
 
     let project_id = authenticate_project(&state, &headers).await?;
