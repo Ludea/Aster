@@ -44,12 +44,7 @@ impl Settings {
             clickhouse_url: value("ASTER_CLICKHOUSE_URL", "http://localhost:8123"),
             clickhouse_user: value("ASTER_CLICKHOUSE_USER", "aster"),
             clickhouse_password: value("ASTER_CLICKHOUSE_PASSWORD", "aster"),
-            cors_origins: value("ASTER_CORS_ORIGINS", "")
-                .split(',')
-                .map(str::trim)
-                .filter(|origin| !origin.is_empty())
-                .map(str::to_owned)
-                .collect(),
+            cors_origins: parse_origins(&value("ASTER_CORS_ORIGINS", "")),
         };
 
         for (variable, setting) in [
@@ -76,6 +71,15 @@ fn value(name: &str, default: &str) -> String {
     env::var(name).unwrap_or_else(|_| default.to_owned())
 }
 
+fn parse_origins(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,16 +98,8 @@ mod tests {
 
     #[test]
     fn cors_origins_are_split_trimmed_and_empty_values_are_ignored() {
-        let origins = "https://lucle.example, http://localhost:3000, ,"
-            .split(',')
-            .map(str::trim)
-            .filter(|origin| !origin.is_empty())
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
+        let origins = parse_origins("https://lucle.example, http://localhost:3000, ,");
 
-        assert_eq!(
-            origins,
-            ["https://lucle.example", "http://localhost:3000"]
-        );
+        assert_eq!(origins, ["https://lucle.example", "http://localhost:3000"]);
     }
 }
