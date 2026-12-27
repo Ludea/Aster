@@ -69,7 +69,12 @@ function formatComparison(current: number, previous: number) {
   const change = ((current - previous) / previous) * 100;
   return {
     label: `${change > 0 ? "+" : ""}${change.toFixed(1)}%`,
-    trend: change > 0 ? ("up" as const) : change < 0 ? ("down" as const) : ("flat" as const),
+    trend:
+      change > 0
+        ? ("up" as const)
+        : change < 0
+          ? ("down" as const)
+          : ("flat" as const),
   };
 }
 
@@ -228,7 +233,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
     previousFrom.setUTCDate(previousFrom.getUTCDate() - (rangeDays - 1));
-    const previousQuery = `?from=${previousFrom.toISOString().slice(0, 10)}&to=${previousTo.toISOString().slice(0, 10)}`;
+    const previousQuery =
+      `?from=${previousFrom.toISOString().slice(0, 10)}&to=${previousTo.toISOString().slice(0, 10)}`;
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
@@ -253,9 +259,19 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
     ])
-      .then(([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals]) => {
-        setAnalytics({ summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals });
-      })
+      .then(
+        ([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals]) => {
+          setAnalytics({
+            summary,
+            previousSummary,
+            timeseries,
+            topPages,
+            topReferrers,
+            topEvents,
+            goals,
+          });
+        },
+      )
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setAnalyticsError(cause instanceof Error ? cause.message : "Analytics data unavailable");
