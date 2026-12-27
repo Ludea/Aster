@@ -99,7 +99,9 @@ type CampaignMetric = {
 type GoalMetric = {
   id: string;
   name: string;
-  event_name: string;
+  goal_type: string;
+  event_name: string | null;
+  pathname: string | null;
   events: number;
   visitors: number;
 };
@@ -502,9 +504,14 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
           {items.map((item, index) => (
             <li key={item.id}>
               <span className="rank">{index + 1}</span>
-              <span className="top-value" title={`${item.name} (${item.event_name})`}>
+              <span
+                className="top-value"
+                title={`${item.name} (${item.event_name ?? item.pathname ?? ""})`}
+              >
                 {item.name}
-                <small className="goal-event">{item.event_name}</small>
+                <small className="goal-event">
+                  {item.goal_type === "pageview" ? `Pageview: ${item.pathname}` : item.event_name}
+                </small>
               </span>
               <span className="top-count">{formatCount(item.events)}</span>
             </li>
