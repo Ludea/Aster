@@ -42,6 +42,7 @@ type ConnectFuture =
 type ClickHouseHttpClient = Client<TcpConnector, Full<Bytes>>;
 
 pin_project! {
+    #[project = MaybeTlsStreamProj]
     enum MaybeTlsStream {
         Plain {
             #[pin]
@@ -129,9 +130,11 @@ impl Service<Uri> for TcpConnector {
             let stream = if use_tls {
                 let server_name =
                     rustls::pki_types::ServerName::try_from(host).map_err(io::Error::other)?;
-                MaybeTlsStream::Tls(tls.connect(server_name, stream).await?)
+                MaybeTlsStream::Tls {
+                    stream: tls.connect(server_name, stream).await?,
+                }
             } else {
-                MaybeTlsStream::Plain(stream)
+                MaybeTlsStream::Plain { stream }
             };
 
             Ok(TokioIo::new(stream))
