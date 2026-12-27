@@ -5,9 +5,9 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals, operating_systems, regions,
-    properties, property_values, realtime, summary, timeseries, top_events, top_pages,
-    top_referrers,
+    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals,
+    operating_systems, properties, property_values, realtime, regions, summary, timeseries,
+    top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
 use aster_config::Settings;
