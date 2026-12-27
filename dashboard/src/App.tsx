@@ -835,21 +835,21 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 title="Devices"
                 items={analytics.devices}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <DimensionList
                 title="Browsers"
                 items={analytics.browsers}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <CampaignList
