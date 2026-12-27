@@ -219,6 +219,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [draftFrom, setDraftFrom] = useState(() => {
+    const today = new Date();
+    today.setUTCDate(today.getUTCDate() - 29);
+    return today.toISOString().slice(0, 10);
+  });
+  const [draftTo, setDraftTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [analyticsDateRange, setAnalyticsDateRange] = useState<{ from: string; to: string } | null>(
     null,
   );
@@ -263,14 +271,18 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
     const controller = new AbortController();
     const today = new Date();
-    const from = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-    );
-    from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
-    const dateRange = {
-      from: from.toISOString().slice(0, 10),
-      to: today.toISOString().slice(0, 10),
-    };
+    const to = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const from = new Date(to);
+    const dateRange =
+      customRange ??
+      (() => {
+        from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
+        return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
+      })();
+    const selectedFrom = new Date(dateRange.from + "T00:00:00Z");
+    const selectedTo = new Date(dateRange.to + "T00:00:00Z");
+    const selectedRangeDays =
+      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
@@ -278,7 +290,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     const previousTo = new Date(from);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
-    previousFrom.setUTCDate(previousFrom.getUTCDate() - (rangeDays - 1));
+    previousFrom.setUTCDate(previousFrom.getUTCDate() - (selectedRangeDays - 1));
     const previousQuery = new URLSearchParams({
       from: previousFrom.toISOString().slice(0, 10),
       to: previousTo.toISOString().slice(0, 10),
@@ -332,7 +344,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey, rangeDays]);
+  }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to]);
 
   const loadMore = async (kind: "pages" | "referrers" | "events") => {
     if (!analytics || !analyticsDateRange || paginationLoading[kind]) return;
@@ -434,18 +446,66 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             <p className="eyebrow">OVERVIEW</p>
             <h2>Product analytics</h2>
           </div>
-          <div className="range-controls" role="group" aria-label="Analytics date range">
-            {[7, 30, 90, 365].map((days) => (
+          <div className="range-picker">
+            <div className="range-controls" role="group" aria-label="Analytics date presets">
+              {[7, 30, 90, 365].map((days) => (
+                <button
+                  className={
+                    !customRange && rangeDays === days ? "range-button active" : "range-button"
+                  }
+                  key={days}
+                  onClick={() => {
+                    setRangeDays(days);
+                    setCustomRange(null);
+                    setRangeError(null);
+                  }}
+                  type="button"
+                  aria-pressed={!customRange && rangeDays === days}
+                >
+                  {days}D
+                </button>
+              ))}
+            </div>
+            <div className="custom-range-controls">
+              <label>
+                <span>From</span>
+                <input
+                  type="date"
+                  value={draftFrom}
+                  onChange={(event) => setDraftFrom(event.target.value)}
+                />
+              </label>
+              <label>
+                <span>To</span>
+                <input
+                  type="date"
+                  value={draftTo}
+                  onChange={(event) => setDraftTo(event.target.value)}
+                />
+              </label>
               <button
-                className={rangeDays === days ? "range-button active" : "range-button"}
-                key={days}
-                onClick={() => setRangeDays(days)}
+                className="range-apply-button"
                 type="button"
-                aria-pressed={rangeDays === days}
+                onClick={() => {
+                  const from = new Date(draftFrom + "T00:00:00Z");
+                  const to = new Date(draftTo + "T00:00:00Z");
+                  const days = Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
+                  if (!draftFrom || !draftTo || !Number.isFinite(days) || days < 1 || days > 365) {
+                    setRangeError("Choose a valid date range of 1 to 365 days.");
+                    return;
+                  }
+                  setRangeError(null);
+                  setCustomRange({ from: draftFrom, to: draftTo });
+                }}
               >
-                {days}D
+                Apply
               </button>
-            ))}
+            </div>
+            {rangeError && (
+              <p className="range-error" role="alert">
+                {rangeError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -529,7 +589,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <TopList
                 title="Top pages"
                 items={analytics.topPages}
-                rangeLabel={`Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.pages && analytics.topPages.length < 10_000}
                 loading={paginationLoading.pages}
                 onLoadMore={() => void loadMore("pages")}
@@ -537,19 +599,28 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <TopList
                 title="Top referrers"
                 items={analytics.topReferrers}
-                rangeLabel={`Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.referrers && analytics.topReferrers.length < 10_000}
                 loading={paginationLoading.referrers}
                 onLoadMore={() => void loadMore("referrers")}
               />
               <TopEventsList
                 items={analytics.topEvents}
-                rangeLabel={`Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
               />
-              <GoalList items={analytics.goals} rangeLabel={`Last ${rangeDays} days`} />
+              <GoalList
+                items={analytics.goals}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
             </div>
           </>
         ) : (

@@ -9,8 +9,8 @@ ID in the request.
 
 All endpoints accept optional `from` and `to` query parameters in
 `YYYY-MM-DD` format. Dates are inclusive and interpreted in UTC. The dashboard
-offers 7, 30, 90 and 365-day presets and sends the selected dates to all five
-analytics endpoints.
+offers 7, 30, 90 and 365-day presets plus a custom inclusive date range of 1 to 365
+days. It sends the selected dates to all analytics endpoints.
 
 - If omitted, the range defaults to the last 30 calendar days, including today.
 - The maximum range is 365 calendar days.
