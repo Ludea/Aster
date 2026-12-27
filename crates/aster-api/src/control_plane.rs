@@ -347,6 +347,25 @@ pub async fn create_api_key(
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
 }
 
+pub async fn rotate_api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((project_id, key_id)): Path<(Uuid, Uuid)>,
+) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let secret = format!(
+        "ast_live_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let key = state
+        .postgres
+        .rotate_api_key(project_id, key_id, &secret)
+        .await?
+        .ok_or(ControlPlaneError::NotFound)?;
+    Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
+}
+
 pub async fn list_api_keys(
     State(state): State<AppState>,
     headers: HeaderMap,
