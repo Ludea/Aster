@@ -1,4 +1,7 @@
-use crate::{auth::bearer_token, geoip::{GeoIpResolver, resolve_client_ip}};
+use crate::{
+    auth::bearer_token,
+    geoip::{GeoIpResolver, resolve_client_ip},
+};
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
@@ -8,9 +11,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use ipnet::IpNet;
 use serde_json::Value;
 use std::{collections::HashSet, net::SocketAddr};
-use ipnet::IpNet;
 use uuid::Uuid;
 use woothee::parser::Parser as UserAgentParser;
 
