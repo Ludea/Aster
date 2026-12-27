@@ -516,6 +516,22 @@ fn resolve_date_range(
     query: &AnalyticsQuery,
     today: NaiveDate,
 ) -> Result<(NaiveDate, NaiveDate), AnalyticsError> {
+    for value in [
+        query.device.as_ref(),
+        query.browser.as_ref(),
+        query.os.as_ref(),
+        query.source.as_ref(),
+        query.campaign.as_ref(),
+        query.pathname.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if value.len() > 256 {
+            return Err(AnalyticsError::Invalid("filter values must not exceed 256 bytes"));
+        }
+    }
+
     let to = query.to.unwrap_or(today);
     let from = query.from.unwrap_or(to - Duration::days(29));
     if from > to {
@@ -1145,6 +1161,22 @@ mod tests {
         assert_eq!(parameters[6], ("source", "example.com"));
         assert_eq!(parameters[7], ("campaign", "spring"));
         assert_eq!(parameters[8], ("pathname", "/pricing"));
+    }
+    #[test]
+    fn rejects_filter_values_over_256_bytes() {
+        let query = AnalyticsQuery {
+            from: None,
+            to: None,
+            limit: None,
+            offset: None,
+            device: Some("d".repeat(257)),
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
+        };
+        assert!(resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err());
     }
 
 }
