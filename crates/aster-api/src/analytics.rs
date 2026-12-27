@@ -952,12 +952,6 @@ pub async fn top_pages(
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
-    let depth = query.depth.unwrap_or(1);
-    if !(1..=3).contains(&depth) {
-        return Err(AnalyticsError::Invalid(
-            "journey depth must be between 1 and 3",
-        ));
-    }
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
