@@ -53,12 +53,20 @@ function MetricCard({ label, value, detail }: { label: string; value: number; de
   );
 }
 
-function TopList({ title, items }: { title: string; items: TopItem[] }) {
+function TopList({
+  title,
+  items,
+  rangeLabel,
+}: {
+  title: string;
+  items: TopItem[];
+  rangeLabel: string;
+}) {
   return (
     <section className="analytics-card">
       <div className="card-heading">
         <h3>{title}</h3>
-        <span>Last 30 days</span>
+        <span>{rangeLabel}</span>
       </div>
       {items.length > 0 ? (
         <ol className="top-list">
@@ -85,6 +93,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [rangeDays, setRangeDays] = useState(30);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
 
@@ -112,6 +121,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
 
     const controller = new AbortController();
+    const today = new Date();
+    const from = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+    );
+    from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
+    const query = `?from=${from.toISOString().slice(0, 10)}&to=${today.toISOString().slice(0, 10)}`;
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
@@ -125,12 +140,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     };
 
     setAnalyticsLoading(true);
+    setAnalytics(null);
     setAnalyticsError(null);
     void Promise.all([
-      getJson<AnalyticsSummary>("summary"),
-      getJson<TimeSeriesPoint[]>("timeseries"),
-      getJson<TopItem[]>("top-pages"),
-      getJson<TopItem[]>("top-referrers"),
+      getJson<AnalyticsSummary>(`summary${query}`),
+      getJson<TimeSeriesPoint[]>(`timeseries${query}`),
+      getJson<TopItem[]>(`top-pages${query}&limit=10`),
+      getJson<TopItem[]>(`top-referrers${query}&limit=10`),
     ])
       .then(([summary, timeseries, topPages, topReferrers]) => {
         setAnalytics({ summary, timeseries, topPages, topReferrers });
@@ -144,7 +160,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey]);
+  }, [apiBase, projectApiKey, rangeDays]);
 
   const maxPageviews = Math.max(
     1,
@@ -191,7 +207,19 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             <p className="eyebrow">OVERVIEW</p>
             <h2>Product analytics</h2>
           </div>
-          <span className="range-label">LAST 30 DAYS</span>
+          <div className="range-controls" role="group" aria-label="Analytics date range">
+            {[7, 30, 90, 365].map((days) => (
+              <button
+                className={rangeDays === days ? "range-button active" : "range-button"}
+                key={days}
+                onClick={() => setRangeDays(days)}
+                type="button"
+                aria-pressed={rangeDays === days}
+              >
+                {days}D
+              </button>
+            ))}
+          </div>
         </div>
 
         {!projectApiKey ? (
@@ -254,8 +282,16 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   <p className="empty-state">No pageviews for this period yet.</p>
                 )}
               </section>
-              <TopList title="Top pages" items={analytics.topPages} />
-              <TopList title="Top referrers" items={analytics.topReferrers} />
+              <TopList
+                title="Top pages"
+                items={analytics.topPages}
+                rangeLabel={`Last ${rangeDays} days`}
+              />
+              <TopList
+                title="Top referrers"
+                items={analytics.topReferrers}
+                rangeLabel={`Last ${rangeDays} days`}
+              />
             </div>
           </>
         ) : (
