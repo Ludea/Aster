@@ -100,6 +100,13 @@ type CampaignMetric = {
   events: number;
 };
 
+type FunnelStepMetric = {
+  step: number;
+  value: string;
+  sessions: number;
+  conversion_rate: number;
+};
+
 type GoalMetric = {
   id: string;
   name: string;
@@ -560,6 +567,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
+  const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
+  const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
+  const [funnelError, setFunnelError] = useState<string | null>(null);
+  const [funnelLoading, setFunnelLoading] = useState(false);
   const [propertyValues, setPropertyValues] = useState<PropertyMetric[]>([]);
   const [propertyValuesError, setPropertyValuesError] = useState<string | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
@@ -893,6 +904,36 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     1,
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
+
+  const runFunnel = async () => {
+    if (!projectApiKey || !analyticsDateRange) return;
+    const steps = funnelStepsInput
+      .split(",")
+      .map((step) => step.trim())
+      .filter(Boolean);
+    if (steps.length < 2 || steps.length > 5 || steps.some((step) => step.length > 100)) {
+      setFunnelError("Enter between 2 and 5 event names (maximum 100 characters each).");
+      return;
+    }
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
+      steps: steps.join(","),
+    });
+    setFunnelLoading(true);
+    setFunnelError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/funnel?" + params.toString(), {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Funnel API returned HTTP " + response.status);
+      setFunnelResults((await response.json()) as FunnelStepMetric[]);
+    } catch (cause) {
+      setFunnelError(cause instanceof Error ? cause.message : "Funnel report unavailable");
+    } finally {
+      setFunnelLoading(false);
+    }
+  };
 
   return (
     <main className="aster-dashboard">
@@ -1254,6 +1295,43 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
+              <section className="analytics-card">
+                <div className="card-heading">
+                  <h3>Conversion funnel</h3>
+                  <span>Ordered events within the same visit</span>
+                </div>
+                <div className="filter-fields">
+                  <label>
+                    Event steps (comma-separated)
+                    <input
+                      value={funnelStepsInput}
+                      placeholder="pageview,signup,purchase"
+                      onChange={(event) => setFunnelStepsInput(event.target.value)}
+                    />
+                  </label>
+                  <button type="button" onClick={() => void runFunnel()} disabled={funnelLoading}>
+                    {funnelLoading ? "Loading…" : "Run funnel"}
+                  </button>
+                </div>
+                {funnelError && (
+                  <p className="analytics-error" role="alert">
+                    {funnelError}
+                  </p>
+                )}
+                {funnelResults.length > 0 && (
+                  <ol className="top-list">
+                    {funnelResults.map((step) => (
+                      <li key={step.step}>
+                        <span className="rank">{step.step}</span>
+                        <span className="top-value">{step.value}</span>
+                        <span className="top-count">
+                          {formatCount(step.sessions)} · {formatRate(step.conversion_rate)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
               <GoalList
                 items={analytics.goals}
                 rangeLabel={

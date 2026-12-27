@@ -431,6 +431,36 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, occurred_at FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+
+fn build_funnel_query(step_count: usize) -> String {
+    let mut sql = String::from(FUNNEL_QUERY_PREFIX);
+    for index in 0..step_count {
+        let current = index + 1;
+        if index == 0 {
+            sql.push_str(&format!(
+                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at FROM filtered_events WHERE event_name = {{step_{index}:String}} GROUP BY session_id)"
+            ));
+        } else {
+            let previous = current - 1;
+            sql.push_str(&format!(
+                ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND candidate.occurred_at > previous.occurred_at GROUP BY candidate.session_id)"
+            ));
+        }
+    }
+    for index in 0..step_count {
+        if index > 0 {
+            sql.push_str(" UNION ALL ");
+        }
+        let current = index + 1;
+        sql.push_str(&format!(
+            "SELECT {current} AS step, {{step_{index}:String}} AS value, count() AS sessions, if((SELECT count() FROM step_1) = 0, 0, count() / (SELECT count() FROM step_1)) AS conversion_rate FROM step_{current}"
+        ));
+    }
+    sql.push_str(" ORDER BY step FORMAT JSONEachRow");
+    sql
+}
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -521,6 +551,46 @@ pub struct AnalyticsQuery {
     property: Option<String>,
     country: Option<String>,
     region: Option<String>,
+    steps: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FunnelStepMetric {
+    pub step: u8,
+    pub value: String,
+    pub sessions: u64,
+    pub conversion_rate: f64,
+}
+
+pub async fn funnel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<FunnelStepMetric>>, AnalyticsError> {
+    let raw_steps = query
+        .steps
+        .as_deref()
+        .ok_or(AnalyticsError::Invalid("steps is required"))?;
+    let steps = raw_steps.split(',').map(str::trim).collect::<Vec<_>>();
+    if !(2..=5).contains(&steps.len())
+        || steps.iter().any(|step| step.is_empty() || step.len() > 100)
+    {
+        return Err(AnalyticsError::Invalid(
+            "funnel requires 2 to 5 non-empty event names of at most 100 bytes",
+        ));
+    }
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    let names = ["step_0", "step_1", "step_2", "step_3", "step_4"];
+    for (index, step) in steps.iter().enumerate() {
+        parameters.push((names[index], *step));
+    }
+    let sql = build_funnel_query(steps.len());
+    Ok(Json(state.clickhouse.query_json(&sql, &parameters).await?))
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -1403,6 +1473,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn funnel_query_builds_a_sequential_chain_for_each_step() {
+        let two_steps = build_funnel_query(2);
+        assert!(two_steps.contains("step_1 AS"));
+        assert!(two_steps.contains("step_2 AS"));
+        assert!(two_steps.contains("{step_0:String}"));
+        assert!(two_steps.contains("{step_1:String}"));
+        assert!(two_steps.contains("country_code = {country:String}"));
+        assert!(two_steps.contains("region = {region:String}"));
+
+        let five_steps = build_funnel_query(5);
+        assert!(five_steps.contains("step_5 AS"));
+        assert!(five_steps.contains("{step_4:String}"));
+    }
+
+    #[test]
     fn default_range_covers_thirty_days() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
         let (from, to) = resolve_date_range(&AnalyticsQuery::default(), today).unwrap();
@@ -1427,6 +1512,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -1444,6 +1530,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1466,6 +1553,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1486,6 +1574,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1510,6 +1599,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -1525,6 +1615,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
 
         assert_eq!(
@@ -1623,6 +1714,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -1649,6 +1741,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            steps: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
