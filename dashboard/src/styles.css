@@ -1,28 +1,25 @@
-:root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+.aster-dashboard {
+  width: min(100% - 48px, 1040px);
+  min-height: calc(100dvh - 120px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
   color: #edf2f7;
   background: #10151c;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; min-height: 100vh; }
-.shell {
-  width: min(100% - 48px, 1040px);
-  min-height: 100vh;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-}
-.topbar {
+.aster-dashboard * { box-sizing: border-box; }
+.aster-dashboard .topbar {
   height: 88px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid #26313c;
 }
-.brand {
+.aster-dashboard .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -32,19 +29,38 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
   letter-spacing: -1.2px;
   text-decoration: none;
 }
-.brand-mark { color: #80e0bd; font-size: 27px; }
-.environment, .eyebrow, .panel-label, footer {
+.aster-dashboard .brand-mark { color: #80e0bd; font-size: 27px; }
+.aster-dashboard .environment,
+.aster-dashboard .eyebrow,
+.aster-dashboard .panel-label,
+.aster-dashboard footer {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.7px;
 }
-.environment { color: #91a1af; border: 1px solid #34414d; padding: 8px 11px; border-radius: 4px; }
-.welcome { padding: clamp(72px, 13vh, 132px) 0 64px; }
-.eyebrow { color: #80e0bd; margin: 0 0 24px; }
-h1 { margin: 0; font-size: clamp(42px, 7vw, 76px); line-height: 1.04; letter-spacing: -4px; }
-h1 span { color: #80e0bd; }
-.intro { max-width: 490px; margin-top: 26px; color: #a4b0bc; font-size: 17px; line-height: 1.7; }
-.status-panel {
+.aster-dashboard .environment {
+  color: #91a1af;
+  border: 1px solid #34414d;
+  padding: 8px 11px;
+  border-radius: 4px;
+}
+.aster-dashboard .welcome { padding: clamp(72px, 13vh, 132px) 0 64px; }
+.aster-dashboard .eyebrow { color: #80e0bd; margin: 0 0 24px; }
+.aster-dashboard h1 {
+  margin: 0;
+  font-size: clamp(42px, 7vw, 76px);
+  line-height: 1.04;
+  letter-spacing: -4px;
+}
+.aster-dashboard h1 span { color: #80e0bd; }
+.aster-dashboard .intro {
+  max-width: 490px;
+  margin-top: 26px;
+  color: #a4b0bc;
+  font-size: 17px;
+  line-height: 1.7;
+}
+.aster-dashboard .status-panel {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -54,15 +70,21 @@ h1 span { color: #80e0bd; }
   border-radius: 8px;
   background: #151d26;
 }
-.panel-label { color: #8293a2; margin: 0 0 9px; }
-.status-panel strong { font-size: 16px; }
-.muted { color: #8796a4; font-size: 12px; margin: 7px 0 0; }
-.status-dot { width: 10px; height: 10px; border-radius: 50%; background: #d5a65d; box-shadow: 0 0 14px currentColor; }
-.status-dot.online { background: #80e0bd; }
-.status-dot.offline { background: #e27e7e; }
-footer { margin-top: auto; padding: 44px 0 28px; color: #71808e; }
-footer span { color: #80e0bd; padding: 0 5px; }
+.aster-dashboard .panel-label { color: #8293a2; margin: 0 0 9px; }
+.aster-dashboard .status-panel strong { font-size: 16px; }
+.aster-dashboard .muted { color: #8796a4; font-size: 12px; margin: 7px 0 0; }
+.aster-dashboard .status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d5a65d;
+  box-shadow: 0 0 14px currentColor;
+}
+.aster-dashboard .status-dot.online { background: #80e0bd; }
+.aster-dashboard .status-dot.offline { background: #e27e7e; }
+.aster-dashboard footer { margin-top: auto; padding: 44px 0 28px; color: #71808e; }
+.aster-dashboard footer span { color: #80e0bd; padding: 0 5px; }
 @media (max-width: 520px) {
-  .shell { width: min(100% - 32px, 1040px); }
-  h1 { letter-spacing: -2.5px; }
+  .aster-dashboard { width: min(100% - 32px, 1040px); }
+  .aster-dashboard h1 { letter-spacing: -2.5px; }
 }

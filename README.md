@@ -4,62 +4,59 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 
 ## Current status
 
-The initial backend foundation is in place:
+- Rust API with authenticated batch event ingestion.
+- PostgreSQL control-plane schema and ClickHouse event storage.
+- WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
+- React dashboard exposed as a Module Federation remote for Lucle.
+- Vite Plus (`vp`) is the dashboard's development, check and production build toolchain.
+- Dependabot monitors Cargo, npm, Docker and GitHub Actions dependencies.
 
-- Rust workspace for API, configuration, core domain and storage.
-- Axum HTTP API with health endpoints and authenticated batch event ingestion.
-- PostgreSQL API-key authentication and ClickHouse JSONEachRow event writes.
-- React + TypeScript dashboard scaffold.
-- PostgreSQL schema for organizations, projects, API keys and goals.
-- ClickHouse event table with a 25-month retention policy.
-- Docker Compose, multi-stage API container build and GitHub Actions CI.
-
-The dashboard analytics views, project-management API, SDKs, enrichment and aggregation pipeline are still planned.
+The analytics query API, dashboard analytics views, project-management API, SDKs, enrichment and aggregation pipeline remain under development.
 
 ## Architecture
 
 ```text
-dashboard/             React + TypeScript application
+dashboard/             React + TypeScript Module Federation remote
 crates/aster-api/      HTTP API and event ingestion
 crates/aster-config/   Environment-based configuration
 crates/aster-core/     Shared domain types
 crates/aster-storage/  PostgreSQL and ClickHouse adapters
 migrations/            PostgreSQL schema
 clickhouse/init/       ClickHouse event schema
+scripts/               Build tooling
+docs/                  Runtime and integration documentation
 ```
 
 PostgreSQL owns control-plane data (organizations, projects, credentials and goals). ClickHouse owns event data and analytical queries.
 
 ## Run locally
 
-Requirements: stable Rust, Node.js 24+, npm and Docker Compose.
-
-Start the complete stack (PostgreSQL, ClickHouse and the API):
+Requirements: stable Rust, Node.js 24+, Vite Plus (`vp`) and Docker Compose.
 
 ```sh
 cp .env.example .env
-docker compose up -d --build
-```
-
-Start the dashboard in another terminal:
-
-```sh
-cd dashboard
-npm install
-npm run dev
-```
-
-To run the API directly with Cargo instead of its container, start only the databases:
-
-```sh
 docker compose up -d postgres clickhouse
 cargo run -p aster-api
 ```
 
-API health: http://localhost:8080/health  
-Dashboard: http://localhost:5173
+In another terminal:
 
-The database initialization scripts run only when their Docker volumes are first created. If you change an initial schema during local development, recreate the volumes with care before restarting the stack.
+```sh
+cd dashboard
+vp install
+vp dev
+```
+
+API health: http://localhost:8080/health  
+Dashboard remote: http://localhost:5174/remoteEntry.js
+
+## WASI Preview 3
+
+Build the backend component with `./scripts/build-wasip3.sh`. See [the WASIp3 build and runtime guide](docs/wasip3.md). CI publishes the resulting component as an `aster-api-wasip3` artifact.
+
+## Lucle integration
+
+The dashboard exposes `aster/Dashboard` for Lucle to load dynamically at `/dashboard/analytics`. The integration instructions and host-side snippets are maintained here; no changes are committed to the Lucle repository. See [the Lucle integration guide](docs/lucle-integration.md).
 
 ## Event ingestion
 

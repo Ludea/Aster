@@ -64,7 +64,14 @@ async fn health() -> Json<ServiceHealth> {
     Json(ServiceHealth::api())
 }
 
+#[cfg(not(target_os = "wasi"))]
 async fn shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
     tracing::info!("shutdown signal received");
+}
+
+#[cfg(target_os = "wasi")]
+async fn shutdown_signal() {
+    // WASI components are stopped by their host; there is no Ctrl-C signal API.
+    std::future::pending::<()>().await;
 }
