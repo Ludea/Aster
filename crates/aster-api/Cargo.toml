@@ -20,9 +20,8 @@ tracing-subscriber.workspace = true
 tower-http.workspace = true
 uuid.workspace = true
 woothee = "0.13"
+maxminddb = "0.34"
+ipnet = "2"
 
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
 tokio = { workspace = true, features = ["signal"] }
-
-maxminddb = "0.34"
-ipnet = "2"
