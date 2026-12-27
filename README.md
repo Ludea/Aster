@@ -4,29 +4,31 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 
 ## Current status
 
-The initial workspace and infrastructure foundation are being established:
+The initial backend foundation is in place:
 
 - Rust workspace for API, configuration, core domain and storage.
-- Axum HTTP API with health endpoints.
+- Axum HTTP API with health endpoints and authenticated batch event ingestion.
+- PostgreSQL API-key authentication and ClickHouse JSONEachRow event writes.
 - React + TypeScript dashboard scaffold.
 - PostgreSQL schema for organizations, projects, API keys and goals.
-- ClickHouse and PostgreSQL development services.
-- Multi-stage API container build and CI workflow.
+- ClickHouse event table with a 25-month retention policy.
+- Docker Compose, multi-stage API container build and GitHub Actions CI.
 
-Storage adapters, event ingestion, SDKs and analytics views are planned next; they are not implemented yet.
+The dashboard analytics views, project-management API, SDKs, enrichment and aggregation pipeline are still planned.
 
 ## Architecture
 
 ```text
 dashboard/             React + TypeScript application
-crates/aster-api/      HTTP API and application entry point
+crates/aster-api/      HTTP API and event ingestion
 crates/aster-config/   Environment-based configuration
 crates/aster-core/     Shared domain types
-crates/aster-storage/  Storage contracts
+crates/aster-storage/  PostgreSQL and ClickHouse adapters
 migrations/            PostgreSQL schema
+clickhouse/init/       ClickHouse event schema
 ```
 
-PostgreSQL owns control-plane data (organizations, projects, credentials and goals). ClickHouse is intended for high-volume events and analytical queries.
+PostgreSQL owns control-plane data (organizations, projects, credentials and goals). ClickHouse owns event data and analytical queries.
 
 ## Run locally
 
@@ -48,6 +50,12 @@ npm run dev
 
 API health: http://localhost:8080/health  
 Dashboard: http://localhost:5173
+
+The database initialization scripts run only when their Docker volumes are first created. If you change an initial schema during local development, recreate the volumes with care before restarting the stack.
+
+## Event ingestion
+
+The batch endpoint is `POST /api/v1/events`. It requires a project API key in the `Authorization: Bearer` header. See [the ingestion guide](docs/ingestion.md) for payload limits and local key setup.
 
 ## Configuration
 
