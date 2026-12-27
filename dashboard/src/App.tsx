@@ -48,6 +48,7 @@ type GoalMetric = {
 
 type AnalyticsData = {
   summary: AnalyticsSummary;
+  previousSummary: AnalyticsSummary;
   timeseries: TimeSeriesPoint[];
   topPages: TopItem[];
   topReferrers: TopItem[];
@@ -59,12 +60,39 @@ function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
 
-function MetricCard({ label, value, detail }: { label: string; value: number; detail: string }) {
+function formatComparison(current: number, previous: number) {
+  if (previous === 0) {
+    return current === 0
+      ? { label: "No change", trend: "flat" as const }
+      : { label: "New", trend: "up" as const };
+  }
+  const change = ((current - previous) / previous) * 100;
+  return {
+    label: `${change > 0 ? "+" : ""}${change.toFixed(1)}%`,
+    trend: change > 0 ? ("up" as const) : change < 0 ? ("down" as const) : ("flat" as const),
+  };
+}
+
+function MetricCard({
+  label,
+  value,
+  previousValue,
+  detail,
+}: {
+  label: string;
+  value: number;
+  previousValue: number;
+  detail: string;
+}) {
+  const comparison = formatComparison(value, previousValue);
   return (
     <article className="metric-card">
       <p className="panel-label">{label}</p>
       <strong>{formatCount(value)}</strong>
       <span>{detail}</span>
+      <span className={`metric-comparison ${comparison.trend}`}>
+        {comparison.label} <span className="comparison-caption">vs previous period</span>
+      </span>
     </article>
   );
 }
@@ -196,6 +224,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     );
     from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
     const query = `?from=${from.toISOString().slice(0, 10)}&to=${today.toISOString().slice(0, 10)}`;
+    const previousTo = new Date(from);
+    previousTo.setUTCDate(previousTo.getUTCDate() - 1);
+    const previousFrom = new Date(previousTo);
+    previousFrom.setUTCDate(previousFrom.getUTCDate() - (rangeDays - 1));
+    const previousQuery = new URLSearchParams({
+      from: previousFrom.toISOString().slice(0, 10),
+      to: previousTo.toISOString().slice(0, 10),
+    }).toString();
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
@@ -213,14 +249,23 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setAnalyticsError(null);
     void Promise.all([
       getJson<AnalyticsSummary>(`summary${query}`),
+      getJson<AnalyticsSummary>(`summary?${previousQuery}`),
       getJson<TimeSeriesPoint[]>(`timeseries${query}`),
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
     ])
-      .then(([summary, timeseries, topPages, topReferrers, topEvents, goals]) => {
-        setAnalytics({ summary, timeseries, topPages, topReferrers, topEvents, goals });
+      .then(([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals]) => {
+        setAnalytics({
+          summary,
+          previousSummary,
+          timeseries,
+          topPages,
+          topReferrers,
+          topEvents,
+          goals,
+        });
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -313,15 +358,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <MetricCard
                 label="PAGEVIEWS"
                 value={analytics.summary.pageviews}
+                previousValue={analytics.previousSummary.pageviews}
                 detail="Page views"
               />
               <MetricCard
                 label="VISITORS"
                 value={analytics.summary.visitors}
+                previousValue={analytics.previousSummary.visitors}
                 detail="Unique visitors"
               />
-              <MetricCard label="SESSIONS" value={analytics.summary.sessions} detail="Sessions" />
-              <MetricCard label="EVENTS" value={analytics.summary.events} detail="All events" />
+              <MetricCard
+                label="SESSIONS"
+                value={analytics.summary.sessions}
+                previousValue={analytics.previousSummary.sessions}
+                detail="Sessions"
+              />
+              <MetricCard
+                label="EVENTS"
+                value={analytics.summary.events}
+                previousValue={analytics.previousSummary.events}
+                detail="All events"
+              />
             </div>
 
             <div className="analytics-panels">
