@@ -489,4 +489,18 @@ mod tests {
         event.properties = Some(serde_json::json!({"value": "x".repeat(8_181)}));
         assert!(validate_event(&event).is_err());
     }
+    #[test]
+    fn validates_utm_dimensions_at_their_byte_limit() {
+        let mut event = valid_event();
+        event.utm_source = Some("é".repeat(128));
+        event.utm_medium = Some("m".repeat(256));
+        event.utm_campaign = Some("c".repeat(256));
+        event.utm_content = Some("x".repeat(256));
+        event.utm_term = Some("t".repeat(256));
+        assert!(validate_event(&event).is_ok());
+
+        event.utm_campaign = Some("é".repeat(129));
+        assert!(validate_event(&event).is_err());
+    }
+
 }
