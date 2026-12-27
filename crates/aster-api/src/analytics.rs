@@ -528,7 +528,9 @@ fn resolve_date_range(
     .flatten()
     {
         if value.len() > 256 {
-            return Err(AnalyticsError::Invalid("filter values must not exceed 256 bytes"));
+            return Err(AnalyticsError::Invalid(
+                "filter values must not exceed 256 bytes",
+            ));
         }
     }
 
@@ -968,12 +970,12 @@ mod tests {
             to: Some(today - Duration::days(1)),
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -982,12 +984,12 @@ mod tests {
             to: Some(today),
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1001,12 +1003,12 @@ mod tests {
             to: Some(today),
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1018,12 +1020,12 @@ mod tests {
             to: Some(today),
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1039,24 +1041,24 @@ mod tests {
             to: None,
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
             to: Some(today - Duration::days(10)),
             limit: None,
             offset: None,
-        device: None,
-        browser: None,
-        os: None,
-        source: None,
-        campaign: None,
-        pathname: None,
+            device: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
 
         assert_eq!(
@@ -1170,11 +1172,11 @@ mod tests {
             limit: None,
             offset: None,
             device: Some("d".repeat(257)),
-            browser: None,
-            os: None,
-            source: None,
-            campaign: None,
-            pathname: None,
+                browser: None,
+                os: None,
+                source: None,
+                campaign: None,
+                pathname: None,
         };
         assert!(resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err());
     }
