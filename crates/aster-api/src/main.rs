@@ -84,8 +84,14 @@ async fn main() -> anyhow::Result<()> {
             post(create_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
-        .route("/api/v1/admin/projects/{project_id}/domain", put(set_project_domain))
-        .route("/api/v1/admin/projects/{project_id}/domain/verify", post(verify_project_domain))
+        .route(
+            "/api/v1/admin/projects/{project_id}/domain",
+            put(set_project_domain),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/domain/verify",
+            post(verify_project_domain),
+        )
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
         .with_state(state);
