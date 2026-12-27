@@ -431,6 +431,29 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
+const SCROLL_DEPTH_QUERY: &str = r#"
+SELECT
+    toUInt64(JSONExtractUInt(properties, 'percent_scrolled')) AS percent,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'Scroll Depth'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND JSONExtractUInt(properties, 'percent_scrolled') IN (25, 50, 75, 100)
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY percent
+ORDER BY percent ASC
+FORMAT JSONEachRow
+"#;
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -586,6 +609,13 @@ pub struct CampaignAnalytics {
 pub struct DimensionMetric {
     pub value: String,
     pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ScrollDepthMetric {
+    pub percent: u64,
+    pub events: u64,
     pub visitors: u64,
 }
 
@@ -1329,6 +1359,42 @@ pub async fn cities(
     ))
 }
 
+fn fill_scroll_depth(rows: Vec<ScrollDepthMetric>) -> Vec<ScrollDepthMetric> {
+    let mut by_percent = rows
+        .into_iter()
+        .map(|row| (row.percent, row))
+        .collect::<HashMap<_, _>>();
+
+    [25, 50, 75, 100]
+        .into_iter()
+        .map(|percent| {
+            by_percent.remove(&percent).unwrap_or(ScrollDepthMetric {
+                percent,
+                events: 0,
+                visitors: 0,
+            })
+        })
+        .collect()
+}
+
+pub async fn scroll_depth(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<ScrollDepthMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    let rows = state
+        .clickhouse
+        .query_json(SCROLL_DEPTH_QUERY, &parameters)
+        .await?;
+    Ok(Json(fill_scroll_depth(rows)))
+}
+
 pub async fn properties(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1401,6 +1467,31 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fills_missing_scroll_depth_milestones_with_zeroes() {
+        let rows = fill_scroll_depth(vec![
+            ScrollDepthMetric {
+                percent: 25,
+                events: 12,
+                visitors: 10,
+            },
+            ScrollDepthMetric {
+                percent: 100,
+                events: 3,
+                visitors: 3,
+            },
+        ]);
+
+        assert_eq!(
+            rows.iter().map(|row| row.percent).collect::<Vec<_>>(),
+            vec![25, 50, 75, 100]
+        );
+        assert_eq!(rows[0].events, 12);
+        assert_eq!(rows[1].events, 0);
+        assert_eq!(rows[2].visitors, 0);
+        assert_eq!(rows[3].events, 3);
+    }
 
     #[test]
     fn default_range_covers_thirty_days() {

@@ -59,6 +59,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type ScrollDepthMetric = {
+  percent: number;
+  events: number;
+  visitors: number;
+};
+
 type PropertyMetric = {
   value: string;
   events: number;
@@ -125,6 +131,7 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
+  scrollDepth: ScrollDepthMetric[];
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
@@ -402,6 +409,37 @@ function SessionPageList({
         </ol>
       ) : (
         <p className="empty-state">No session page data for this period.</p>
+      )}
+    </section>
+  );
+}
+
+function ScrollDepthReport({
+  items,
+  rangeLabel,
+}: {
+  items: ScrollDepthMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Scroll depth</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item) => (
+            <li key={item.percent}>
+              <span className="top-value">{item.percent}%</span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {formatCount(item.events)} events
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No scroll depth data for this period yet.</p>
       )}
     </section>
   );
@@ -721,6 +759,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -741,6 +780,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           countries,
           regions,
           cities,
+          scrollDepth,
           properties,
         ]) => {
           setAnalytics({
@@ -757,6 +797,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             devices,
             browsers,
             operatingSystems,
+            scrollDepth,
             countries,
             regions,
             cities,
@@ -1237,6 +1278,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <ScrollDepthReport
+                items={analytics.scrollDepth}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

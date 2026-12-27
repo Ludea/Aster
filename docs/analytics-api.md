@@ -239,3 +239,12 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Scroll depth
+
+`GET /api/v1/analytics/scroll-depth` reports the number of visitors and
+captured events reaching each scroll-depth threshold. The JavaScript SDK
+automatically records 25%, 50%, 75% and 100% milestones when automatic capture
+is enabled. The endpoint accepts the standard date range and report filters.
+Only events collected after scroll-depth capture was enabled are included.
