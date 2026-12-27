@@ -154,3 +154,20 @@ test("retains UTM campaign attribution for subsequent events in the same client 
   assert.equal(events[1].utm_campaign, "winter-launch");
   await client.destroy({ flush: false });
 });
+
+test("starts a new session after thirty minutes of inactivity", async () => {
+  const originalNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  try {
+    const { client } = createClient();
+    const firstSessionId = client.sessionId;
+    client.track("pageview");
+    now += 30 * 60 * 1_000;
+    client.track("pageview");
+    assert.notEqual(client.sessionId, firstSessionId);
+    await client.destroy({ flush: false });
+  } finally {
+    Date.now = originalNow;
+  }
+});
