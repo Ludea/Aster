@@ -3,7 +3,7 @@ const MAX_BATCH_BYTES = 240 * 1024;
 const MAX_QUEUE_SIZE = 1_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1_000;
 const SCROLL_DEPTH_THRESHOLDS = [25, 50, 75, 100];
-const DOWNLOAD_EXTENSION = /\\.(?:pdf|zip|csv|tsv|doc|docx|xls|xlsx|ppt|pptx|txt|rtf|mp3|mp4|wav|ogg|mov|avi|epub|ics|dmg|exe|msi|apk|tar|gz|7z|rar)$/i;
+const DOWNLOAD_EXTENSION = /\.(?:pdf|zip|csv|tsv|doc|docx|xls|xlsx|ppt|pptx|txt|rtf|mp3|mp4|wav|ogg|mov|avi|epub|ics|dmg|exe|msi|apk|tar|gz|7z|rar)$/i;
 
 function createId() {
   const cryptoApi = globalThis.crypto;
