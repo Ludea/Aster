@@ -82,7 +82,7 @@ POST /api/v1/admin/projects/<project-id>/domain/verify
 Authorization: Bearer <ASTER_ADMIN_TOKEN>
 ```
 
-Aster checks the TXT record using Cloudflare's DNS-over-HTTPS resolver. A successful response
+Aster checks the TXT record using Cloudflare's DNS-over-HTTPS resolver, so the queried domain is disclosed to Cloudflare. A successful response
 sets `domain_verified_at`; a missing record returns `409 Conflict`. Verification requests
 time out after five seconds. Changing a project's domain resets its verification status.
 
