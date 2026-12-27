@@ -452,14 +452,7 @@ impl DomainVerifier {
         let answers = document
             .get("Answer")
             .and_then(serde_json::Value::as_array);
-        Ok(answers.is_some_and(|answers| {
-            answers.iter().any(|answer| {
-                answer
-                    .get("data")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|value| value.trim_matches('"') == expected_value)
-            })
-        }))
+        Ok(dns_txt_record_matches(&document, expected_value))
     }
 }
 
@@ -532,6 +525,20 @@ impl ClickHouseStore {
     }
 }
 
+fn dns_txt_record_matches(document: &serde_json::Value, expected_value: &str) -> bool {
+    document
+        .get("Answer")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|answers| {
+            answers.iter().any(|answer| {
+                answer
+                    .get("data")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|value| value.trim_matches('"') == expected_value)
+            })
+        })
+}
+
 /// API keys are high-entropy random secrets, so a fast SHA-256 digest is
 /// sufficient for lookup without storing the raw credential.
 pub fn hash_api_key(raw_key: &str) -> String {
@@ -565,5 +572,15 @@ mod tests {
         assert_eq!(query[0].1, "aster");
         assert_eq!(query[1].0, "query");
         assert_eq!(query[1].1, "INSERT INTO events FORMAT JSONEachRow");
+    }
+
+    #[test]
+    fn dns_txt_verification_matches_exact_token() {
+        let answer = serde_json::json!({
+            "Answer": [{"type": 16, "data": "\"aster-example-token\""}]
+        });
+        assert!(dns_txt_record_matches(&answer, "aster-example-token"));
+        assert!(!dns_txt_record_matches(&answer, "aster-other-token"));
+        assert!(!dns_txt_record_matches(&serde_json::json!({}), "aster-example-token"));
     }
 }
