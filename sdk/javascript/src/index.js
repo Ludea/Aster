@@ -184,7 +184,7 @@ export class AsterClient {
       } catch {
         action = new URL(globalThis.location?.href || "http://localhost");
       }
-      this.capture("Form Submission", {
+      this.capture("Form: Submission", {
         form_id: form.id || null,
         form_name: form.name || null,
         form_method: (form.method || "get").toUpperCase(),
@@ -207,7 +207,7 @@ export class AsterClient {
       for (const threshold of SCROLL_DEPTH_THRESHOLDS) {
         if (percent >= threshold && !this.scrollDepths.has(threshold)) {
           this.scrollDepths.add(threshold);
-          this.capture("Scroll Depth", { percent: threshold });
+          this.capture("Scroll Depth", { percent_scrolled: threshold });
         }
       }
     };
