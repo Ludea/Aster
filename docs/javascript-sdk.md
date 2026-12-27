@@ -62,3 +62,7 @@ do so only with an appropriate privacy and consent basis.
 
 The SDK collects page hostname, path, title, referrer hostname and screen width.
 It does not collect IP addresses, use fingerprinting, or read browser storage.
+
+## Automatic event capture
+
+The SDK automatically tracks outbound HTTP(S) links, file downloads, form submissions and scroll depth (25%, 50%, 75% and 100%) after a pageview. It records only form metadata, never input values, and strips query strings/fragments from captured URLs. Use `autoCapture: false` to disable these listeners or add `data-aster-ignore` to an individual link/form. Pageviews remain explicit and should be sent on initial load and SPA route changes.
