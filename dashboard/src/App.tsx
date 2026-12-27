@@ -176,16 +176,7 @@ function TopEventsList({
       ) : (
         <p className="empty-state">No events for this period yet.</p>
       )}
-      {hasMore && (
-        <button
-          className="load-more-button"
-          type="button"
-          onClick={onLoadMore}
-          disabled={loading}
-        >
-          {loading ? "Loading…" : "Load more"}
-        </button>
-      )}
+      {hasMore && <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>{loading ? "Loading…" : "Load more"}</button>}
     </section>
   );
 }
