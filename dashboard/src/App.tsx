@@ -1,6 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import "./styles.css";
 
+type AnalyticsFilters = {
+  device: string;
+  browser: string;
+  os: string;
+  source: string;
+  campaign: string;
+  pathname: string;
+};
+
+const EMPTY_FILTERS: AnalyticsFilters = {
+  device: "",
+  browser: "",
+  os: "",
+  source: "",
+  campaign: "",
+  pathname: "",
+};
+
 type Health = {
   status: string;
   service: string;
@@ -442,6 +460,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
+  const [draftFilters, setDraftFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [draftFrom, setDraftFrom] = useState(() => {
     const today = new Date();
@@ -550,7 +570,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
-    const query = `?from=${dateRange.from}&to=${dateRange.to}`;
+    const activeFilters = Object.fromEntries(
+      Object.entries(filters).filter(([, value]) => value.trim() !== ""),
+    );
+    const queryParams = new URLSearchParams({ ...dateRange, ...activeFilters });
+    const query = `?${queryParams.toString()}`;
     const previousTo = new Date(selectedFrom);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
@@ -558,6 +582,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     const previousQuery = new URLSearchParams({
       from: previousFrom.toISOString().slice(0, 10),
       to: previousTo.toISOString().slice(0, 10),
+      ...activeFilters,
     }).toString();
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
@@ -649,8 +674,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           : analytics.topEvents;
     const endpoint =
       kind === "pages" ? "top-pages" : kind === "referrers" ? "top-referrers" : "top-events";
+    const activeFilters = Object.fromEntries(
+      Object.entries(filters).filter(([, value]) => value.trim() !== ""),
+    );
     const params = new URLSearchParams({
       ...analyticsDateRange,
+      ...activeFilters,
       limit: "10",
       offset: String(currentItems.length),
     });
@@ -817,6 +846,62 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           </p>
         ) : analytics ? (
           <>
+            <section className="analytics-card filter-card">
+              <div className="card-heading">
+                <h3>Filters</h3>
+                <span>Combine dimensions to segment your traffic</span>
+              </div>
+              <div className="filter-fields">
+                <label>
+                  Device
+                  <select
+                    value={draftFilters.device}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({ ...current, device: event.target.value }))
+                    }
+                  >
+                    <option value="">All devices</option>
+                    <option value="desktop">Desktop</option>
+                    <option value="mobile">Mobile</option>
+                    <option value="tablet">Tablet</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                {([
+                  ["browser", "Browser", "Chrome"],
+                  ["os", "Operating system", "Windows"],
+                  ["source", "Referrer source", "example.com"],
+                  ["campaign", "UTM campaign", "spring-launch"],
+                  ["pathname", "Page path", "/pricing"],
+                ] as const).map(([key, label, placeholder]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      value={draftFilters[key]}
+                      placeholder={placeholder}
+                      onChange={(event) =>
+                        setDraftFilters((current) => ({ ...current, [key]: event.target.value }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="filter-actions">
+                <button type="button" onClick={() => setFilters(draftFilters)}>
+                  Apply filters
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setDraftFilters(EMPTY_FILTERS);
+                    setFilters(EMPTY_FILTERS);
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            </section>
             <RealtimePanel data={realtime} error={realtimeError} />
             <div className="metric-grid">
               <MetricCard
