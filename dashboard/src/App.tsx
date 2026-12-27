@@ -682,7 +682,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`devices${query}`),
       getJson<DimensionMetric[]>(`browsers${query}`),
       getJson<DimensionMetric[]>(`operating-systems${query}`),
-      getJson<DimensionMetric[]>(`properties${query}`),
+      getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
         ([
