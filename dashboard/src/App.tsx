@@ -198,7 +198,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <div className="analytics-notice">
             <strong>Connect a project</strong>
             <p>
-              Pass a project ingestion key through the <code>analyticsKey</code> prop to load analytics.
+              Pass a read-scoped project key through the <code>analyticsKey</code> prop to load analytics.
               Never use the administrator token in a browser.
             </p>
           </div>
