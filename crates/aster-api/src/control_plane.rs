@@ -6,7 +6,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
-use std::fmt::Display;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
