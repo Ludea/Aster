@@ -53,3 +53,6 @@ If the API is served from the same origin, omit `endpoint` and the SDK uses
 
 Project ingestion keys are intended for event submission only. Never put the
 administrator token (`ASTER_ADMIN_TOKEN`) in browser code.
+
+
+The browser SDK automatically reads `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` from the current page URL and attaches them to collected events. Custom `contextProvider` implementations can provide the same fields. The SDK does not persist visitor identifiers in cookies or local storage.
