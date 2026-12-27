@@ -244,9 +244,9 @@ these reports to a country or region.
 ## User journeys
 
 `GET /api/v1/analytics/journeys?pathname=/pricing&direction=forward` shows
-the pages viewed immediately before or after a selected page in the same
+the page paths viewed immediately before or after a selected page in the same
 session. Set `direction=backward` to explore preceding pages; the default is
-`forward`. Results include visits and approximate unique visitors, and accept
+`forward`. The optional `depth` parameter accepts 1–3 pages and defaults to 1. Results include visits and approximate unique visitors, and accept
 the standard date, device, browser, source, campaign, country and region
-filters. This first version follows pageviews and reports the adjacent page;
+filters. This first version follows pageviews and reports ordered paths up to the selected depth;
 event and multi-step path exploration are not yet included.
