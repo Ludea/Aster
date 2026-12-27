@@ -705,27 +705,27 @@ pub async fn goals(
         .collect::<Vec<_>>()
         .join(", ");
     let query = format!(
-        "SELECT event_name AS value, count() AS events, \
-         uniqCombined64(distinct_id) AS visitors FROM events \
-         WHERE project_id = {{project_id:UUID}} AND device_type != 'bot'
-  AND ({device:String} = '' OR device_type = {device:String})
-  AND ({browser:String} = '' OR browser = {browser:String})
-  AND ({os:String} = '' OR operating_system = {os:String})
-  AND ({source:String} = '' OR referrer_source = {source:String})
-  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
-  AND ({pathname:String} = '' OR pathname = {pathname:String}) \
-         AND event_name IN ({event_parameters}) \
-         AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \
-         AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \
+        "SELECT event_name AS value, count() AS events, \\
+         uniqCombined64(distinct_id) AS visitors FROM events \\
+         WHERE project_id = {{project_id:UUID}} \\
+         AND device_type != 'bot' \\
+         AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
+         AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
+         AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
+         AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
+         AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
+         AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
+         AND event_name IN ({event_parameters}) \\
+         AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
+         AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
          GROUP BY event_name FORMAT JSONEachRow"
     );
-
     let mut parameters = vec![
         ("project_id".to_owned(), project_id.to_string()),
         ("from".to_owned(), from.format("%Y-%m-%d").to_string()),
         ("to".to_owned(), to.format("%Y-%m-%d").to_string()),
     ];
-    for (let (name, value) in [
+    for (name, value) in [
         ("device", query.device.clone().unwrap_or_default()),
         ("browser", query.browser.clone().unwrap_or_default()),
         ("os", query.os.clone().unwrap_or_default()),
