@@ -115,6 +115,33 @@ time out after five seconds. Changing a project's domain resets its verification
 
 ## Project API keys
 
+Project key metadata can be listed with `GET /api/v1/admin/projects/<project-id>/keys`.
+The response includes the key ID, visible prefix, scope, creation time, last use and revocation
+time. It never includes the stored hash or secret.
+
+Revoke one active key belonging to a project:
+
+```http
+DELETE /api/v1/admin/projects/<project-id>/keys/<key-id>
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+A successful revocation returns `204 No Content`. Missing, already revoked, and cross-project
+keys return `404 Not Found`.
+
+Rotate an active key:
+
+```http
+POST /api/v1/admin/projects/<project-id>/keys/<key-id>/rotate
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+Rotation atomically revokes the old key and creates a replacement with the same scope. The
+new secret is returned once and is never stored in plaintext. Save it securely before closing
+the response. Missing, revoked, or cross-project keys return `404 Not Found`.
+
+
+
 List project key metadata (the secret is never returned by this endpoint):
 
 ```http
