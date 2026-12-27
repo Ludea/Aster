@@ -257,7 +257,7 @@ test("automatically tracks form metadata without collecting field values", async
 
     listeners.submit({ target: form });
 
-    assert.equal(client.queue[0].event_name, "Form Submission");
+    assert.equal(client.queue[0].event_name, "Form: Submission");
     assert.deepEqual(client.queue[0].properties, {
       form_id: "signup",
       form_name: "newsletter",
@@ -306,7 +306,7 @@ test("tracks scroll depth thresholds once per pageview", async () => {
     assert.deepEqual(
       client.queue
         .filter((event) => event.event_name === "Scroll Depth")
-        .map((event) => event.properties.percent),
+        .map((event) => event.properties.percent_scrolled),
       [25, 50, 75, 100],
     );
 
