@@ -85,4 +85,4 @@ A successful revocation returns `204 No Content`; a missing or already revoked k
 
 This initial control-plane API is protected by one deployment-level administrator token. It is
 intended for trusted server-side provisioning. Per-user authentication, organization membership,
-roles, domain verification and audit history are not implemented yet.
+roles, domain verification and audit history are not implemented yet. These are planned follow-up capabilities.
