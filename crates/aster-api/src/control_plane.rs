@@ -19,7 +19,6 @@ pub struct CreateOrganization {
 #[serde(deny_unknown_fields)]
 pub struct CreateProject {
     name: String,
-    domain: Option<String>,
     platform: Option<String>,
     timezone: Option<String>,
 }
@@ -41,6 +40,8 @@ enum ControlPlaneError {
     Unauthorized,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
+    NotFound,
+    VerificationFailed,
 }
 
 impl From<aster_storage::StorageError> for ControlPlaneError {
@@ -54,6 +55,8 @@ impl IntoResponse for ControlPlaneError {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid admin token".to_owned()),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
+            Self::NotFound => (StatusCode::NOT_FOUND, "project not found".to_owned()),
+            Self::VerificationFailed => (StatusCode::CONFLICT, "DNS TXT verification record not found".to_owned()),
             Self::Storage(error) => {
                 tracing::error!(%error, "control-plane request failed");
                 (
@@ -135,11 +138,6 @@ pub async fn create_project(
     let name = input.name.trim();
     let platform = input.platform.as_deref().unwrap_or("web");
     let timezone = input.timezone.as_deref().unwrap_or("UTC");
-    let domain = input
-        .domain
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
     if name.is_empty() || name.len() > 120 {
         return Err(ControlPlaneError::Invalid(
             "name must contain 1 to 120 bytes",
@@ -155,16 +153,106 @@ pub async fn create_project(
             "timezone must contain 1 to 64 bytes",
         ));
     }
-    if domain.is_some_and(|value| value.len() > 253) {
-        return Err(ControlPlaneError::Invalid(
-            "domain must be at most 253 bytes",
-        ));
-    }
     let project = state
         .postgres
-        .create_project(organization_id, name, domain, platform, timezone)
+        .create_project(organization_id, name, platform, timezone)
         .await?;
     Ok((StatusCode::CREATED, Json(project)))
+}
+
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetProjectDomain {
+    domain: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DomainChallengeResponse {
+    domain: String,
+    record_name: String,
+    record_type: &'static str,
+    record_value: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DomainVerificationResponse {
+    verified: bool,
+    verified_at: chrono::DateTime<chrono::Utc>,
+}
+
+fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
+    let domain = input.trim().trim_end_matches('.').to_ascii_lowercase();
+    if domain.len() > 253 || domain.is_empty() || !domain.is_ascii() {
+        return Err(ControlPlaneError::Invalid("domain must be a valid ASCII DNS name"));
+    }
+    let labels = domain.split('.').collect::<Vec<_>>();
+    if labels.len() < 2
+        || labels.iter().any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
+        || labels.iter().all(|label| label.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return Err(ControlPlaneError::Invalid("domain must be a valid public DNS name"));
+    }
+    Ok(domain)
+}
+
+pub async fn set_project_domain(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<SetProjectDomain>,
+) -> Result<(StatusCode, Json<DomainChallengeResponse>), ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let domain = normalize_domain(&input.domain)?;
+    let token = format!("aster-{}", Uuid::new_v4().simple());
+    if !state.postgres.set_project_domain(project_id, &domain, &token).await? {
+        return Err(ControlPlaneError::NotFound);
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(DomainChallengeResponse {
+            record_name: format!("_aster-verification.{domain}"),
+            domain,
+            record_type: "TXT",
+            record_value: token,
+        }),
+    ))
+}
+
+pub async fn verify_project_domain(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<DomainVerificationResponse>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let challenge = state
+        .postgres
+        .get_project_domain_challenge(project_id)
+        .await?
+        .ok_or(ControlPlaneError::NotFound)?;
+    let record_name = format!("_aster-verification.{}", challenge.domain);
+    if !state
+        .domain_verifier
+        .verify_txt_record(&record_name, &challenge.token)
+        .await?
+    {
+        return Err(ControlPlaneError::VerificationFailed);
+    }
+    let verified_at = state
+        .postgres
+        .mark_project_domain_verified(project_id, &challenge.token)
+        .await?
+        .ok_or(ControlPlaneError::NotFound)?;
+    Ok(Json(DomainVerificationResponse {
+        verified: true,
+        verified_at,
+    }))
 }
 
 pub async fn create_api_key(
