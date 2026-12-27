@@ -2,6 +2,7 @@ mod analytics;
 mod auth;
 mod control_plane;
 mod ingestion;
+mod geoip;
 
 use analytics::{
     browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, properties,
@@ -26,6 +27,8 @@ use control_plane::{
     set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
+use geoip::GeoIpResolver;
+use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
@@ -48,11 +51,26 @@ async fn main() -> anyhow::Result<()> {
     )
     .context("could not initialize ClickHouse HTTP client")?;
 
+    let trusted_proxies = settings
+        .trusted_proxies
+        .iter()
+        .map(|network| network.parse::<IpNet>())
+        .collect::<Result<Vec<_>, _>>()
+        .context("invalid CIDR in ASTER_TRUSTED_PROXIES")?;
+    let geoip = settings
+        .geoip_database
+        .as_deref()
+        .map(GeoIpResolver::open)
+        .transpose()
+        .context("could not open MaxMind GeoIP database")?;
+
     let state = AppState {
         postgres,
         clickhouse,
         admin_token: settings.admin_token.clone(),
         domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
+        geoip,
+        trusted_proxies,
     };
 
     let allowed_origins = settings
@@ -148,7 +166,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("could not bind API listener to {address}"))?;
 
     tracing::info!(%address, "Aster API listening");
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("API server failed")?;
