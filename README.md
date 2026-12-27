@@ -5,13 +5,13 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 ## Current status
 
 - Rust API with authenticated batch event ingestion.
-- PostgreSQL control-plane schema and ClickHouse event storage.
+- PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
 - Vite Plus (`vp`) is the dashboard's development, check and production build toolchain.
 - Dependabot monitors Cargo, npm, Docker and GitHub Actions dependencies.
 
-The analytics query API, dashboard analytics views, project-management API, SDKs, enrichment and aggregation pipeline remain under development.
+The analytics query API, dashboard analytics views, SDKs, enrichment and aggregation pipeline remain under development.
 
 ## Architecture
 
@@ -57,6 +57,10 @@ Build the backend component with `./scripts/build-wasip3.sh`. See [the WASIp3 bu
 ## Lucle integration
 
 The dashboard exposes `aster/Dashboard` for Lucle to load dynamically at `/dashboard/analytics`. The integration instructions and host-side snippets are maintained here; no changes are committed to the Lucle repository. See [the Lucle integration guide](docs/lucle-integration.md).
+
+## Control plane
+
+The API supports organization and project provisioning, one-time project API keys, key revocation and DNS TXT domain verification. Configure `ASTER_ADMIN_TOKEN` and follow [the control-plane guide](docs/control-plane.md). Keep the administrator token on trusted server-side systems only.
 
 ## Event ingestion
 

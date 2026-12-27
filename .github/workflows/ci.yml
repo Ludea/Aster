@@ -41,6 +41,10 @@ jobs:
       - name: Build backend component
         env:
           WASI_SDK_PATH: ${{ steps.wasi.outputs.wasi-sdk-path }}
+          CC_x86_64_unknown_linux_gnu: cc
+          AR_x86_64_unknown_linux_gnu: ar
+          CC_wasm32_wasip3: ${{ steps.wasi.outputs.wasi-sdk-path }}/bin/clang
+          AR_wasm32_wasip3: ${{ steps.wasi.outputs.wasi-sdk-path }}/bin/llvm-ar
           CARGO_TARGET_WASM32_WASIP3_LINKER: ${{ steps.wasi.outputs.wasi-sdk-path }}/bin/wasm32-wasip3-clang
           CARGO_TARGET_WASM32_WASIP3_RUSTFLAGS: >-
             -Clink-self-contained=n

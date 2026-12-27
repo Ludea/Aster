@@ -1,4 +1,4 @@
-use aster_storage::{ClickHouseStore, PostgresStore, StorageError};
+use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
     extract::State,
@@ -15,6 +15,8 @@ use uuid::Uuid;
 pub struct AppState {
     pub postgres: PostgresStore,
     pub clickhouse: ClickHouseStore,
+    pub admin_token: String,
+    pub domain_verifier: DomainVerifier,
 }
 
 #[derive(Debug, Deserialize)]

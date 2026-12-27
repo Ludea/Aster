@@ -1,9 +1,10 @@
+mod control_plane;
 mod ingestion;
 
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
-use aster_storage::{ClickHouseStore, PostgresStore};
+use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore};
 use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
@@ -11,7 +12,11 @@ use axum::{
         HeaderValue, Method,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
-    routing::{get, post},
+    routing::{get, post, put},
+};
+use control_plane::{
+    create_api_key, create_organization, create_project, list_organizations, list_projects,
+    revoke_api_key, set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
@@ -39,6 +44,8 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         postgres,
         clickhouse,
+        admin_token: settings.admin_token.clone(),
+        domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
     };
 
     let allowed_origins = settings
@@ -56,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
     } else {
         CorsLayer::new()
             .allow_origin(AllowOrigin::list(allowed_origins))
-            .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+            .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
             .allow_headers([AUTHORIZATION, CONTENT_TYPE])
     };
 
@@ -64,6 +71,27 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
+        .route(
+            "/api/v1/admin/organizations",
+            get(list_organizations).post(create_organization),
+        )
+        .route(
+            "/api/v1/admin/organizations/{organization_id}/projects",
+            get(list_projects).post(create_project),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/keys",
+            post(create_api_key),
+        )
+        .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/domain",
+            put(set_project_domain),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/domain/verify",
+            post(verify_project_domain),
+        )
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
         .with_state(state);
