@@ -1,7 +1,7 @@
 # Analytics query API
 
 The analytics API returns project-scoped aggregates from ClickHouse. Every
-endpoint requires a project ingestion key in the `Authorization: Bearer`
+endpoint requires a read-scoped project API key in the `Authorization: Bearer`
 header. The key identifies the project; clients cannot choose another project
 ID in the request.
 
@@ -92,5 +92,5 @@ Invalid date ranges or limits return HTTP 400. Missing, invalid or revoked
 project keys return HTTP 401. ClickHouse query failures return HTTP 500 and
 are logged by the API without exposing database details to the client.
 
-The dashboard accepts the project ingestion key through its `apiKey` prop.
+The dashboard accepts a read-scoped project API key through its `analyticsKey` prop.
 Never use or expose `ASTER_ADMIN_TOKEN` in a browser.
