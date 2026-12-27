@@ -37,8 +37,7 @@ use url::Url;
 use uuid::Uuid;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
-type ConnectFuture =
-    Pin<Box<dyn Future<Output = Result<TokioIo<MaybeTlsStream>, BoxError>> + Send>>;
+type ConnectFuture = Pin<Box<dyn Future<Output = Result<HyperConnection, BoxError>> + Send>>;
 type ClickHouseHttpClient = Client<TcpConnector, Full<Bytes>>;
 
 pin_project! {
@@ -95,7 +94,42 @@ impl AsyncWrite for MaybeTlsStream {
     }
 }
 
-impl Connection for MaybeTlsStream {
+pin_project! {
+    struct HyperConnection {
+        #[pin]
+        io: TokioIo<MaybeTlsStream>,
+    }
+}
+
+impl hyper::rt::Read for HyperConnection {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: hyper::rt::ReadBufCursor<'_>,
+    ) -> Poll<io::Result<()>> {
+        self.project().io.poll_read(cx, buffer)
+    }
+}
+
+impl hyper::rt::Write for HyperConnection {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        self.project().io.poll_write(cx, buffer)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.project().io.poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.project().io.poll_shutdown(cx)
+    }
+}
+
+impl Connection for HyperConnection {
     fn connected(&self) -> Connected {
         Connected::new()
     }
@@ -107,7 +141,7 @@ struct TcpConnector {
 }
 
 impl Service<Uri> for TcpConnector {
-    type Response = TokioIo<MaybeTlsStream>;
+    type Response = HyperConnection;
     type Error = BoxError;
     type Future = ConnectFuture;
 
@@ -137,7 +171,7 @@ impl Service<Uri> for TcpConnector {
                 MaybeTlsStream::Plain { stream }
             };
 
-            Ok(TokioIo::new(stream))
+            Ok(HyperConnection { io: TokioIo::new(stream) })
         })
     }
 }
