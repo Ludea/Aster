@@ -158,7 +158,7 @@ export class AsterClient {
       const safeUrl = url.origin + url.pathname;
       const fileName = url.pathname.split("/").filter(Boolean).pop() || "";
       if (anchor.hasAttribute?.("download") || DOWNLOAD_EXTENSION.test(url.pathname)) {
-        this.track("File Download", {
+        this.capture("File Download", {
           file_name: anchor.download || fileName,
           url: safeUrl,
         });
@@ -167,7 +167,7 @@ export class AsterClient {
 
       const currentOrigin = globalThis.location?.origin || "http://localhost";
       if (url.origin !== currentOrigin) {
-        this.track("Outbound Link: Click", {
+        this.capture("Outbound Link: Click", {
           url: safeUrl,
           domain: url.hostname,
         });
@@ -184,7 +184,7 @@ export class AsterClient {
       } catch {
         action = new URL(globalThis.location?.href || "http://localhost");
       }
-      this.track("Form Submission", {
+      this.capture("Form Submission", {
         form_id: form.id || null,
         form_name: form.name || null,
         form_method: (form.method || "get").toUpperCase(),
@@ -207,7 +207,7 @@ export class AsterClient {
       for (const threshold of SCROLL_DEPTH_THRESHOLDS) {
         if (percent >= threshold && !this.scrollDepths.has(threshold)) {
           this.scrollDepths.add(threshold);
-          this.track("Scroll Depth", { percent: threshold });
+          this.capture("Scroll Depth", { percent: threshold });
         }
       }
     };
@@ -279,6 +279,15 @@ export class AsterClient {
       this.flush().catch((error) => this.reportError(error));
     }
     return event.event_id;
+  }
+
+  capture(eventName, properties = {}) {
+    try {
+      return this.track(eventName, properties);
+    } catch (error) {
+      this.reportError(error);
+      return null;
+    }
   }
 
   pageview(properties = {}) {
