@@ -60,6 +60,12 @@ Fields:
 | `page_title` | no | at most 512 bytes |
 | `screen_width` | no | at most 16384 |
 | `properties` | no | JSON object, at most 64 fields and 8192 serialized bytes |
+| `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` | no | each at most 256 bytes |
+| `utm_source` | no | at most 256 bytes |
+| `utm_medium` | no | at most 256 bytes |
+| `utm_campaign` | no | at most 256 bytes |
+| `utm_content` | no | at most 256 bytes |
+| `utm_term` | no | at most 256 bytes |
 
 Unknown event fields are rejected. In particular, clients cannot submit an IP address or override server-enriched geography/device fields. The current ingestion implementation does not persist request IP addresses.
 
@@ -90,3 +96,11 @@ curl -X POST http://localhost:8080/api/v1/events \
 ```
 
 The current implementation writes rows directly to ClickHouse through its HTTP `JSONEachRow` interface. Durable queueing, retries, rate limiting, bot filtering, GeoIP/device enrichment and materialized aggregates are future ingestion-pipeline work.
+
+The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. They can also be supplied by a custom `contextProvider`. Campaign dimensions are available through the analytics campaigns report.
+
+The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. Once observed, campaign dimensions are retained in the SDK client's in-memory session context for subsequent events in that client session. They are also available through a custom `contextProvider`.
+
+### Existing ClickHouse installations
+
+Fresh installations receive the UTM columns from `clickhouse/init/001_events.sql`. If the `events` table already exists, apply `clickhouse/migrations/002_campaign_attribution.sql` once before deploying the updated API and SDK.

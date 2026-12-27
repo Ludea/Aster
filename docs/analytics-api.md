@@ -178,3 +178,13 @@ The dashboard initially displays the first 10 rows for each top list. Its **Load
 control requests the next 10 rows using the current date range and the number of rows
 already displayed as the offset. Pagination stops when an endpoint returns fewer than
 10 rows or the API offset limit is reached.
+
+
+## UTM campaigns
+
+`GET /api/v1/analytics/campaigns` returns rows grouped by the five standard UTM dimensions (`source`, `medium`, `campaign`, `content`, `term`) for the selected date range. Each row includes pageviews, approximate unique pageview visitors and total events. Rows without any UTM value are excluded; the endpoint returns the top 50 groups by pageviews.
+
+
+## UTM campaigns
+
+`GET /api/v1/analytics/campaigns` returns rows grouped by the five standard UTM dimensions (`source`, `medium`, `campaign`, `content`, `term`) for the selected date range. Each row includes pageviews, approximate unique pageview visitors and total events. Rows without any UTM value are excluded; the endpoint returns the top 50 groups by pageviews.

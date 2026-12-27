@@ -6,6 +6,11 @@ export interface PageContext {
   referrer_source?: string | null;
   page_title?: string | null;
   screen_width?: number | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_content?: string | null;
+  utm_term?: string | null;
 }
 
 export interface AsterOptions {
