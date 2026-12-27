@@ -232,6 +232,15 @@ pub struct Project {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Goal {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub event_name: String,
+    pub created_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ProjectDomainChallenge {
     pub domain: String,
@@ -316,6 +325,31 @@ impl PostgresStore {
         .bind(name)
         .bind(platform)
         .bind(timezone)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
+        Ok(sqlx::query_as::<_, Goal>(
+            "SELECT id, project_id, name, event_name, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn create_goal(
+        &self,
+        project_id: Uuid,
+        name: &str,
+        event_name: &str,
+    ) -> Result<Goal, StorageError> {
+        Ok(sqlx::query_as::<_, Goal>(
+            "INSERT INTO goals (project_id, name, event_name) VALUES ($1, $2, $3) RETURNING id, project_id, name, event_name, created_at",
+        )
+        .bind(project_id)
+        .bind(name)
+        .bind(event_name)
         .fetch_one(&self.pool)
         .await?)
     }
