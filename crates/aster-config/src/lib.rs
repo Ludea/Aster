@@ -12,6 +12,8 @@ pub struct Settings {
     pub clickhouse_password: String,
     pub cors_origins: Vec<String>,
     pub admin_token: String,
+    pub geoip_database: Option<String>,
+    pub trusted_proxies: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +49,8 @@ impl Settings {
             clickhouse_password: value("ASTER_CLICKHOUSE_PASSWORD", "aster"),
             cors_origins: parse_origins(&value("ASTER_CORS_ORIGINS", "")),
             admin_token: value("ASTER_ADMIN_TOKEN", ""),
+            geoip_database: optional_value("ASTER_GEOIP_DATABASE"),
+            trusted_proxies: parse_origins(&value("ASTER_TRUSTED_PROXIES", "")),
         };
 
         for (variable, setting) in [
@@ -67,6 +71,10 @@ impl Settings {
 
         Ok(settings)
     }
+}
+
+fn optional_value(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
 fn value(name: &str, default: &str) -> String {
