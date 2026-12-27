@@ -239,3 +239,13 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Dashboard CSV export
+
+The dashboard's **Export CSV** action exports the currently loaded report data,
+including the selected date range and active filters. It includes summary,
+timeseries, pages, referrers, events, campaigns, goals, entry/exit pages,
+devices, browsers, operating systems, countries, regions, cities and custom
+properties. Paginated tables include only the rows currently loaded in the
+dashboard.
