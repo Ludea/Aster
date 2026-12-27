@@ -255,6 +255,7 @@ impl PostgresStore {
             .max_connections(10)
             .connect(url)
             .await?;
+        sqlx::migrate!("../../migrations").run(&pool).await?;
 
         Ok(Self { pool })
     }
