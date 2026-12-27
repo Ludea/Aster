@@ -19,7 +19,7 @@ The development remote entry is `http://localhost:5174/remoteEntry.js`. The expo
 
 For production, run `vp build` in `dashboard` and publish the complete `dashboard/dist` directory. Set `ASTER_DASHBOARD_BASE` to the public base path before building if the remote is served below a path prefix.
 
-The remote accepts optional `apiBaseUrl` and `apiKey` props. `apiKey` must be a project ingestion key created through the control plane; never pass `ASTER_ADMIN_TOKEN` to the browser. If `apiBaseUrl` is omitted, the remote uses `VITE_ASTER_API_BASE_URL` at build time or same-origin routes. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
+The remote accepts optional `apiBaseUrl` and `analyticsKey` props. `analyticsKey` must be a read-scoped project API key created through the control plane; never pass `ASTER_ADMIN_TOKEN` to the browser. If `apiBaseUrl` is omitted, the remote uses `VITE_ASTER_API_BASE_URL` at build time or same-origin routes. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
 
 ## Lucle host configuration
 
@@ -54,7 +54,7 @@ Add a type declaration in Lucle, for example `web/src/types/aster.d.ts`:
 ```ts
 declare module "aster/Dashboard" {
   import type { ComponentType } from "react";
-  const Dashboard: ComponentType<{ apiBaseUrl?: string; apiKey?: string }>;
+  const Dashboard: ComponentType<{ apiBaseUrl?: string; analyticsKey?: string }>;
   export default Dashboard;
 }
 ```
@@ -73,7 +73,7 @@ const AsterDashboard = lazy(() => import("aster/Dashboard"));
     <Suspense fallback={<div>Loading analytics…</div>}>
       <AsterDashboard
         apiBaseUrl={import.meta.env.VITE_ASTER_API_BASE_URL}
-        apiKey={import.meta.env.VITE_ASTER_PROJECT_API_KEY}
+        analyticsKey={import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY}
       />
     </Suspense>
   ),
@@ -96,4 +96,4 @@ Run the command from Lucle's `web` directory. Both applications must share a com
 
 Set `ASTER_REMOTE_ENTRY` to the deployed Aster `remoteEntry.js` URL before building Lucle. The remote must be served with CORS headers that permit Lucle's origin.
 
-Set Lucle's `VITE_ASTER_API_BASE_URL` to the public Aster API origin, or leave it empty and route `/health` and `/api` through the same-origin reverse proxy. For direct cross-origin API calls, configure Aster's `ASTER_CORS_ORIGINS` with Lucle's exact origin (for example `https://lucle.example.com`). The API accepts only the configured origins and the `Authorization` and `Content-Type` headers. The remote uses the supplied `apiBaseUrl` prop first, then its own `VITE_ASTER_API_BASE_URL` build-time setting. Pass a project ingestion key through `apiKey` or `VITE_ASTER_PROJECT_API_KEY` to load project analytics; do not pass the administrator token.
+Set Lucle's `VITE_ASTER_API_BASE_URL` to the public Aster API origin, or leave it empty and route `/health` and `/api` through the same-origin reverse proxy. For direct cross-origin API calls, configure Aster's `ASTER_CORS_ORIGINS` with Lucle's exact origin (for example `https://lucle.example.com`). The API accepts only the configured origins and the `Authorization` and `Content-Type` headers. The remote uses the supplied `apiBaseUrl` prop first, then its own `VITE_ASTER_API_BASE_URL` build-time setting. Pass a read-scoped project API key through `analyticsKey` or `VITE_ASTER_ANALYTICS_READ_KEY` to load project analytics; do not pass the administrator token.
