@@ -338,3 +338,46 @@
     padding: 16px;
   }
 }
+
+
+.aster-dashboard .range-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #34414d;
+  border-radius: 6px;
+  background: #151d26;
+}
+.aster-dashboard .range-button {
+  min-width: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  color: #9cabb8;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aster-dashboard .range-button:hover {
+  color: #edf2f7;
+  background: #26313c;
+}
+.aster-dashboard .range-button.active {
+  color: #10151c;
+  background: #80e0bd;
+}
+.aster-dashboard .range-button:focus-visible {
+  outline: 2px solid #80e0bd;
+  outline-offset: 2px;
+}
+@media (max-width: 420px) {
+  .aster-dashboard .range-controls {
+    width: 100%;
+  }
+  .aster-dashboard .range-button {
+    flex: 1;
+  }
+}
