@@ -298,6 +298,8 @@ pub async fn revoke_api_key(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn organization_slug_policy_is_ascii_safe() {
         let valid = "my-product-2";
