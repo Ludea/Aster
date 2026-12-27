@@ -239,3 +239,13 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Saved segments
+
+`GET /api/v1/analytics/segments` lists project-scoped saved filter sets.
+Create one with `POST /api/v1/analytics/segments`, update it with
+`PUT /api/v1/analytics/segments/{segment_id}`, and delete it with
+`DELETE /api/v1/analytics/segments/{segment_id}`. Each segment stores the
+dashboard's device, browser, operating system, source, campaign, page, country
+and region filters. Mutations require a read-scoped project API key.

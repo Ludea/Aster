@@ -634,6 +634,7 @@ struct GoalRevenueRow {
 pub(crate) enum AnalyticsError {
     Unauthorized,
     Forbidden,
+    NotFound(&'static str),
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -652,6 +653,7 @@ impl IntoResponse for AnalyticsError {
                 StatusCode::FORBIDDEN,
                 "API key does not allow analytics queries".to_owned(),
             ),
+            Self::NotFound(message) => (StatusCode::NOT_FOUND, message.to_owned()),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::Storage(error) => {
                 tracing::error!(%error, "analytics query failed");
@@ -665,12 +667,11 @@ impl IntoResponse for AnalyticsError {
     }
 }
 
-async fn authenticate_project(
+async fn authenticate_read_api_key(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-
     let api_key = state
         .postgres
         .authenticate_api_key(token)
@@ -680,6 +681,13 @@ async fn authenticate_project(
         return Err(AnalyticsError::Forbidden);
     }
     Ok(api_key.project_id)
+}
+
+async fn authenticate_project(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Uuid, AnalyticsError> {
+    authenticate_read_api_key(state, headers).await
 }
 
 fn resolve_date_range(
@@ -781,6 +789,120 @@ fn fill_timeseries(
     }
 
     filled
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SavedSegmentFilters {
+    pub device: String,
+    pub browser: String,
+    pub os: String,
+    pub source: String,
+    pub campaign: String,
+    pub pathname: String,
+    pub country: String,
+    pub region: String,
+}
+
+impl Default for SavedSegmentFilters {
+    fn default() -> Self {
+        Self {
+            device: String::new(),
+            browser: String::new(),
+            os: String::new(),
+            source: String::new(),
+            campaign: String::new(),
+            pathname: String::new(),
+            country: String::new(),
+            region: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedSegmentRequest {
+    name: String,
+    filters: SavedSegmentFilters,
+}
+
+fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid(
+            "segment name must contain 1 to 80 bytes",
+        ));
+    }
+    Ok(name)
+}
+
+fn segment_filters_json(filters: SavedSegmentFilters) -> serde_json::Value {
+    serde_json::json!({
+        "device": filters.device,
+        "browser": filters.browser,
+        "os": filters.os,
+        "source": filters.source,
+        "campaign": filters.campaign,
+        "pathname": filters.pathname,
+        "country": filters.country,
+        "region": filters.region,
+    })
+}
+
+pub async fn saved_segments(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::SavedSegment>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    Ok(Json(state.postgres.list_saved_segments(project_id).await?))
+}
+
+pub async fn create_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_segment_name(&input.name)?;
+    let filters = segment_filters_json(input.filters);
+    let segment = state
+        .postgres
+        .create_saved_segment(project_id, name, &filters)
+        .await?;
+    Ok((StatusCode::CREATED, Json(segment)))
+}
+
+pub async fn update_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_segment_name(&input.name)?;
+    let filters = segment_filters_json(input.filters);
+    let segment = state
+        .postgres
+        .update_saved_segment(project_id, segment_id, name, &filters)
+        .await?
+        .ok_or(AnalyticsError::NotFound("saved segment not found"))?;
+    Ok(Json(segment))
+}
+
+pub async fn delete_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .delete_saved_segment(project_id, segment_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("saved segment not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn realtime(

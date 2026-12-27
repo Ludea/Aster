@@ -278,6 +278,16 @@ pub struct ApiKeyAuthorization {
     pub scope: String,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SavedSegment {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub filters: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
@@ -511,6 +521,67 @@ impl PostgresStore {
         .bind(key_hash)
         .fetch_optional(&self.pool)
         .await?)
+    }
+
+    pub async fn create_saved_segment(
+        &self,
+        project_id: Uuid,
+        name: &str,
+        filters: &serde_json::Value,
+    ) -> Result<SavedSegment, StorageError> {
+        Ok(sqlx::query_as::<_, SavedSegment>(
+            "INSERT INTO saved_segments (project_id, name, filters) VALUES ($1, $2, $3) RETURNING id, project_id, name, filters, created_at, updated_at",
+        )
+        .bind(project_id)
+        .bind(name)
+        .bind(filters)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_saved_segments(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Vec<SavedSegment>, StorageError> {
+        Ok(sqlx::query_as::<_, SavedSegment>(
+            "SELECT id, project_id, name, filters, created_at, updated_at FROM saved_segments WHERE project_id = $1 ORDER BY name, created_at",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn update_saved_segment(
+        &self,
+        project_id: Uuid,
+        segment_id: Uuid,
+        name: &str,
+        filters: &serde_json::Value,
+    ) -> Result<Option<SavedSegment>, StorageError> {
+        Ok(sqlx::query_as::<_, SavedSegment>(
+            "UPDATE saved_segments SET name = $3, filters = $4, updated_at = now() WHERE project_id = $1 AND id = $2 RETURNING id, project_id, name, filters, created_at, updated_at",
+        )
+        .bind(project_id)
+        .bind(segment_id)
+        .bind(name)
+        .bind(filters)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn delete_saved_segment(
+        &self,
+        project_id: Uuid,
+        segment_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>(
+            "DELETE FROM saved_segments WHERE project_id = $1 AND id = $2 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(segment_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(deleted.is_some())
     }
 }
 

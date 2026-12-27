@@ -614,3 +614,46 @@
   padding: 9px 10px;
   font: inherit;
 }
+
+.aster-dashboard .saved-segment-controls {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.aster-dashboard .saved-segment-controls label {
+  display: grid;
+  gap: 6px;
+  color: #aebdc9;
+  font-size: 11px;
+}
+.aster-dashboard .saved-segment-controls input,
+.aster-dashboard .saved-segment-controls select {
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #dce5ec;
+  background: #111a22;
+}
+.aster-dashboard .saved-segment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aster-dashboard .saved-segment-actions button {
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #dce5ec;
+  background: #1b2631;
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .aster-dashboard .saved-segment-controls {
+    grid-template-columns: 1fr;
+  }
+}
