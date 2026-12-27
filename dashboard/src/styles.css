@@ -408,3 +408,28 @@
   color: #81919f;
   font-weight: 400;
 }
+
+.aster-dashboard .load-more-button {
+  margin-top: 14px;
+  padding: 8px 12px;
+  border: 1px solid #34414d;
+  border-radius: 5px;
+  color: #a4ead0;
+  background: #1b2630;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.aster-dashboard .load-more-button:hover:not(:disabled) {
+  border-color: #80e0bd;
+  background: #22332f;
+}
+.aster-dashboard .load-more-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.aster-dashboard .load-more-button:focus-visible {
+  outline: 2px solid #80e0bd;
+  outline-offset: 2px;
+}
