@@ -722,7 +722,7 @@ pub async fn goals(
         .map(|index| format!("{{event_{index}:String}}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let query = format!(
+    let sql = format!(
         "SELECT event_name AS value, count() AS events, \\
          uniqCombined64(distinct_id) AS visitors FROM events \\
          WHERE project_id = {{project_id:UUID}} \\
@@ -762,7 +762,7 @@ pub async fn goals(
         .collect::<Vec<_>>();
     let rows = state
         .clickhouse
-        .query_json::<TopEvent>(&query, &parameter_refs)
+        .query_json::<TopEvent>(&sql, &parameter_refs)
         .await?;
     let counts = rows
         .into_iter()
