@@ -532,21 +532,6 @@ struct GoalRevenueRow {
     visitors: u64,
 }
 
-#[derive(Debug, Serialize)]
-pub struct GoalRevenue {
-    pub currency: String,
-    pub amount: f64,
-}
-
-#[derive(Debug, Deserialize)]
-struct GoalRevenueRow {
-    goal_id: String,
-    currency: String,
-    amount: f64,
-    events: u64,
-    visitors: u64,
-}
-
 #[derive(Debug)]
 pub(crate) enum AnalyticsError {
     Unauthorized,
