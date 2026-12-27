@@ -15,7 +15,7 @@ use hyper_util::{
     rt::{TokioExecutor, TokioIo},
 };
 use pin_project_lite::pin_project;
-use rustls::{ClientConfig, RootCertStore, crypto::ring};
+use rustls::{ClientConfig, RootCertStore};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -23,7 +23,6 @@ use std::{
     future::Future,
     io,
     pin::Pin,
-    sync::Arc,
     task::{Context, Poll},
 };
 use thiserror::Error;
@@ -146,8 +145,6 @@ impl Service<Uri> for TcpConnector {
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
-    #[error("ClickHouse TLS configuration failed: {0}")]
-    TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
     HttpTransport(#[from] hyper_util::client::legacy::Error),
     #[error("ClickHouse response body failed: {0}")]
@@ -210,8 +207,7 @@ impl ClickHouseStore {
     ) -> Result<Self, StorageError> {
         let mut roots = RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls_config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
-            .with_safe_default_protocol_versions()?
+        let tls_config = ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         let client = Client::builder(TokioExecutor::new()).build(TcpConnector {
