@@ -23,3 +23,6 @@ woothee = "0.13"
 
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
 tokio = { workspace = true, features = ["signal"] }
+
+maxminddb = "0.34"
+ipnet = "2"
