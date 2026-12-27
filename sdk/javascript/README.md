@@ -5,8 +5,11 @@ A small, dependency-free browser SDK for Aster event ingestion.
 ## Install
 
 ```sh
-npm install @aster-analytics/browser
+npm install ./sdk/javascript
 ```
+
+After the package is published to npm, the same dependency can be installed with
+`npm install @aster-analytics/browser`.
 
 ## Usage
 
