@@ -281,7 +281,7 @@ function RealtimePanel({
         <span>Last 5 minutes · refreshes every 10 seconds</span>
       </div>
       {error ? (
-        <p className="error-state">{error}</p>
+        <p className="analytics-error">{error}</p>
       ) : data ? (
         <>
           <div className="realtime-stats">
@@ -299,7 +299,7 @@ function RealtimePanel({
             </div>
           </div>
           <div className="realtime-reports">
-            <RealtimeList title="Current pages" items={data.top_pages} />
+            <RealtimeList title="Top pages" items={data.top_pages} />
             <RealtimeList title="Top sources" items={data.top_sources} />
           </div>
         </>
