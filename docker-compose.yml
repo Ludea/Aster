@@ -27,6 +27,7 @@ services:
     ports: ["8123:8123", "9000:9000"]
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "clickhouse-client", "--user", "${CLICKHOUSE_USER:-aster}", "--password", "${CLICKHOUSE_PASSWORD:-aster}", "--query", "SELECT 1"]
       interval: 5s
