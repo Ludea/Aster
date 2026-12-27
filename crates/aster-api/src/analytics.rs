@@ -19,6 +19,7 @@ FROM events
 WHERE project_id = {project_id:UUID}
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+FORMAT JSONEachRow
 "#;
 
 const TIMESERIES_QUERY: &str = r#"
@@ -32,6 +33,7 @@ WHERE project_id = {project_id:UUID}
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY toDate(occurred_at)
 ORDER BY toDate(occurred_at)
+FORMAT JSONEachRow
 "#;
 
 const TOP_PAGES_QUERY: &str = r#"
@@ -47,6 +49,7 @@ WHERE project_id = {project_id:UUID}
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8}
+FORMAT JSONEachRow
 "#;
 
 const TOP_REFERRERS_QUERY: &str = r#"
