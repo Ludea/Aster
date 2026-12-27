@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS events
     device_type LowCardinality(String) DEFAULT '',
     browser LowCardinality(String) DEFAULT '',
     operating_system LowCardinality(String) DEFAULT '',
+    browser_version LowCardinality(String) DEFAULT '',
+    operating_system_version LowCardinality(String) DEFAULT '',
     screen_width UInt16 DEFAULT 0,
     properties String DEFAULT '{}',
     utm_source LowCardinality(String) DEFAULT '',

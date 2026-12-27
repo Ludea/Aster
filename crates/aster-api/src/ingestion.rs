@@ -3,7 +3,7 @@ use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
 use uuid::Uuid;
+use woothee::parser::Parser as UserAgentParser;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -65,6 +66,8 @@ pub struct EventRecord {
     pub device_type: String,
     pub browser: String,
     pub operating_system: String,
+    pub browser_version: String,
+    pub operating_system_version: String,
     pub screen_width: u16,
     pub properties: String,
     pub utm_source: String,
@@ -72,6 +75,48 @@ pub struct EventRecord {
     pub utm_campaign: String,
     pub utm_content: String,
     pub utm_term: String,
+}
+
+#[derive(Debug, Default)]
+struct ClientInfo {
+    device_type: String,
+    browser: String,
+    browser_version: String,
+    operating_system: String,
+    operating_system_version: String,
+}
+
+fn parse_user_agent(user_agent: Option<&str>) -> ClientInfo {
+    let Some(parsed) = user_agent.and_then(|value| UserAgentParser::new().parse(value)) else {
+        return ClientInfo {
+            device_type: "unknown".into(),
+            ..ClientInfo::default()
+        };
+    };
+
+    let device_type = match parsed.category {
+        "pc" => "desktop",
+        "smartphone" | "mobilephone" => "mobile",
+        "tablet" => "tablet",
+        "crawler" => "bot",
+        _ => "unknown",
+    };
+
+    let normalize = |value: &str| {
+        if value.is_empty() || value == "UNKNOWN" {
+            String::new()
+        } else {
+            value.to_owned()
+        }
+    };
+
+    ClientInfo {
+        device_type: device_type.into(),
+        browser: normalize(parsed.name),
+        browser_version: normalize(parsed.version),
+        operating_system: normalize(parsed.os),
+        operating_system_version: normalize(parsed.os_version.as_ref()),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -135,6 +180,10 @@ pub(crate) async fn ingest_events(
     let project_id = api_key.project_id;
 
     validate_batch(&batch.events)?;
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+    let client_info = parse_user_agent(user_agent);
 
     let records: Vec<EventRecord> = batch
         .events
@@ -165,9 +214,11 @@ pub(crate) async fn ingest_events(
                 country_code: String::new(),
                 region: String::new(),
                 city: String::new(),
-                device_type: String::new(),
-                browser: String::new(),
-                operating_system: String::new(),
+                device_type: client_info.device_type.clone(),
+                browser: client_info.browser.clone(),
+                operating_system: client_info.operating_system.clone(),
+                browser_version: client_info.browser_version.clone(),
+                operating_system_version: client_info.operating_system_version.clone(),
                 screen_width: event.screen_width.unwrap_or_default(),
                 properties,
                 utm_source: event.utm_source.unwrap_or_default(),
@@ -501,5 +552,34 @@ mod tests {
 
         event.utm_campaign = Some("é".repeat(129));
         assert!(validate_event(&event).is_err());
+    }
+    #[test]
+    fn parses_desktop_browser_and_operating_system() {
+        let info = parse_user_agent(Some(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        ));
+
+        assert_eq!(info.device_type, "desktop");
+        assert_eq!(info.browser, "Chrome");
+        assert!(info.operating_system.starts_with("Windows"));
+        assert_eq!(info.browser_version, "120.0.0.0");
+    }
+
+    #[test]
+    fn classifies_mobile_devices_and_crawlers() {
+        let mobile = parse_user_agent(Some(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+        ));
+        assert_eq!(mobile.device_type, "mobile");
+
+        let crawler = parse_user_agent(Some(
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        ));
+        assert_eq!(crawler.device_type, "bot");
+    }
+
+    #[test]
+    fn missing_user_agent_is_classified_as_unknown() {
+        assert_eq!(parse_user_agent(None).device_type, "unknown");
     }
 }

@@ -104,3 +104,8 @@ The JavaScript SDK reads the five standard UTM query parameters from the page UR
 ### Existing ClickHouse installations
 
 Fresh installations receive the UTM columns from `clickhouse/init/001_events.sql`. If the `events` table already exists, apply `clickhouse/migrations/002_campaign_attribution.sql` once before deploying the updated API and SDK.
+
+
+### Visitor and bot enrichment
+
+Aster parses the HTTP `User-Agent` header during ingestion to derive device category, browser family/version and operating-system family/version. The raw header is not stored. Known crawler user agents are classified as bots and excluded from analytics reports. Existing ClickHouse installations must apply `clickhouse/migrations/003_visitor_dimensions.sql` before deploying this version.
