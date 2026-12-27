@@ -17,7 +17,7 @@ use axum::{
     routing::{get, post, put},
 };
 use control_plane::{
-    create_api_key, create_goal, create_organization, create_project, list_goals,
+    create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
     list_organizations, list_projects, revoke_api_key, set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
@@ -89,7 +89,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/api/v1/admin/projects/{project_id}/keys",
-            post(create_api_key),
+            get(list_api_keys).post(create_api_key),
         )
         .route(
             "/api/v1/admin/projects/{project_id}/goals",
