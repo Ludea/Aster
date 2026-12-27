@@ -4,7 +4,8 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 
 ## Current status
 
-- Rust API with authenticated batch event ingestion.
+- Rust API with authenticated batch event ingestion and UTM campaign attribution.
+- Campaign analytics reports with source, medium, campaign, content and term dimensions.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
