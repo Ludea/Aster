@@ -7,13 +7,21 @@ type Health = {
   version: string;
 };
 
-export default function Dashboard() {
+type DashboardProps = {
+  apiBaseUrl?: string;
+};
+
+export default function Dashboard({ apiBaseUrl }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
+    /\/+$/,
+    "",
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/health", { signal: controller.signal })
+    fetch(`${apiBase}/health`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`API returned HTTP ${response.status}`);
         return response.json() as Promise<Health>;
@@ -24,15 +32,15 @@ export default function Dashboard() {
         setError(cause instanceof Error ? cause.message : "API unavailable");
       });
     return () => controller.abort();
-  }, []);
+  }, [apiBase]);
 
   return (
     <main className="aster-dashboard">
       <header className="topbar">
-        <a className="brand" href="/dashboard/analytics" aria-label="Aster analytics">
+        <div className="brand" aria-label="Aster analytics">
           <span className="brand-mark">✳</span>
           <span>aster</span>
-        </a>
+        </div>
         <span className="environment">PRODUCT ANALYTICS</span>
       </header>
       <section className="welcome">

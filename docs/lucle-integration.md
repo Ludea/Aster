@@ -19,6 +19,8 @@ The development remote entry is `http://localhost:5174/remoteEntry.js`. The expo
 
 For production, run `vp build` in `dashboard` and publish the complete `dashboard/dist` directory. Set `ASTER_DASHBOARD_BASE` to the public base path before building if the remote is served below a path prefix.
 
+The remote accepts an optional `apiBaseUrl` prop. If omitted, it uses `VITE_ASTER_API_BASE_URL` at build time or same-origin `/health` by default. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
+
 ## Lucle host configuration
 
 In Lucle's `web` workspace, install `@module-federation/vite` using its existing `vp` package manager. Add the following plugin to Lucle's existing `web/vite.config.ts` plugin list; preserve its other plugins and settings:
@@ -52,7 +54,7 @@ Add a type declaration in Lucle, for example `web/src/types/aster.d.ts`:
 ```ts
 declare module "aster/Dashboard" {
   import type { ComponentType } from "react";
-  const Dashboard: ComponentType;
+  const Dashboard: ComponentType<{ apiBaseUrl?: string }>;
   export default Dashboard;
 }
 ```
@@ -69,7 +71,7 @@ const AsterDashboard = lazy(() => import("aster/Dashboard"));
   path: "analytics",
   element: (
     <Suspense fallback={<div>Loading analytics…</div>}>
-      <AsterDashboard />
+      <AsterDashboard apiBaseUrl={import.meta.env.VITE_ASTER_API_BASE_URL} />
     </Suspense>
   ),
 }
@@ -91,4 +93,4 @@ Run the command from Lucle's `web` directory. Both applications must share a com
 
 Set `ASTER_REMOTE_ENTRY` to the deployed Aster `remoteEntry.js` URL before building Lucle. The remote must be served with CORS headers that permit Lucle's origin.
 
-The dashboard currently calls the API using same-origin `/health` and `/api` paths. In production, route these paths to the Aster API through the reverse proxy serving Lucle, or introduce a configured API base URL before deploying the remote on a separate origin.
+Set Lucle's `VITE_ASTER_API_BASE_URL` to the public Aster API origin, or leave it empty and route `/health` and `/api` through the same-origin reverse proxy. The remote uses the supplied `apiBaseUrl` prop first, then its own `VITE_ASTER_API_BASE_URL` build-time setting.
