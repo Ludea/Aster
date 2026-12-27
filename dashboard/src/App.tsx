@@ -94,13 +94,7 @@ function TopList({
   );
 }
 
-function TopEventsList({
-  items,
-  rangeLabel,
-}: {
-  items: TopEvent[];
-  rangeLabel: string;
-}) {
+function TopEventsList({ items, rangeLabel }: { items: TopEvent[]; rangeLabel: string }) {
   return (
     <section className="analytics-card">
       <div className="card-heading">
@@ -332,10 +326,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 items={analytics.topReferrers}
                 rangeLabel={`Last ${rangeDays} days`}
               />
-              <TopEventsList
-                items={analytics.topEvents}
-                rangeLabel={`Last ${rangeDays} days`}
-              />
+              <TopEventsList items={analytics.topEvents} rangeLabel={`Last ${rangeDays} days`} />
             </div>
           </>
         ) : (
