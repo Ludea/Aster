@@ -37,7 +37,7 @@ call `pageview()` after each successful route change.
 
 - The default batch threshold is 10 events.
 - The default periodic flush interval is 5 seconds.
-- A batch contains at most 100 events, matching the API limit.
+- A batch contains at most 100 events and 240 KiB, staying below the API's 256 KiB body limit.
 - The SDK flushes when the page becomes hidden or receives `pagehide`.
 - Call `await analytics.flush()` to explicitly send queued events.
 - Call `await analytics.destroy()` to stop timers and listeners and flush the
