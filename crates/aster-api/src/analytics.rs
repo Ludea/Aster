@@ -49,7 +49,7 @@ WHERE project_id = {project_id:UUID}
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
-LIMIT {limit:UInt8}
+LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
@@ -66,7 +66,7 @@ WHERE project_id = {project_id:UUID}
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY referrer_source
 ORDER BY pageviews DESC, value ASC
-LIMIT {limit:UInt8}
+LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
@@ -81,7 +81,7 @@ WHERE project_id = {project_id:UUID}
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY event_name
 ORDER BY events DESC, value ASC
-LIMIT {limit:UInt8}
+LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
@@ -91,6 +91,7 @@ pub struct AnalyticsQuery {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
     limit: Option<u8>,
+    offset: Option<u32>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -211,6 +212,14 @@ fn resolve_limit(limit: Option<u8>) -> Result<u8, AnalyticsError> {
     Ok(limit)
 }
 
+fn resolve_offset(offset: Option<u32>) -> Result<u32, AnalyticsError> {
+    let offset = offset.unwrap_or(0);
+    if offset > 10_000 {
+        return Err(AnalyticsError::Invalid("offset must not exceed 10000"));
+    }
+    Ok(offset)
+}
+
 fn query_parameters<'a>(
     project_id: &'a str,
     from: &'a str,
@@ -292,12 +301,15 @@ pub async fn top_pages(
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
+    let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
+    let offset = offset.to_string();
     let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
     parameters.push(("limit", &limit));
+    parameters.push(("offset", &offset));
     Ok(Json(
         state
             .clickhouse
@@ -384,12 +396,15 @@ pub async fn top_events(
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
+    let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
+    let offset = offset.to_string();
     let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
     parameters.push(("limit", &limit));
+    parameters.push(("offset", &offset));
     Ok(Json(
         state
             .clickhouse
@@ -406,12 +421,15 @@ pub async fn top_referrers(
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
+    let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
+    let offset = offset.to_string();
     let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
     parameters.push(("limit", &limit));
+    parameters.push(("offset", &offset));
     Ok(Json(
         state
             .clickhouse
@@ -448,6 +466,14 @@ mod tests {
             limit: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
+    }
+
+    #[test]
+    fn validates_pagination_offset() {
+        assert_eq!(resolve_offset(None).unwrap(), 0);
+        assert_eq!(resolve_offset(Some(0)).unwrap(), 0);
+        assert_eq!(resolve_offset(Some(10_000)).unwrap(), 10_000);
+        assert!(resolve_offset(Some(10_001)).is_err());
     }
 
     #[test]
