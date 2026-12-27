@@ -233,8 +233,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
     previousFrom.setUTCDate(previousFrom.getUTCDate() - (rangeDays - 1));
-    const previousQuery =
-      `?from=${previousFrom.toISOString().slice(0, 10)}&to=${previousTo.toISOString().slice(0, 10)}`;
+    const previousQuery = new URLSearchParams({
+      from: previousFrom.toISOString().slice(0, 10),
+      to: previousTo.toISOString().slice(0, 10),
+    }).toString();
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
@@ -252,7 +254,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setAnalyticsError(null);
     void Promise.all([
       getJson<AnalyticsSummary>(`summary${query}`),
-      getJson<AnalyticsSummary>(`summary${previousQuery}`),
+      getJson<AnalyticsSummary>(`summary?${previousQuery}`),
       getJson<TimeSeriesPoint[]>(`timeseries${query}`),
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
