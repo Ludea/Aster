@@ -58,6 +58,10 @@ Build the backend component with `./scripts/build-wasip3.sh`. See [the WASIp3 bu
 
 The dashboard exposes `aster/Dashboard` for Lucle to load dynamically at `/dashboard/analytics`. The integration instructions and host-side snippets are maintained here; no changes are committed to the Lucle repository. See [the Lucle integration guide](docs/lucle-integration.md).
 
+## Control plane
+
+The initial admin API can create organizations and projects, and issue or revoke project API keys. Set `ASTER_ADMIN_TOKEN` and follow [the control-plane API guide](docs/control-plane.md). Keep this token on trusted server-side systems only.
+
 ## Event ingestion
 
 The batch endpoint is `POST /api/v1/events`. It requires a project API key in the `Authorization: Bearer` header. See [the ingestion guide](docs/ingestion.md) for payload limits and local key setup.
