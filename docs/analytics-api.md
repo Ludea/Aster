@@ -239,3 +239,14 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Conversion funnels
+
+`GET /api/v1/analytics/funnel?steps=pageview,signup,purchase` reports a
+sequential funnel for two to five event names. A session is counted at a step
+only when it completed the previous step earlier in the same session and within
+the selected date range. Results include each step's session count and its
+conversion rate relative to the first step. Standard date and report filters,
+including country and region, apply. The dashboard exposes the report through a
+comma-separated event-step input.
