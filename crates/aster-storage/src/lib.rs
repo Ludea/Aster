@@ -17,7 +17,7 @@ use hyper_util::{
 };
 use pin_project_lite::pin_project;
 use rustls::{ClientConfig, RootCertStore};
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{
@@ -204,6 +204,8 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
     ClickHouseRejected { status: StatusCode, body: String },
+    #[error("ClickHouse rejected the query ({status}): {body}")]
+    ClickHouseQueryRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS resolver rejected the query ({status}): {body}")]
     DnsResolverRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS query timed out")]
@@ -480,6 +482,44 @@ impl ClickHouseStore {
             username: username.into(),
             password: password.into(),
         })
+    }
+
+    /// Execute a parameterized query and decode its JSONEachRow response.
+    pub async fn query_json<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<Vec<T>, StorageError> {
+        let mut endpoint = self.endpoint.clone();
+        {
+            let mut query_pairs = endpoint.query_pairs_mut();
+            for (name, value) in parameters {
+                query_pairs.append_pair(&format!("param_{name}"), value);
+            }
+        }
+
+        let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Basic {credentials}"))
+            .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+            .body(Full::new(Bytes::from(query.to_owned())))?;
+
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::ClickHouseQueryRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+
+        String::from_utf8_lossy(&body)
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(serde_json::from_str)
+            .collect::<Result<Vec<T>, _>>()
+            .map_err(StorageError::from)
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
