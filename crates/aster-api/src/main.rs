@@ -1,4 +1,5 @@
 mod analytics;
+mod auth;
 mod control_plane;
 mod ingestion;
 
