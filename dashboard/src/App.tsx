@@ -43,15 +43,7 @@ function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
 
-function MetricCard({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-}) {
+function MetricCard({ label, value, detail }: { label: string; value: number; detail: string }) {
   return (
     <article className="metric-card">
       <p className="panel-label">{label}</p>
@@ -93,11 +85,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
-  const apiBase = (
-    apiBaseUrl ??
-    import.meta.env.VITE_ASTER_API_BASE_URL ??
-    ""
-  ).replace(/\/+$/, "");
+  const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const projectApiKey = apiKey ?? import.meta.env.VITE_ASTER_PROJECT_API_KEY ?? "";
 
   useEffect(() => {
@@ -149,9 +137,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setAnalyticsError(
-          cause instanceof Error ? cause.message : "Analytics data unavailable",
-        );
+        setAnalyticsError(cause instanceof Error ? cause.message : "Analytics data unavailable");
       })
       .finally(() => {
         if (!controller.signal.aborted) setAnalyticsLoading(false);
@@ -219,12 +205,22 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
         ) : analyticsLoading && !analytics ? (
           <p className="empty-state">Loading analytics…</p>
         ) : analyticsError ? (
-          <p className="analytics-error" role="alert">{analyticsError}</p>
+          <p className="analytics-error" role="alert">
+            {analyticsError}
+          </p>
         ) : analytics ? (
           <>
             <div className="metric-grid">
-              <MetricCard label="PAGEVIEWS" value={analytics.summary.pageviews} detail="Page views" />
-              <MetricCard label="VISITORS" value={analytics.summary.visitors} detail="Unique visitors" />
+              <MetricCard
+                label="PAGEVIEWS"
+                value={analytics.summary.pageviews}
+                detail="Page views"
+              />
+              <MetricCard
+                label="VISITORS"
+                value={analytics.summary.visitors}
+                detail="Unique visitors"
+              />
               <MetricCard label="SESSIONS" value={analytics.summary.sessions} detail="Sessions" />
               <MetricCard label="EVENTS" value={analytics.summary.events} detail="All events" />
             </div>
