@@ -164,3 +164,11 @@ are logged by the API without exposing database details to the client.
 
 The dashboard accepts a read-scoped project API key through its `analyticsKey` prop.
 Never use or expose `ASTER_ADMIN_TOKEN` in a browser.
+
+## Period comparison in the dashboard
+
+The dashboard compares each summary metric with the immediately preceding period of equal
+length. For example, a selected seven-day range is compared with the seven calendar days
+before it. Both ranges use inclusive UTC dates. Percentage changes are displayed alongside
+the current totals; when the previous period has no events, the dashboard displays “New”
+instead of dividing by zero.
