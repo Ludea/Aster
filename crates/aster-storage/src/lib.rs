@@ -565,7 +565,8 @@ fn dns_txt_record_matches(document: &serde_json::Value, expected_value: &str) ->
         .and_then(serde_json::Value::as_array)
         .is_some_and(|answers| {
             answers.iter().any(|answer| {
-                answer
+                answer.get("type").and_then(serde_json::Value::as_u64) == Some(16)
+                    && answer
                     .get("data")
                     .and_then(serde_json::Value::as_str)
                     .is_some_and(|value| value.trim_matches('"') == expected_value)
@@ -615,6 +616,10 @@ mod tests {
         });
         assert!(dns_txt_record_matches(&answer, "aster-example-token"));
         assert!(!dns_txt_record_matches(&answer, "aster-other-token"));
+        let cname = serde_json::json!({
+            "Answer": [{"type": 5, "data": "\"aster-example-token\""}]
+        });
+        assert!(!dns_txt_record_matches(&cname, "aster-example-token"));
         assert!(!dns_txt_record_matches(
             &serde_json::json!({}),
             "aster-example-token"
