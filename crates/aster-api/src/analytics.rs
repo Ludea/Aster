@@ -1172,13 +1172,14 @@ mod tests {
             limit: None,
             offset: None,
             device: Some("d".repeat(257)),
-                browser: None,
-                os: None,
-                source: None,
-                campaign: None,
-                pathname: None,
+            browser: None,
+            os: None,
+            source: None,
+            campaign: None,
+            pathname: None,
         };
-        assert!(resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err());
+        assert!(
+            resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
+        );
     }
-
 }
