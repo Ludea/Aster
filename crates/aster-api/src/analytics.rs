@@ -52,6 +52,50 @@ WHERE project_id = {project_id:UUID}
 FORMAT JSONEachRow
 "#;
 
+const REALTIME_SUMMARY_QUERY: &str = r#"
+SELECT
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS active_visitors,
+    countIf(event_name = 'pageview') AS pageviews
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND occurred_at >= now() - INTERVAL 5 MINUTE
+FORMAT JSONEachRow
+"#;
+
+const REALTIME_PAGES_QUERY: &str = r#"
+SELECT
+    pathname AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND occurred_at >= now() - INTERVAL 5 MINUTE
+GROUP BY pathname
+ORDER BY pageviews DESC, value ASC
+LIMIT 10
+FORMAT JSONEachRow
+"#;
+
+const REALTIME_SOURCES_QUERY: &str = r#"
+SELECT
+    referrer_source AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND referrer_source != ''
+  AND occurred_at >= now() - INTERVAL 5 MINUTE
+GROUP BY referrer_source
+ORDER BY pageviews DESC, value ASC
+LIMIT 10
+FORMAT JSONEachRow
+"#;
+
 const TIMESERIES_QUERY: &str = r#"
 SELECT
     toString(toDate(occurred_at)) AS date,
@@ -267,6 +311,21 @@ pub struct AnalyticsSummary {
     pub visit_duration: f64,
 }
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct RealtimeSummary {
+    pub active_visitors: u64,
+    pub pageviews: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RealtimeResponse {
+    pub active_visitors: u64,
+    pub pageviews: u64,
+    pub top_pages: Vec<TopItem>,
+    pub top_sources: Vec<TopItem>,
+    pub generated_at: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TimeSeriesPoint {
     pub date: String,
@@ -441,6 +500,36 @@ fn fill_timeseries(
     }
 
     filled
+}
+
+pub async fn realtime(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<RealtimeResponse>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let project_id = project_id.to_string();
+    let parameters = [("project_id", project_id.as_str())];
+
+    let (mut summaries, top_pages, top_sources) = tokio::try_join!(
+        state
+            .clickhouse
+            .query_json::<RealtimeSummary>(REALTIME_SUMMARY_QUERY, &parameters),
+        state
+            .clickhouse
+            .query_json::<TopItem>(REALTIME_PAGES_QUERY, &parameters),
+        state
+            .clickhouse
+            .query_json::<TopItem>(REALTIME_SOURCES_QUERY, &parameters),
+    )?;
+
+    let summary = summaries.pop().unwrap_or_default();
+    Ok(Json(RealtimeResponse {
+        active_visitors: summary.active_visitors,
+        pageviews: summary.pageviews,
+        top_pages,
+        top_sources,
+        generated_at: Utc::now().to_rfc3339(),
+    }))
 }
 
 pub async fn summary(
