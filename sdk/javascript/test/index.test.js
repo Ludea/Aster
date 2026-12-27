@@ -8,6 +8,11 @@ const context = () => ({
   referrer_source: "search.example",
   page_title: "Pricing",
   screen_width: 1440,
+  utm_source: "newsletter",
+  utm_medium: "email",
+  utm_campaign: "winter-launch",
+  utm_content: "hero",
+  utm_term: "analytics",
 });
 
 function createClient(overrides = {}) {
@@ -48,6 +53,11 @@ test("sends authenticated event batches using the ingestion schema", async () =>
   assert.equal(payload.events[0].hostname, "www.example.com");
   assert.equal(payload.events[0].pathname, "/pricing");
   assert.deepEqual(payload.events[0].properties, { plan: "pro" });
+  assert.equal(payload.events[0].utm_source, "newsletter");
+  assert.equal(payload.events[0].utm_medium, "email");
+  assert.equal(payload.events[0].utm_campaign, "winter-launch");
+  assert.equal(payload.events[0].utm_content, "hero");
+  assert.equal(payload.events[0].utm_term, "analytics");
   await client.destroy({ flush: false });
 });
 
