@@ -197,7 +197,13 @@ function TopEventsList({
   );
 }
 
-function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLabel: string }) {
+function CampaignList({
+  items,
+  rangeLabel,
+}: {
+  items: CampaignMetric[];
+  rangeLabel: string;
+}) {
   return (
     <section className="analytics-card">
       <div className="card-heading">
@@ -207,19 +213,33 @@ function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLab
       {items.length > 0 ? (
         <ol className="top-list">
           {items.map((item, index) => (
-            <li key={[item.source, item.medium, item.campaign, item.content, item.term].join(":")}>
+            <li
+              key={[
+                item.source,
+                item.medium,
+                item.campaign,
+                item.content,
+                item.term,
+              ].join(":")}
+            >
               <span className="rank">{index + 1}</span>
               <span
                 className="top-value"
-                title={
-                  [item.source, item.medium, item.campaign, item.content, item.term]
-                    .filter(Boolean)
-                    .join(" / ")
-                }
+                title={[
+                  item.source,
+                  item.medium,
+                  item.campaign,
+                  item.content,
+                  item.term,
+                ]
+                  .filter(Boolean)
+                  .join(" / ")}
               >
                 {item.campaign || item.source || item.medium || "Unlabelled campaign"}
                 <small className="goal-event">
-                  {[item.source, item.medium, item.content, item.term].filter(Boolean).join(" · ")}
+                  {[item.source, item.medium, item.content, item.term]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
               </span>
               <span className="top-count">{formatCount(item.visitors)}</span>
@@ -368,17 +388,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
     ])
-      .then(([
-        summary,
-        previousSummary,
-        timeseries,
-        topPages,
-        topReferrers,
-        topEvents,
-        goals,
-        campaigns,
-      ]) => {
-        setAnalytics({
+      .then(
+        ([
           summary,
           previousSummary,
           timeseries,
@@ -387,13 +398,24 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
           campaigns,
-        });
-        setPaginationHasMore({
-          pages: topPages.length === 10,
-          referrers: topReferrers.length === 10,
-          events: topEvents.length === 10,
-        });
-      })
+        ]) => {
+          setAnalytics({
+            summary,
+            previousSummary,
+            timeseries,
+            topPages,
+            topReferrers,
+            topEvents,
+            goals,
+            campaigns,
+          });
+          setPaginationHasMore({
+            pages: topPages.length === 10,
+            referrers: topReferrers.length === 10,
+            events: topEvents.length === 10,
+          });
+        },
+      )
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setAnalyticsError(cause instanceof Error ? cause.message : "Analytics data unavailable");
