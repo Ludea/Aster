@@ -32,11 +32,18 @@ type TopItem = {
   visitors: number;
 };
 
+type TopEvent = {
+  value: string;
+  events: number;
+  visitors: number;
+};
+
 type AnalyticsData = {
   summary: AnalyticsSummary;
   timeseries: TimeSeriesPoint[];
   topPages: TopItem[];
   topReferrers: TopItem[];
+  topEvents: TopEvent[];
 };
 
 function formatCount(value: number): string {
@@ -82,6 +89,32 @@ function TopList({
         </ol>
       ) : (
         <p className="empty-state">No data for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+function TopEventsList({ items, rangeLabel }: { items: TopEvent[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Top events</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.events)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No events for this period yet.</p>
       )}
     </section>
   );
@@ -147,9 +180,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TimeSeriesPoint[]>(`timeseries${query}`),
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
+      getJson<TopEvent[]>(`top-events${query}&limit=10`),
     ])
-      .then(([summary, timeseries, topPages, topReferrers]) => {
-        setAnalytics({ summary, timeseries, topPages, topReferrers });
+      .then(([summary, timeseries, topPages, topReferrers, topEvents]) => {
+        setAnalytics({ summary, timeseries, topPages, topReferrers, topEvents });
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -292,6 +326,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 items={analytics.topReferrers}
                 rangeLabel={`Last ${rangeDays} days`}
               />
+              <TopEventsList items={analytics.topEvents} rangeLabel={`Last ${rangeDays} days`} />
             </div>
           </>
         ) : (

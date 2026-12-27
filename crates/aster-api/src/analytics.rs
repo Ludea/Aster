@@ -70,6 +70,21 @@ LIMIT {limit:UInt8}
 FORMAT JSONEachRow
 "#;
 
+const TOP_EVENTS_QUERY: &str = r#"
+SELECT
+    event_name AS value,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY event_name
+ORDER BY events DESC, value ASC
+LIMIT {limit:UInt8}
+FORMAT JSONEachRow
+"#;
+
 #[derive(Debug, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AnalyticsQuery {
@@ -97,6 +112,13 @@ pub struct TimeSeriesPoint {
 pub struct TopItem {
     pub value: String,
     pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TopEvent {
+    pub value: String,
+    pub events: u64,
     pub visitors: u64,
 }
 
@@ -271,6 +293,28 @@ pub async fn top_pages(
         state
             .clickhouse
             .query_json(TOP_PAGES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn top_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TopEvent>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let limit = resolve_limit(query.limit)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    parameters.push(("limit", &limit));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_EVENTS_QUERY, &parameters)
             .await?,
     ))
 }
