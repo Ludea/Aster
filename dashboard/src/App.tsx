@@ -43,15 +43,7 @@ function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
 
-function MetricCard({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-}) {
+function MetricCard({ label, value, detail }: { label: string; value: number; detail: string }) {
   return (
     <article className="metric-card">
       <p className="panel-label">{label}</p>
@@ -87,20 +79,13 @@ function TopList({ title, items }: { title: string; items: TopItem[] }) {
   );
 }
 
-export default function Dashboard({
-  apiBaseUrl,
-  analyticsKey,
-}: DashboardProps = {}) {
+export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
-  const apiBase = (
-    apiBaseUrl ??
-    import.meta.env.VITE_ASTER_API_BASE_URL ??
-    ""
-  ).replace(/\/+$/, "");
+  const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
 
   useEffect(() => {
@@ -152,9 +137,7 @@ export default function Dashboard({
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setAnalyticsError(
-          cause instanceof Error ? cause.message : "Analytics data unavailable",
-        );
+        setAnalyticsError(cause instanceof Error ? cause.message : "Analytics data unavailable");
       })
       .finally(() => {
         if (!controller.signal.aborted) setAnalyticsLoading(false);
