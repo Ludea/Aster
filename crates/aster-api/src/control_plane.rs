@@ -335,11 +335,7 @@ pub async fn create_api_key(
     if !matches!(scope, "ingest" | "read") {
         return Err(ControlPlaneError::Invalid("scope must be ingest or read"));
     }
-    let secret = format!(
-        "ast_live_{}{}",
-        Uuid::new_v4().simple(),
-        Uuid::new_v4().simple()
-    );
+    let secret = generate_api_key();
     let key = state
         .postgres
         .create_api_key(project_id, &secret, scope)
@@ -354,6 +350,46 @@ pub async fn list_api_keys(
 ) -> Result<Json<Vec<aster_storage::ApiKeyInfo>>, ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
     Ok(Json(state.postgres.list_api_keys(project_id).await?))
+}
+
+fn generate_api_key() -> String {
+    format!(
+        "ast_live_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    )
+}
+
+pub async fn rotate_api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((project_id, key_id)): Path<(Uuid, Uuid)>,
+) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let secret = generate_api_key();
+    let key = state
+        .postgres
+        .rotate_api_key(project_id, key_id, &secret)
+        .await?
+        .ok_or(ControlPlaneError::NotFound)?;
+    Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
+}
+
+pub async fn revoke_project_api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((project_id, key_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    if state
+        .postgres
+        .revoke_project_api_key(project_id, key_id)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Ok(StatusCode::NOT_FOUND)
+    }
 }
 
 pub async fn revoke_api_key(
@@ -372,6 +408,13 @@ pub async fn revoke_api_key(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_api_keys_have_expected_prefix_and_entropy_length() {
+        let key = generate_api_key();
+        assert!(key.starts_with("ast_live_"));
+        assert_eq!(key.len(), 73);
+    }
 
     #[test]
     fn organization_slug_policy_is_ascii_safe() {

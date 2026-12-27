@@ -14,11 +14,12 @@ use axum::{
         HeaderValue, Method,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
-    list_organizations, list_projects, revoke_api_key, set_project_domain, verify_project_domain,
+    list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
+    set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
@@ -65,7 +66,13 @@ async fn main() -> anyhow::Result<()> {
     } else {
         CorsLayer::new()
             .allow_origin(AllowOrigin::list(allowed_origins))
-            .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::DELETE,
+                Method::OPTIONS,
+            ])
             .allow_headers([AUTHORIZATION, CONTENT_TYPE])
     };
 
@@ -94,6 +101,14 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/projects/{project_id}/goals",
             get(list_goals).post(create_goal),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/keys/{key_id}/rotate",
+            post(rotate_api_key),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/keys/{key_id}",
+            delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
         .route(

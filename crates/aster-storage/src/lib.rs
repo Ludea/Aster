@@ -426,6 +426,53 @@ impl PostgresStore {
         .await?)
     }
 
+    /// Atomically revoke an active project key and create a replacement with the same scope.
+    pub async fn rotate_api_key(
+        &self,
+        project_id: Uuid,
+        key_id: Uuid,
+        raw_key: &str,
+    ) -> Result<Option<ApiKeyInfo>, StorageError> {
+        let key_prefix = raw_key.chars().take(16).collect::<String>();
+        let key_hash = hash_api_key(raw_key);
+        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+            "WITH revoked AS (
+                UPDATE api_keys
+                SET revoked_at = now()
+                WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
+                RETURNING project_id, scope
+             )
+             INSERT INTO api_keys (project_id, key_prefix, key_hash, scope)
+             SELECT project_id, $3, $4, scope FROM revoked
+             RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
+        )
+        .bind(key_id)
+        .bind(project_id)
+        .bind(key_prefix)
+        .bind(key_hash)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Revoke a key only when it belongs to the supplied project.
+    pub async fn revoke_project_api_key(
+        &self,
+        project_id: Uuid,
+        key_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE api_keys
+             SET revoked_at = now()
+             WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
+             RETURNING id",
+        )
+        .bind(key_id)
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
     pub async fn revoke_api_key(&self, key_id: Uuid) -> Result<bool, StorageError> {
         let row = sqlx::query_scalar::<_, Uuid>(
             "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id",
