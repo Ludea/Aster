@@ -267,13 +267,7 @@ function RealtimeList({ title, items }: { title: string; items: TopItem[] }) {
   );
 }
 
-function RealtimePanel({
-  data,
-  error,
-}: {
-  data: RealtimeData | null;
-  error: string | null;
-}) {
+function RealtimePanel({ data, error }: { data: RealtimeData | null; error: string | null }) {
   return (
     <section className="analytics-card realtime-card">
       <div className="card-heading">
@@ -514,7 +508,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
         setRealtimeError(null);
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setRealtimeError(cause instanceof Error ? cause.message : "Real-time analytics unavailable");
+        setRealtimeError(
+          cause instanceof Error ? cause.message : "Real-time analytics unavailable",
+        );
       } finally {
         inFlight = false;
       }
