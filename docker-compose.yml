@@ -34,6 +34,22 @@ services:
       timeout: 3s
       retries: 15
 
+  api:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ASTER_BIND_ADDR: 0.0.0.0:8080
+      ASTER_POSTGRES_URL: postgres://${POSTGRES_USER:-aster}:${POSTGRES_PASSWORD:-aster}@postgres:5432/${POSTGRES_DB:-aster}
+      ASTER_CLICKHOUSE_URL: http://clickhouse:8123
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    ports: ["8080:8080"]
+
 volumes:
   postgres_data:
   clickhouse_data:

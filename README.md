@@ -34,18 +34,26 @@ PostgreSQL owns control-plane data (organizations, projects, credentials and goa
 
 Requirements: stable Rust, Node.js 24+, npm and Docker Compose.
 
+Start the complete stack (PostgreSQL, ClickHouse and the API):
+
 ```sh
 cp .env.example .env
-docker compose up -d
-cargo run -p aster-api
+docker compose up -d --build
 ```
 
-In another terminal:
+Start the dashboard in another terminal:
 
 ```sh
 cd dashboard
 npm install
 npm run dev
+```
+
+To run the API directly with Cargo instead of its container, start only the databases:
+
+```sh
+docker compose up -d postgres clickhouse
+cargo run -p aster-api
 ```
 
 API health: http://localhost:8080/health  
