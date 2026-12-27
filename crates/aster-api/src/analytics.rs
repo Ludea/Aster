@@ -341,6 +341,30 @@ LIMIT 50
 FORMAT JSONEachRow
 "#;
 
+const COUNTRIES_QUERY: &str = r#"
+SELECT
+    country_code AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND event_name = 'pageview'
+  AND country_code != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY country_code
+ORDER BY pageviews DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -1166,6 +1190,25 @@ pub async fn operating_systems(
         state
             .clickhouse
             .query_json(OPERATING_SYSTEMS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn countries(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(COUNTRIES_QUERY, &parameters)
             .await?,
     ))
 }
