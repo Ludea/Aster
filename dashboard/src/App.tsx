@@ -122,6 +122,8 @@ type AnalyticsData = {
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
   countries: DimensionMetric[];
+  regions: DimensionMetric[];
+  cities: DimensionMetric[];
   properties: PropertyMetric[];
 };
 
@@ -713,6 +715,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`browsers${query}`),
       getJson<DimensionMetric[]>(`operating-systems${query}`),
       getJson<DimensionMetric[]>(`countries${query}`),
+      getJson<DimensionMetric[]>(`regions${query}`),
+      getJson<DimensionMetric[]>(`cities${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -731,6 +735,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           browsers,
           operatingSystems,
           countries,
+          regions,
+          cities,
           properties,
         ]) => {
           setAnalytics({
@@ -748,6 +754,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             browsers,
             operatingSystems,
             countries,
+            regions,
+            cities,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1191,6 +1199,16 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
+              />
+              <DimensionList
+                title="Regions"
+                items={analytics.regions}
+                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+              />
+              <DimensionList
+                title="Cities"
+                items={analytics.cities}
+                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
               />
               <DimensionList
                 title="Devices"
