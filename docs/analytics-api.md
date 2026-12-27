@@ -199,3 +199,8 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## Entry and exit pages
 
 `GET /api/v1/analytics/entry-pages` and `GET /api/v1/analytics/exit-pages` group sessions by the first and last pageview path respectively. Each result includes the number of sessions (`visits`) and approximate unique visitors. Only sessions with a non-empty `session_id` and at least one pageview are included. Results are ordered by visits and limited to the top 50 paths.
+
+
+## Visitor dimensions
+
+`GET /api/v1/analytics/devices`, `/api/v1/analytics/browsers` and `/api/v1/analytics/operating-systems` return the top 50 pageview breakdowns by device category, browser family and operating-system family. Each row includes pageviews and approximate unique visitors. The backend derives these dimensions from the request `User-Agent` header and stores the family/version fields without retaining the raw header. Known crawler user agents are marked as bots and excluded from analytics reports.
