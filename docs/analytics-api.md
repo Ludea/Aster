@@ -120,8 +120,9 @@ visitors for each event:
 ]
 ```
 
-The endpoint uses the same inclusive date range and 1–50 limit as the other
-top-list endpoints. It includes all event names, including `pageview`.
+The endpoint uses the same inclusive date range, `limit` (1–50, default 10), and `offset`
+(0–10,000, default 0) as the other top-list endpoints. It includes all event names, including
+`pageview`.
 
 ## Goal conversions
 
