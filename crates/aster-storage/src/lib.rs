@@ -171,7 +171,9 @@ impl Service<Uri> for TcpConnector {
                 MaybeTlsStream::Plain { stream }
             };
 
-            Ok(HyperConnection { io: TokioIo::new(stream) })
+            Ok(HyperConnection {
+                io: TokioIo::new(stream),
+            })
         })
     }
 }
