@@ -696,6 +696,8 @@ fn resolve_date_range(
         query.source.as_ref(),
         query.campaign.as_ref(),
         query.pathname.as_ref(),
+        query.country.as_ref(),
+        query.region.as_ref(),
     ]
     .into_iter()
     .flatten()
