@@ -8,7 +8,10 @@ use hyper::{
     header::{AUTHORIZATION, CONTENT_TYPE},
 };
 use hyper_util::{
-    client::legacy::{Client, connect::{Connected, Connection}},
+    client::legacy::{
+        Client,
+        connect::{Connected, Connection},
+    },
     rt::{TokioExecutor, TokioIo},
 };
 use pin_project_lite::pin_project;
@@ -124,8 +127,8 @@ impl Service<Uri> for TcpConnector {
             let stream = TcpStream::connect((host.as_str(), port)).await?;
 
             let stream = if use_tls {
-                let server_name = rustls::pki_types::ServerName::try_from(host)
-                    .map_err(io::Error::other)?;
+                let server_name =
+                    rustls::pki_types::ServerName::try_from(host).map_err(io::Error::other)?;
                 MaybeTlsStream::Tls(tls.connect(server_name, stream).await?)
             } else {
                 MaybeTlsStream::Plain(stream)
