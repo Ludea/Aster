@@ -465,6 +465,25 @@ impl PostgresStore {
         Ok(row.is_some())
     }
 
+    /// Revoke a key only when it belongs to the supplied project.
+    pub async fn revoke_project_api_key(
+        &self,
+        project_id: Uuid,
+        key_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>(
+            "UPDATE api_keys
+             SET revoked_at = now()
+             WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
+             RETURNING id",
+        )
+        .bind(key_id)
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
     /// Validate a raw API key and atomically update its last-used timestamp.
     pub async fn authenticate_api_key(
         &self,
