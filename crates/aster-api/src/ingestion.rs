@@ -1,15 +1,19 @@
-use crate::auth::bearer_token;
+use crate::{
+    auth::bearer_token,
+    geoip::{GeoIpResolver, resolve_client_ip},
+};
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
-    extract::State,
+    extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::{collections::HashSet, net::SocketAddr};
 use uuid::Uuid;
 use woothee::parser::Parser as UserAgentParser;
 
@@ -19,6 +23,8 @@ pub struct AppState {
     pub clickhouse: ClickHouseStore,
     pub admin_token: String,
     pub domain_verifier: DomainVerifier,
+    pub geoip: Option<GeoIpResolver>,
+    pub trusted_proxies: Vec<IpNet>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -164,6 +170,7 @@ impl IntoResponse for IngestError {
 
 pub(crate) async fn ingest_events(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(batch): Json<EventBatch>,
 ) -> Result<(StatusCode, Json<IngestResponse>), IngestError> {
@@ -184,6 +191,12 @@ pub(crate) async fn ingest_events(
         .get(USER_AGENT)
         .and_then(|value| value.to_str().ok());
     let client_info = parse_user_agent(user_agent);
+    let client_ip = resolve_client_ip(peer.ip(), &headers, &state.trusted_proxies);
+    let geo_location = state
+        .geoip
+        .as_ref()
+        .and_then(|resolver| resolver.lookup(client_ip))
+        .unwrap_or_default();
 
     let records: Vec<EventRecord> = batch
         .events
@@ -211,9 +224,9 @@ pub(crate) async fn ingest_events(
                 pathname: event.pathname,
                 referrer_source: event.referrer_source.unwrap_or_default(),
                 page_title: event.page_title.unwrap_or_default(),
-                country_code: String::new(),
-                region: String::new(),
-                city: String::new(),
+                country_code: geo_location.country_code.clone(),
+                region: geo_location.region.clone(),
+                city: geo_location.city.clone(),
                 device_type: client_info.device_type.clone(),
                 browser: client_info.browser.clone(),
                 operating_system: client_info.operating_system.clone(),

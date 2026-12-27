@@ -67,7 +67,7 @@ Fields:
 | `utm_content` | no | at most 256 bytes |
 | `utm_term` | no | at most 256 bytes |
 
-Unknown event fields are rejected. In particular, clients cannot submit an IP address or override server-enriched geography/device fields. The current ingestion implementation does not persist request IP addresses.
+Unknown event fields are rejected. In particular, clients cannot submit an IP address or override server-enriched geography/device fields. The API uses the socket peer address for optional server-side GeoIP enrichment and never persists the raw IP address. If the peer is inside a CIDR listed in `ASTER_TRUSTED_PROXIES`, it may use `CF-Connecting-IP`, `X-Real-IP` or the rightmost untrusted address in `X-Forwarded-For`; forwarded headers from untrusted peers are ignored. Configure `ASTER_GEOIP_DATABASE` with a MaxMind GeoLite2 City `.mmdb` file to populate country, region and city fields. Without a database, those fields remain empty.
 
 The complete HTTP request body is limited to 256 KiB.
 
@@ -109,3 +109,16 @@ Fresh installations receive the UTM columns from `clickhouse/init/001_events.sql
 ### Visitor and bot enrichment
 
 Aster parses the HTTP `User-Agent` header during ingestion to derive device category, browser family/version and operating-system family/version. The raw header is not stored. Known crawler user agents are classified as bots and excluded from analytics reports. Existing ClickHouse installations must apply `clickhouse/migrations/003_visitor_dimensions.sql` before deploying this version.
+
+
+### GeoIP configuration
+
+```dotenv
+ASTER_GEOIP_DATABASE=/var/lib/aster/GeoLite2-City.mmdb
+ASTER_TRUSTED_PROXIES=10.0.0.0/8,192.168.0.0/16
+```
+
+Only list proxy networks that are under your control. Never trust all client
+addresses or accept forwarded IP headers from arbitrary peers. Country reports
+are available from `GET /api/v1/analytics/countries`; location enrichment is
+performed at ingestion time and does not retroactively update existing events.

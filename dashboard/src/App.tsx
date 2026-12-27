@@ -8,6 +8,8 @@ type AnalyticsFilters = {
   source: string;
   campaign: string;
   pathname: string;
+  country: string;
+  region: string;
 };
 
 const EMPTY_FILTERS: AnalyticsFilters = {
@@ -17,6 +19,8 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   source: "",
   campaign: "",
   pathname: "",
+  country: "",
+  region: "",
 };
 
 type Health = {
@@ -121,6 +125,9 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
+  countries: DimensionMetric[];
+  regions: DimensionMetric[];
+  cities: DimensionMetric[];
   properties: PropertyMetric[];
 };
 
@@ -711,6 +718,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`devices${query}`),
       getJson<DimensionMetric[]>(`browsers${query}`),
       getJson<DimensionMetric[]>(`operating-systems${query}`),
+      getJson<DimensionMetric[]>(`countries${query}`),
+      getJson<DimensionMetric[]>(`regions${query}`),
+      getJson<DimensionMetric[]>(`cities${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -728,6 +738,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           devices,
           browsers,
           operatingSystems,
+          countries,
+          regions,
+          cities,
           properties,
         ]) => {
           setAnalytics({
@@ -744,6 +757,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             devices,
             browsers,
             operatingSystems,
+            countries,
+            regions,
+            cities,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1025,6 +1041,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     ["source", "Referrer source", "example.com"],
                     ["campaign", "UTM campaign", "spring-launch"],
                     ["pathname", "Page path", "/pricing"],
+                    ["country", "Country code", "FR"],
+                    ["region", "Region", "Île-de-France"],
                   ] as const
                 ).map(([key, label, placeholder]) => (
                   <label key={key}>
@@ -1177,6 +1195,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <SessionPageList
                 title="Exit pages"
                 items={analytics.exitPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Countries"
+                items={analytics.countries}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Regions"
+                items={analytics.regions}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Cities"
+                items={analytics.cities}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

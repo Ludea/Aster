@@ -1,11 +1,13 @@
 mod analytics;
 mod auth;
 mod control_plane;
+mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, properties,
-    property_values, realtime, summary, timeseries, top_events, top_pages, top_referrers,
+    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals,
+    operating_systems, properties, property_values, realtime, regions, summary, timeseries,
+    top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -25,7 +27,9 @@ use control_plane::{
     list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
     set_project_domain, verify_project_domain,
 };
+use geoip::GeoIpResolver;
 use ingestion::{AppState, ingest_events};
+use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
@@ -48,11 +52,26 @@ async fn main() -> anyhow::Result<()> {
     )
     .context("could not initialize ClickHouse HTTP client")?;
 
+    let trusted_proxies = settings
+        .trusted_proxies
+        .iter()
+        .map(|network| network.parse::<IpNet>())
+        .collect::<Result<Vec<_>, _>>()
+        .context("invalid CIDR in ASTER_TRUSTED_PROXIES")?;
+    let geoip = settings
+        .geoip_database
+        .as_deref()
+        .map(GeoIpResolver::open)
+        .transpose()
+        .context("could not open MaxMind GeoIP database")?;
+
     let state = AppState {
         postgres,
         clickhouse,
         admin_token: settings.admin_token.clone(),
         domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
+        geoip,
+        trusted_proxies,
     };
 
     let allowed_origins = settings
@@ -99,6 +118,9 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/analytics/operating-systems",
             get(operating_systems),
         )
+        .route("/api/v1/analytics/countries", get(countries))
+        .route("/api/v1/analytics/regions", get(regions))
+        .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
@@ -148,10 +170,13 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("could not bind API listener to {address}"))?;
 
     tracing::info!(%address, "Aster API listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("API server failed")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .context("API server failed")?;
 
     Ok(())
 }
