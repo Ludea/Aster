@@ -6,12 +6,15 @@
   flex-direction: column;
   color: #edf2f7;
   background: #10151c;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
-.aster-dashboard * { box-sizing: border-box; }
+.aster-dashboard * {
+  box-sizing: border-box;
+}
 .aster-dashboard .topbar {
   height: 88px;
   display: flex;
@@ -29,7 +32,10 @@
   letter-spacing: -1.2px;
   text-decoration: none;
 }
-.aster-dashboard .brand-mark { color: #80e0bd; font-size: 27px; }
+.aster-dashboard .brand-mark {
+  color: #80e0bd;
+  font-size: 27px;
+}
 .aster-dashboard .environment,
 .aster-dashboard .eyebrow,
 .aster-dashboard .panel-label,
@@ -44,15 +50,22 @@
   padding: 8px 11px;
   border-radius: 4px;
 }
-.aster-dashboard .welcome { padding: clamp(72px, 13vh, 132px) 0 64px; }
-.aster-dashboard .eyebrow { color: #80e0bd; margin: 0 0 24px; }
+.aster-dashboard .welcome {
+  padding: clamp(72px, 13vh, 132px) 0 64px;
+}
+.aster-dashboard .eyebrow {
+  color: #80e0bd;
+  margin: 0 0 24px;
+}
 .aster-dashboard h1 {
   margin: 0;
   font-size: clamp(42px, 7vw, 76px);
   line-height: 1.04;
   letter-spacing: -4px;
 }
-.aster-dashboard h1 span { color: #80e0bd; }
+.aster-dashboard h1 span {
+  color: #80e0bd;
+}
 .aster-dashboard .intro {
   max-width: 490px;
   margin-top: 26px;
@@ -70,9 +83,18 @@
   border-radius: 8px;
   background: #151d26;
 }
-.aster-dashboard .panel-label { color: #8293a2; margin: 0 0 9px; }
-.aster-dashboard .status-panel strong { font-size: 16px; }
-.aster-dashboard .muted { color: #8796a4; font-size: 12px; margin: 7px 0 0; }
+.aster-dashboard .panel-label {
+  color: #8293a2;
+  margin: 0 0 9px;
+}
+.aster-dashboard .status-panel strong {
+  font-size: 16px;
+}
+.aster-dashboard .muted {
+  color: #8796a4;
+  font-size: 12px;
+  margin: 7px 0 0;
+}
 .aster-dashboard .status-dot {
   width: 10px;
   height: 10px;
@@ -80,11 +102,26 @@
   background: #d5a65d;
   box-shadow: 0 0 14px currentColor;
 }
-.aster-dashboard .status-dot.online { background: #80e0bd; }
-.aster-dashboard .status-dot.offline { background: #e27e7e; }
-.aster-dashboard footer { margin-top: auto; padding: 44px 0 28px; color: #71808e; }
-.aster-dashboard footer span { color: #80e0bd; padding: 0 5px; }
+.aster-dashboard .status-dot.online {
+  background: #80e0bd;
+}
+.aster-dashboard .status-dot.offline {
+  background: #e27e7e;
+}
+.aster-dashboard footer {
+  margin-top: auto;
+  padding: 44px 0 28px;
+  color: #71808e;
+}
+.aster-dashboard footer span {
+  color: #80e0bd;
+  padding: 0 5px;
+}
 @media (max-width: 520px) {
-  .aster-dashboard { width: min(100% - 32px, 1040px); }
-  .aster-dashboard h1 { letter-spacing: -2.5px; }
+  .aster-dashboard {
+    width: min(100% - 32px, 1040px);
+  }
+  .aster-dashboard h1 {
+    letter-spacing: -2.5px;
+  }
 }

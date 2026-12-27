@@ -30,16 +30,21 @@ export default function Dashboard() {
     <main className="aster-dashboard">
       <header className="topbar">
         <a className="brand" href="/dashboard/analytics" aria-label="Aster analytics">
-          <span className="brand-mark">✳</span><span>aster</span>
+          <span className="brand-mark">✳</span>
+          <span>aster</span>
         </a>
         <span className="environment">PRODUCT ANALYTICS</span>
       </header>
       <section className="welcome">
         <p className="eyebrow">PRIVACY-FIRST ANALYTICS</p>
-        <h1>Understand your product.<br /><span>Respect your users.</span></h1>
+        <h1>
+          Understand your product.
+          <br />
+          <span>Respect your users.</span>
+        </h1>
         <p className="intro">
-          Privacy-first analytics for web and native applications.
-          Your data, without cross-site tracking.
+          Privacy-first analytics for web and native applications. Your data, without cross-site
+          tracking.
         </p>
       </section>
       <section className="status-panel" aria-live="polite">
@@ -47,12 +52,16 @@ export default function Dashboard() {
           <p className="panel-label">BACKEND STATUS</p>
           <strong>{health ? "API connected" : error ? "API unavailable" : "Connecting…"}</strong>
           <p className="muted">
-            {health ? `${health.service} · v${health.version}` : error ?? "Checking the Aster API"}
+            {health
+              ? `${health.service} · v${health.version}`
+              : (error ?? "Checking the Aster API")}
           </p>
         </div>
         <span className={`status-dot ${health ? "online" : error ? "offline" : "pending"}`} />
       </section>
-      <footer>ASTER <span>·</span> OPEN ANALYTICS INFRASTRUCTURE</footer>
+      <footer>
+        ASTER <span>·</span> OPEN ANALYTICS INFRASTRUCTURE
+      </footer>
     </main>
   );
 }

@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
       - uses: bytecodealliance/setup-wasi-sdk-action@v1
         id: wasi
         with:
@@ -37,7 +37,7 @@ jobs:
         with:
           key: wasip3-coop-threads
       - name: Install WASIp3 target
-        run: rustup target add wasm32-wasip3 --toolchain nightly
+        run: rustup target add wasm32-wasip3 --toolchain stable
       - name: Build backend component
         env:
           WASI_SDK_PATH: ${{ steps.wasi.outputs.wasi-sdk-path }}
@@ -47,7 +47,7 @@ jobs:
             -Clink-arg=--sysroot=${{ steps.wasi.outputs.wasi-sdk-path }}/share/wasi-sysroot/experimental-coop-threads
             -Clink-arg=-Wl,--export=cabi_realloc
             --cfg=tokio_unstable
-        run: cargo +nightly build --release --target wasm32-wasip3 -p aster-api
+        run: cargo +stable build --release --target wasm32-wasip3 -p aster-api
       - uses: actions/upload-artifact@v4
         with:
           name: aster-api-wasip3
@@ -68,9 +68,5 @@ jobs:
           node-version: "24"
           run-install: false
       - run: vp install
-      - name: Format and collect dashboard diagnostics
-        run: |
-          vp check --fix --continue-on-error || true
-          git diff --no-color -- package.json pnpm-workspace.yaml src/App.tsx src/main.tsx src/styles.css vite.config.ts
       - run: vp check --continue-on-error
       - run: vp build

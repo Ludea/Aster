@@ -16,8 +16,8 @@ if [[ ! -d "$SYSROOT" ]]; then
   exit 1
 fi
 
-rustup target add wasm32-wasip3 --toolchain nightly
+rustup target add wasm32-wasip3 --toolchain stable
 export CARGO_TARGET_WASM32_WASIP3_LINKER="$LINKER"
 export CARGO_TARGET_WASM32_WASIP3_RUSTFLAGS="-Clink-self-contained=n -Clink-arg=--sysroot=$SYSROOT -Clink-arg=-Wl,--export=cabi_realloc --cfg=tokio_unstable"
 
-cargo +nightly build --release --target wasm32-wasip3 -p aster-api "$@"
+cargo +stable build --release --target wasm32-wasip3 -p aster-api "$@"

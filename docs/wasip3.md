@@ -4,7 +4,7 @@ Aster's backend is compiled for `wasm32-wasip3` as a WebAssembly component. It i
 
 ## Build requirements
 
-- Rust nightly with the `wasm32-wasip3` target.
+- Rust stable 1.100 or newer with the `wasm32-wasip3` target.
 - wasi-sdk 34 or newer.
 - wasi-sdk's experimental cooperative-threading sysroot.
 - A WASI 0.3 runtime with component-model threading and socket support.

@@ -9,6 +9,7 @@ export default defineConfig({
       name: "aster",
       filename: "remoteEntry.js",
       manifest: true,
+      dts: false,
       exposes: {
         "./Dashboard": "./src/App.tsx",
       },
@@ -21,6 +22,12 @@ export default defineConfig({
     }),
     react(),
   ],
+  lint: {
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+  },
   server: {
     host: "0.0.0.0",
     port: 5174,
