@@ -213,6 +213,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [rangeDays, setRangeDays] = useState(30);
   const [analyticsDateRange, setAnalyticsDateRange] = useState<{ from: string; to: string } | null>(null);
   const [paginationLoading, setPaginationLoading] = useState({ pages: false, referrers: false, events: false });
+  const [paginationHasMore, setPaginationHasMore] = useState({ pages: true, referrers: true, events: true });
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
@@ -234,7 +235,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   }, [apiBase]);
 
   useEffect(() => {
-    const requestId = ++analyticsRequestId.current;
+    ++analyticsRequestId.current;
     if (!projectApiKey) {
       setAnalytics(null);
       setAnalyticsError(null);
@@ -295,6 +296,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
         });
+        setPaginationHasMore({
+          pages: topPages.length === 10,
+          referrers: topReferrers.length === 10,
+          events: topEvents.length === 10,
+        });
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -324,12 +330,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
         const nextItems = (await response.json()) as TopEvent[];
         if (requestId !== analyticsRequestId.current) return;
         setAnalytics((current) => current ? { ...current, topEvents: [...current.topEvents, ...nextItems] } : current);
+        setPaginationHasMore((current) => ({ ...current, events: nextItems.length === 10 }));
       } else {
         const nextItems = (await response.json()) as TopItem[];
         if (requestId !== analyticsRequestId.current) return;
         setAnalytics((current) => current ? kind === "pages"
           ? { ...current, topPages: [...current.topPages, ...nextItems] }
           : { ...current, topReferrers: [...current.topReferrers, ...nextItems] } : current);
+        setPaginationHasMore((current) => ({ ...current, [kind]: nextItems.length === 10 }));
       }
     } catch (cause) {
       if (requestId === analyticsRequestId.current) {
@@ -479,7 +487,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 title="Top pages"
                 items={analytics.topPages}
                 rangeLabel={`Last ${rangeDays} days`}
-                hasMore={analytics.topPages.length >= 10 && analytics.topPages.length < 10_000}
+                hasMore={paginationHasMore.pages && analytics.topPages.length < 10_000}
                 loading={paginationLoading.pages}
                 onLoadMore={() => void loadMore("pages")}
               />
@@ -487,14 +495,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 title="Top referrers"
                 items={analytics.topReferrers}
                 rangeLabel={`Last ${rangeDays} days`}
-                hasMore={analytics.topReferrers.length >= 10 && analytics.topReferrers.length < 10_000}
+                hasMore={paginationHasMore.referrers && analytics.topReferrers.length < 10_000}
                 loading={paginationLoading.referrers}
                 onLoadMore={() => void loadMore("referrers")}
               />
               <TopEventsList
                 items={analytics.topEvents}
                 rangeLabel={`Last ${rangeDays} days`}
-                hasMore={analytics.topEvents.length >= 10 && analytics.topEvents.length < 10_000}
+                hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
               />
