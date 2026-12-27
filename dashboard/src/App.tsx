@@ -55,6 +55,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type PropertyMetric = {
+  value: string;
+  events: number;
+  visitors: number;
+};
+
 type DimensionMetric = {
   value: string;
   pageviews: number;
@@ -112,7 +118,7 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
-  properties: DimensionMetric[];
+  properties: PropertyMetric[];
 };
 
 function formatCount(value: number): string {
@@ -398,10 +404,10 @@ function PropertyReport({
   values,
   error,
 }: {
-  properties: DimensionMetric[];
+  properties: PropertyMetric[];
   selectedProperty: string;
   onPropertyChange: (value: string) => void;
-  values: DimensionMetric[];
+  values: PropertyMetric[];
   error: string | null;
 }) {
   return (
@@ -518,7 +524,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
-  const [propertyValues, setPropertyValues] = useState<DimensionMetric[]>([]);
+  const [propertyValues, setPropertyValues] = useState<PropertyMetric[]>([]);
   const [propertyValuesError, setPropertyValuesError] = useState<string | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -760,7 +766,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
         if (!response.ok) {
           throw new Error("Analytics API returned HTTP " + response.status);
         }
-        setPropertyValues((await response.json()) as DimensionMetric[]);
+        setPropertyValues((await response.json()) as PropertyMetric[]);
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
