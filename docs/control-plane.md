@@ -125,6 +125,16 @@ Authorization: Bearer <ASTER_ADMIN_TOKEN>
 The response includes each key's ID, visible prefix, scope, creation time, last use and
 revocation time. It never includes the stored hash or plaintext secret.
 
+Revoke a project key:
+
+```http
+DELETE /api/v1/admin/projects/<project-id>/keys/<key-id>
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+The key must belong to the supplied project and still be active. A missing, already revoked,
+or cross-project key returns `404 Not Found`; successful revocation returns `204 No Content`.
+
 Rotate an active project key:
 
 ```http
