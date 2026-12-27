@@ -55,6 +55,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type PropertyMetric = {
+  value: string;
+  events: number;
+  visitors: number;
+};
+
 type DimensionMetric = {
   value: string;
   pageviews: number;
@@ -112,6 +118,7 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
+  properties: PropertyMetric[];
 };
 
 function formatCount(value: number): string {
@@ -390,6 +397,65 @@ function SessionPageList({
   );
 }
 
+function PropertyReport({
+  properties,
+  selectedProperty,
+  onPropertyChange,
+  values,
+  error,
+}: {
+  properties: PropertyMetric[];
+  selectedProperty: string;
+  onPropertyChange: (value: string) => void;
+  values: PropertyMetric[];
+  error: string | null;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Custom properties</h3>
+        <span>Event property values</span>
+      </div>
+      {properties.length > 0 ? (
+        <>
+          <label className="property-selector">
+            Property
+            <select
+              value={selectedProperty}
+              onChange={(event) => onPropertyChange(event.target.value)}
+            >
+              {properties.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.value}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error ? (
+            <p className="analytics-error">{error}</p>
+          ) : values.length > 0 ? (
+            <ol className="top-list">
+              {values.map((item, index) => (
+                <li key={item.value}>
+                  <span className="rank">{index + 1}</span>
+                  <span className="top-value" title={item.value}>
+                    {item.value}
+                  </span>
+                  <span className="top-count">{formatCount(item.events)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="empty-state">No values for this property in the selected period.</p>
+          )}
+        </>
+      ) : (
+        <p className="empty-state">No custom event properties recorded for this period.</p>
+      )}
+    </section>
+  );
+}
+
 function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLabel: string }) {
   return (
     <section className="analytics-card">
@@ -457,6 +523,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
+  const [selectedProperty, setSelectedProperty] = useState("");
+  const [propertyValues, setPropertyValues] = useState<PropertyMetric[]>([]);
+  const [propertyValuesError, setPropertyValuesError] = useState<string | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
@@ -613,6 +682,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`devices${query}`),
       getJson<DimensionMetric[]>(`browsers${query}`),
       getJson<DimensionMetric[]>(`operating-systems${query}`),
+      getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
         ([
@@ -629,6 +699,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           devices,
           browsers,
           operatingSystems,
+          properties,
         ]) => {
           setAnalytics({
             summary,
@@ -644,7 +715,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             devices,
             browsers,
             operatingSystems,
+            properties,
           });
+          setSelectedProperty((current) =>
+            current && properties.some((item) => item.value === current)
+              ? current
+              : (properties[0]?.value ?? ""),
+          );
           setPaginationHasMore({
             pages: topPages.length === 10,
             referrers: topReferrers.length === 10,
@@ -662,6 +739,51 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
     return () => controller.abort();
   }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to, filters]);
+
+  useEffect(() => {
+    if (!projectApiKey || !selectedProperty || !analyticsDateRange) {
+      setPropertyValues([]);
+      setPropertyValuesError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const activeFilters = Object.fromEntries(
+      Object.entries(filters).filter(([, value]) => value.trim() !== ""),
+    );
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      ...activeFilters,
+      property: selectedProperty,
+    });
+    setPropertyValues([]);
+    setPropertyValuesError(null);
+    void fetch(apiBase + "/api/v1/analytics/property-values?" + params.toString(), {
+      headers: { Authorization: "Bearer " + projectApiKey },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Analytics API returned HTTP " + response.status);
+        }
+        setPropertyValues((await response.json()) as PropertyMetric[]);
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setPropertyValuesError(
+          cause instanceof Error ? cause.message : "Property values unavailable",
+        );
+      });
+
+    return () => controller.abort();
+  }, [
+    apiBase,
+    projectApiKey,
+    selectedProperty,
+    analyticsDateRange?.from,
+    analyticsDateRange?.to,
+    filters,
+  ]);
 
   const loadMore = async (kind: "pages" | "referrers" | "events") => {
     if (!analytics || !analyticsDateRange || paginationLoading[kind]) return;
@@ -1050,6 +1172,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
+              />
+              <PropertyReport
+                properties={analytics.properties}
+                selectedProperty={selectedProperty}
+                onPropertyChange={setSelectedProperty}
+                values={propertyValues}
+                error={propertyValuesError}
               />
               <CampaignList
                 items={analytics.campaigns}

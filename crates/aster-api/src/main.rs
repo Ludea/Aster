@@ -4,8 +4,8 @@ mod control_plane;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, realtime,
-    summary, timeseries, top_events, top_pages, top_referrers,
+    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, properties,
+    property_values, realtime, summary, timeseries, top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -99,6 +99,8 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/analytics/operating-systems",
             get(operating_systems),
         )
+        .route("/api/v1/analytics/properties", get(properties))
+        .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
         .route(
             "/api/v1/admin/organizations",
