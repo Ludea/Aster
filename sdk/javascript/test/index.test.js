@@ -131,3 +131,26 @@ test("does not accept events after destroy", async () => {
   await client.destroy({ flush: false });
   assert.throws(() => client.track("pageview"), /destroyed/);
 });
+
+test("retains UTM campaign attribution for subsequent events in the same client session", async () => {
+  let landing = true;
+  const { client, requests } = createClient({
+    contextProvider: () => ({
+      ...context(),
+      utm_source: landing ? "newsletter" : null,
+      utm_medium: landing ? "email" : null,
+      utm_campaign: landing ? "winter-launch" : null,
+    }),
+  });
+  client.pageview();
+  landing = false;
+  client.pageview();
+  await client.flush();
+
+  const events = requests.flatMap(({ init }) => JSON.parse(init.body).events);
+  assert.equal(events.length, 2);
+  assert.equal(events[1].utm_source, "newsletter");
+  assert.equal(events[1].utm_medium, "email");
+  assert.equal(events[1].utm_campaign, "winter-launch");
+  await client.destroy({ flush: false });
+});
