@@ -30,14 +30,20 @@ Response:
   "events": 18320,
   "pageviews": 12450,
   "visitors": 3810,
-  "sessions": 4960
+  "sessions": 4960,
+  "views_per_visit": 2.51,
+  "bounce_rate": 0.42,
+  "visit_duration": 96
 }
 ```
 
 - `events`: all accepted events.
 - `pageviews`: events whose `event_name` is `pageview`.
 - `visitors`: approximate distinct `distinct_id` count among pageviews.
-- `sessions`: approximate distinct non-null `session_id` count.
+- `sessions`: sessions containing at least one pageview.
+- `views_per_visit`: average pageviews per session.
+- `bounce_rate`: fraction of sessions containing exactly one pageview (0–1).
+- `visit_duration`: average elapsed seconds between the first and last pageview in each session. A one-pageview session has a duration of zero.
 
 ## Daily time series
 
