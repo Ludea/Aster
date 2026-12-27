@@ -57,6 +57,33 @@ Content-Type: application/json
 `platform` accepts `web`, `native` or `server`. It defaults to `web`; timezone defaults to
 `UTC`.
 
+## Project goals
+
+Create a goal by mapping a human-readable name to an event name:
+
+```http
+POST /api/v1/admin/projects/<project-id>/goals
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+Content-Type: application/json
+
+{
+  "name": "Signups",
+  "event_name": "signup"
+}
+```
+
+List configured goals:
+
+```http
+GET /api/v1/admin/projects/<project-id>/goals
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+Goal names must contain 1–120 bytes and event names 1–100 bytes. A project
+can have up to 100 goals. Goal names are unique within a project. Goal metrics
+are available to read-scoped project API keys at
+`GET /api/v1/analytics/goals`.
+
 ## Project domain verification
 
 Assign a domain to a project:

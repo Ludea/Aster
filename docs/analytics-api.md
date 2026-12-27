@@ -104,6 +104,34 @@ visitors for each event:
 The endpoint uses the same inclusive date range and 1–50 limit as the other
 top-list endpoints. It includes all event names, including `pageview`.
 
+## Goal conversions
+
+Projects can define goals in the control plane. Each goal maps a readable name
+to an event name. The read-scoped analytics endpoint reports the total matching
+events and approximate unique visitors for every configured goal:
+
+```http
+GET /api/v1/analytics/goals?from=2026-12-01&to=2026-12-27
+Authorization: Bearer ast_live_...
+```
+
+Response:
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "Signups",
+    "event_name": "signup",
+    "events": 180,
+    "visitors": 176
+  }
+]
+```
+
+Goals with no matching events are still returned with zero counts. Goal metrics
+use the same inclusive date range as the other analytics endpoints.
+
 ## Counting and errors
 
 Unique visitor and session metrics use ClickHouse's `uniqCombined64`

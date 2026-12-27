@@ -38,12 +38,21 @@ type TopEvent = {
   visitors: number;
 };
 
+type GoalMetric = {
+  id: string;
+  name: string;
+  event_name: string;
+  events: number;
+  visitors: number;
+};
+
 type AnalyticsData = {
   summary: AnalyticsSummary;
   timeseries: TimeSeriesPoint[];
   topPages: TopItem[];
   topReferrers: TopItem[];
   topEvents: TopEvent[];
+  goals: GoalMetric[];
 };
 
 function formatCount(value: number): string {
@@ -120,6 +129,33 @@ function TopEventsList({ items, rangeLabel }: { items: TopEvent[]; rangeLabel: s
   );
 }
 
+function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Goal conversions</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.id}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={`${item.name} (${item.event_name})`}>
+                {item.name}
+                <small className="goal-event">{item.event_name}</small>
+              </span>
+              <span className="top-count">{formatCount(item.events)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No goals configured for this project yet.</p>
+      )}
+    </section>
+  );
+}
+
 export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -181,9 +217,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
+      getJson<GoalMetric[]>(`goals${query}`),
     ])
-      .then(([summary, timeseries, topPages, topReferrers, topEvents]) => {
-        setAnalytics({ summary, timeseries, topPages, topReferrers, topEvents });
+      .then(([summary, timeseries, topPages, topReferrers, topEvents, goals]) => {
+        setAnalytics({ summary, timeseries, topPages, topReferrers, topEvents, goals });
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -327,6 +364,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 rangeLabel={`Last ${rangeDays} days`}
               />
               <TopEventsList items={analytics.topEvents} rangeLabel={`Last ${rangeDays} days`} />
+              <GoalList items={analytics.goals} rangeLabel={`Last ${rangeDays} days`} />
             </div>
           </>
         ) : (

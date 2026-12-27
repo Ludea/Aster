@@ -23,6 +23,13 @@ pub struct CreateApiKeyRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CreateGoal {
+    name: String,
+    event_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateProject {
     name: String,
     platform: Option<String>,
@@ -136,6 +143,47 @@ pub async fn list_projects(
 ) -> Result<Json<Vec<aster_storage::Project>>, ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
     Ok(Json(state.postgres.list_projects(organization_id).await?))
+}
+
+pub async fn list_goals(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<aster_storage::Goal>>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    Ok(Json(state.postgres.list_goals(project_id).await?))
+}
+
+pub async fn create_goal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<CreateGoal>,
+) -> Result<(StatusCode, Json<aster_storage::Goal>), ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let name = input.name.trim();
+    let event_name = input.event_name.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err(ControlPlaneError::Invalid(
+            "goal name must contain 1 to 120 bytes",
+        ));
+    }
+    if event_name.is_empty() || event_name.len() > 100 {
+        return Err(ControlPlaneError::Invalid(
+            "goal event_name must contain 1 to 100 bytes",
+        ));
+    }
+    let goals = state.postgres.list_goals(project_id).await?;
+    if goals.len() >= 100 {
+        return Err(ControlPlaneError::Invalid(
+            "a project cannot have more than 100 goals",
+        ));
+    }
+    let goal = state
+        .postgres
+        .create_goal(project_id, name, event_name)
+        .await?;
+    Ok((StatusCode::CREATED, Json(goal)))
 }
 
 pub async fn create_project(

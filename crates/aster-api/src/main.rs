@@ -2,7 +2,7 @@ mod analytics;
 mod control_plane;
 mod ingestion;
 
-use analytics::{summary, timeseries, top_events, top_pages, top_referrers};
+use analytics::{goals, summary, timeseries, top_events, top_pages, top_referrers};
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
@@ -17,8 +17,8 @@ use axum::{
     routing::{get, post, put},
 };
 use control_plane::{
-    create_api_key, create_organization, create_project, list_organizations, list_projects,
-    revoke_api_key, set_project_domain, verify_project_domain,
+    create_api_key, create_goal, create_organization, create_project, list_goals,
+    list_organizations, list_projects, revoke_api_key, set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
@@ -78,6 +78,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/top-pages", get(top_pages))
         .route("/api/v1/analytics/top-referrers", get(top_referrers))
         .route("/api/v1/analytics/top-events", get(top_events))
+        .route("/api/v1/analytics/goals", get(goals))
         .route(
             "/api/v1/admin/organizations",
             get(list_organizations).post(create_organization),
@@ -89,6 +90,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/projects/{project_id}/keys",
             post(create_api_key),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/goals",
+            get(list_goals).post(create_goal),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
         .route(
