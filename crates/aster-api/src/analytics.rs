@@ -1425,6 +1425,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -1440,6 +1442,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1460,6 +1464,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1478,6 +1484,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1500,6 +1508,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -1513,6 +1523,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
 
         assert_eq!(
@@ -1609,6 +1621,8 @@ mod tests {
             campaign: Some("spring".into()),
             pathname: Some("/pricing".into()),
             property: None,
+            country: None,
+            region: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -1633,6 +1647,8 @@ mod tests {
             campaign: None,
             pathname: None,
             property: None,
+            country: None,
+            region: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
