@@ -19,6 +19,7 @@ session_metrics AS (
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -45,6 +46,7 @@ SELECT
 FROM events
 CROSS JOIN session_summary
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 FORMAT JSONEachRow
@@ -57,6 +59,7 @@ SELECT
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY toDate(occurred_at)
@@ -71,6 +74,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -88,6 +92,7 @@ WITH session_pages AS (
         argMin(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
     FROM events
     WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -114,6 +119,7 @@ WITH session_pages AS (
         argMax(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
     FROM events
     WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -139,6 +145,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND event_name = 'pageview'
   AND referrer_source != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -161,11 +168,65 @@ SELECT
     count() AS events
 FROM events
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
 GROUP BY utm_source, utm_medium, utm_campaign, utm_content, utm_term
 ORDER BY pageviews DESC, source ASC, medium ASC, campaign ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const DEVICES_QUERY: &str = r#"
+SELECT
+    device_type AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY device_type
+ORDER BY pageviews DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const BROWSERS_QUERY: &str = r#"
+SELECT
+    browser AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND browser != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY browser
+ORDER BY pageviews DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const OPERATING_SYSTEMS_QUERY: &str = r#"
+SELECT
+    operating_system AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND operating_system != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY operating_system
+ORDER BY pageviews DESC, value ASC
 LIMIT 50
 FORMAT JSONEachRow
 "#;
@@ -177,6 +238,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors
 FROM events
 WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY event_name
@@ -236,6 +298,13 @@ pub struct CampaignAnalytics {
     pub pageviews: u64,
     pub visitors: u64,
     pub events: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DimensionMetric {
+    pub value: String,
+    pub pageviews: u64,
+    pub visitors: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -460,7 +529,7 @@ pub async fn goals(
     let query = format!(
         "SELECT event_name AS value, count() AS events, \
          uniqCombined64(distinct_id) AS visitors FROM events \
-         WHERE project_id = {{project_id:UUID}} \
+         WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \
          AND event_name IN ({event_parameters}) \
          AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \
          AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \
@@ -589,6 +658,53 @@ pub async fn exit_pages(
         state
             .clickhouse
             .query_json(EXIT_PAGES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn devices(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(state.clickhouse.query_json(DEVICES_QUERY, &parameters).await?))
+}
+
+pub async fn browsers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(state.clickhouse.query_json(BROWSERS_QUERY, &parameters).await?))
+}
+
+pub async fn operating_systems(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(OPERATING_SYSTEMS_QUERY, &parameters)
             .await?,
     ))
 }
