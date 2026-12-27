@@ -502,5 +502,4 @@ mod tests {
         event.utm_campaign = Some("é".repeat(129));
         assert!(validate_event(&event).is_err());
     }
-
 }
