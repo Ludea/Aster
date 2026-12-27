@@ -168,10 +168,13 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("could not bind API listener to {address}"))?;
 
     tracing::info!(%address, "Aster API listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("API server failed")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .context("API server failed")?;
 
     Ok(())
 }
