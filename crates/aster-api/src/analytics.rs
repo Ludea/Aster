@@ -363,10 +363,7 @@ pub async fn goals(
         goals
             .into_iter()
             .map(|goal| {
-                let (events, visitors) = counts
-                    .get(&goal.event_name)
-                    .copied()
-                    .unwrap_or_default();
+                let (events, visitors) = counts.get(&goal.event_name).copied().unwrap_or_default();
                 GoalAnalytics {
                     id: goal.id,
                     name: goal.name,
