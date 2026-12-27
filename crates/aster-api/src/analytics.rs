@@ -790,12 +790,27 @@ pub async fn goals(
         ("project_id".to_owned(), project_id),
         ("from".to_owned(), from),
         ("to".to_owned(), to),
-        ("device".to_owned(), query.device.clone().unwrap_or_default()),
-        ("browser".to_owned(), query.browser.clone().unwrap_or_default()),
+        (
+            "device".to_owned(),
+            query.device.clone().unwrap_or_default(),
+        ),
+        (
+            "browser".to_owned(),
+            query.browser.clone().unwrap_or_default(),
+        ),
         ("os".to_owned(), query.os.clone().unwrap_or_default()),
-        ("source".to_owned(), query.source.clone().unwrap_or_default()),
-        ("campaign".to_owned(), query.campaign.clone().unwrap_or_default()),
-        ("pathname".to_owned(), query.pathname.clone().unwrap_or_default()),
+        (
+            "source".to_owned(),
+            query.source.clone().unwrap_or_default(),
+        ),
+        (
+            "campaign".to_owned(),
+            query.campaign.clone().unwrap_or_default(),
+        ),
+        (
+            "pathname".to_owned(),
+            query.pathname.clone().unwrap_or_default(),
+        ),
     ];
 
     let event_rows = if event_names.is_empty() {
