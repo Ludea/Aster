@@ -32,6 +32,54 @@ function createClient(overrides = {}) {
   return { client, requests };
 }
 
+test("captures configured site search parameters only when explicitly enabled", async () => {
+  const originalLocation = globalThis.location;
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { search: "?q=privacy%20analytics&email=private@example.test" },
+  });
+
+  try {
+    const defaultClient = createClient();
+    defaultClient.client.pageview();
+    await defaultClient.client.flush();
+    const defaultEvents = JSON.parse(defaultClient.requests[0].init.body).events;
+    assert.equal(defaultEvents.length, 1);
+    assert.equal(defaultEvents[0].event_name, "pageview");
+    await defaultClient.client.destroy({ flush: false });
+
+    const { client, requests } = createClient({ searchParams: ["q"] });
+    client.pageview();
+    await client.flush();
+    const events = JSON.parse(requests[0].init.body).events;
+    assert.equal(events.length, 2);
+    assert.equal(events[1].event_name, "Site Search");
+    assert.deepEqual(events[1].properties, {
+      search_query: "privacy analytics",
+      search_parameter: "q",
+    });
+    await client.destroy({ flush: false });
+
+    const disabled = createClient({ searchParams: ["q"], autoCapture: false });
+    disabled.client.pageview();
+    await disabled.client.flush();
+    assert.equal(JSON.parse(disabled.requests[0].init.body).events.length, 1);
+    await disabled.client.destroy({ flush: false });
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else Object.defineProperty(globalThis, "location", { configurable: true, value: originalLocation });
+  }
+});
+
+test("validates configured site search parameter names", async () => {
+  assert.throws(() => createClient({ searchParams: "q" }), /searchParams/);
+  assert.throws(() => createClient({ searchParams: [""] }), /searchParams/);
+  assert.throws(() => createClient({ searchParams: ["q".repeat(65)] }), /searchParams/);
+  const { client } = createClient({ searchParams: ["q", "q", "query"] });
+  assert.deepEqual(client.searchParams, ["q", "query"]);
+  await client.destroy({ flush: false });
+});
+
 test("sends authenticated event batches using the ingestion schema", async () => {
   const { client, requests } = createClient();
   const eventId = client.pageview({ plan: "pro" });
