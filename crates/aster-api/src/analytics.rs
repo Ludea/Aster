@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
@@ -187,6 +188,35 @@ fn query_parameters<'a>(
     [("project_id", project_id), ("from", from), ("to", to)]
 }
 
+fn fill_timeseries(
+    points: Vec<TimeSeriesPoint>,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<TimeSeriesPoint> {
+    let mut points_by_date = points
+        .into_iter()
+        .map(|point| (point.date.clone(), point))
+        .collect::<HashMap<_, _>>();
+    let mut filled = Vec::with_capacity((to - from).num_days() as usize + 1);
+    let mut date = from;
+
+    loop {
+        let key = date.format("%Y-%m-%d").to_string();
+        filled.push(points_by_date.remove(&key).unwrap_or(TimeSeriesPoint {
+            date: key,
+            pageviews: 0,
+            visitors: 0,
+        }));
+
+        if date == to {
+            break;
+        }
+        date += Duration::days(1);
+    }
+
+    filled
+}
+
 pub async fn summary(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -211,17 +241,16 @@ pub async fn timeseries(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TimeSeriesPoint>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from_date, to_date) = resolve_date_range(&query, Utc::now().date_naive())?;
     let project_id = project_id.to_string();
-    let from = from.format("%Y-%m-%d").to_string();
-    let to = to.format("%Y-%m-%d").to_string();
+    let from = from_date.format("%Y-%m-%d").to_string();
+    let to = to_date.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to);
-    Ok(Json(
-        state
-            .clickhouse
-            .query_json(TIMESERIES_QUERY, &parameters)
-            .await?,
-    ))
+    let points = state
+        .clickhouse
+        .query_json(TIMESERIES_QUERY, &parameters)
+        .await?;
+    Ok(Json(fill_timeseries(points, from_date, to_date)))
 }
 
 pub async fn top_pages(
@@ -296,6 +325,41 @@ mod tests {
             limit: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
+    }
+
+    #[test]
+    fn fills_missing_days_with_zeroes() {
+        let from = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let to = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let points = vec![TimeSeriesPoint {
+            date: "2026-12-02".into(),
+            pageviews: 12,
+            visitors: 8,
+        }];
+
+        let filled = fill_timeseries(points, from, to);
+
+        assert_eq!(filled.len(), 3);
+        assert_eq!(filled[0].date, "2026-12-01");
+        assert_eq!(filled[0].pageviews, 0);
+        assert_eq!(filled[0].visitors, 0);
+        assert_eq!(filled[1].date, "2026-12-02");
+        assert_eq!(filled[1].pageviews, 12);
+        assert_eq!(filled[1].visitors, 8);
+        assert_eq!(filled[2].date, "2026-12-03");
+        assert_eq!(filled[2].pageviews, 0);
+        assert_eq!(filled[2].visitors, 0);
+    }
+
+    #[test]
+    fn fills_an_empty_timeseries() {
+        let from = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let to = NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
+
+        let filled = fill_timeseries(Vec::new(), from, to);
+
+        assert_eq!(filled.len(), 2);
+        assert!(filled.iter().all(|point| point.pageviews == 0 && point.visitors == 0));
     }
 
     #[test]
