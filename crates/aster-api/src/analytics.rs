@@ -634,7 +634,7 @@ struct GoalRevenueRow {
 pub(crate) enum AnalyticsError {
     Unauthorized,
     Forbidden,
-    NotFound,
+    NotFound(&'static str),
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -649,7 +649,7 @@ impl IntoResponse for AnalyticsError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
-            Self::NotFound => (StatusCode::NOT_FOUND, "share link not found".to_owned()),
+            Self::NotFound(message) => (StatusCode::NOT_FOUND, message.to_owned()),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "API key does not allow analytics queries".to_owned(),
@@ -881,7 +881,7 @@ pub async fn revoke_share_link(
         .revoke_share_link(project_id, link_id)
         .await?
     {
-        return Err(AnalyticsError::NotFound);
+        return Err(AnalyticsError::NotFound("share link not found"));
     }
     Ok(StatusCode::NO_CONTENT)
 }
