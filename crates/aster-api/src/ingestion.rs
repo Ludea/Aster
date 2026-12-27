@@ -40,6 +40,11 @@ pub struct EventPayload {
     pub page_title: Option<String>,
     pub screen_width: Option<u16>,
     pub properties: Option<Value>,
+    pub utm_source: Option<String>,
+    pub utm_medium: Option<String>,
+    pub utm_campaign: Option<String>,
+    pub utm_content: Option<String>,
+    pub utm_term: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,6 +67,11 @@ pub struct EventRecord {
     pub operating_system: String,
     pub screen_width: u16,
     pub properties: String,
+    pub utm_source: String,
+    pub utm_medium: String,
+    pub utm_campaign: String,
+    pub utm_content: String,
+    pub utm_term: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -160,6 +170,11 @@ pub(crate) async fn ingest_events(
                 operating_system: String::new(),
                 screen_width: event.screen_width.unwrap_or_default(),
                 properties,
+                utm_source: event.utm_source.unwrap_or_default(),
+                utm_medium: event.utm_medium.unwrap_or_default(),
+                utm_campaign: event.utm_campaign.unwrap_or_default(),
+                utm_content: event.utm_content.unwrap_or_default(),
+                utm_term: event.utm_term.unwrap_or_default(),
             }
         })
         .collect();
@@ -248,6 +263,21 @@ fn validate_event(event: &EventPayload) -> Result<(), IngestError> {
     if event.screen_width.is_some_and(|width| width > 16_384) {
         return Err(IngestError::Invalid("screen_width exceeds 16384"));
     }
+    for value in [
+        event.utm_source.as_ref(),
+        event.utm_medium.as_ref(),
+        event.utm_campaign.as_ref(),
+        event.utm_content.as_ref(),
+        event.utm_term.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if value.len() > 256 {
+            return Err(IngestError::Invalid("UTM values must not exceed 256 bytes"));
+        }
+    }
+
     if let Some(properties) = &event.properties {
         if !properties.is_object() {
             return Err(IngestError::Invalid("properties must be a JSON object"));
@@ -285,6 +315,11 @@ mod tests {
             page_title: None,
             screen_width: None,
             properties: None,
+            utm_source: None,
+            utm_medium: None,
+            utm_campaign: None,
+            utm_content: None,
+            utm_term: None,
         }
     }
 
