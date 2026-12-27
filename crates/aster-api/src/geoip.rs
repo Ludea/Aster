@@ -1,11 +1,7 @@
 use axum::http::HeaderMap;
 use ipnet::IpNet;
 use maxminddb::Reader;
-use std::{
-    net::IpAddr,
-    path::Path,
-    sync::Arc,
-};
+use std::{net::IpAddr, path::Path, sync::Arc};
 
 #[derive(Debug, Clone, Default)]
 pub struct GeoLocation {
