@@ -10,6 +10,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Optional MaxMind GeoIP enrichment and country visitor reports, with forwarded IP headers accepted only from configured trusted proxies.
 - Real-time visitor and page activity for the preceding five minutes.
 - Custom event property reports with key and value breakdowns.
+- Opt-in site search tracking and search-term reports.
 - Event, pageview and revenue conversion goals.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
