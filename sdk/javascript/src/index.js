@@ -28,12 +28,18 @@ function readPageContext() {
   }
 
   const width = globalThis.screen?.width;
+  const search = new URLSearchParams(location?.search || "");
   return {
     hostname: location?.hostname || "unknown",
     pathname: location?.pathname || "/",
     referrer_source: referrerSource,
     page_title: document?.title || null,
     screen_width: Number.isInteger(width) && width >= 0 ? Math.min(width, 16_384) : null,
+    utm_source: search.get("utm_source"),
+    utm_medium: search.get("utm_medium"),
+    utm_campaign: search.get("utm_campaign"),
+    utm_content: search.get("utm_content"),
+    utm_term: search.get("utm_term"),
   };
 }
 
@@ -159,6 +165,11 @@ export class AsterClient {
       page_title: context.page_title || null,
       screen_width: context.screen_width ?? null,
       properties: validateProperties(properties),
+      utm_source: context.utm_source || null,
+      utm_medium: context.utm_medium || null,
+      utm_campaign: context.utm_campaign || null,
+      utm_content: context.utm_content || null,
+      utm_term: context.utm_term || null,
     };
 
     this.queue.push(event);
