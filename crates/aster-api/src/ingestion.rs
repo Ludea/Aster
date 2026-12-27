@@ -384,5 +384,4 @@ mod tests {
         event.properties = Some(serde_json::json!({"value": "x".repeat(8_181)}));
         assert!(validate_event(&event).is_err());
     }
-
 }
