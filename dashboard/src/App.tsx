@@ -1216,7 +1216,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Cities"
                 items={analytics.cities}
-                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
               />
               <DimensionList
                 title="Devices"
