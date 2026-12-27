@@ -287,7 +287,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
     const query = `?from=${dateRange.from}&to=${dateRange.to}`;
-    const previousTo = new Date(from);
+    const previousTo = new Date(selectedFrom);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
     previousFrom.setUTCDate(previousFrom.getUTCDate() - (selectedRangeDays - 1));
