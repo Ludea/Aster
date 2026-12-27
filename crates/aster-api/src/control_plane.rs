@@ -36,7 +36,8 @@ struct ErrorBody {
     error: String,
 }
 
-enum ControlPlaneError {
+#[derive(Debug)]
+pub enum ControlPlaneError {
     Unauthorized,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
