@@ -441,7 +441,8 @@ impl DomainVerifier {
             response.into_body().collect(),
         )
         .await
-        .map_err(|_| StorageError::DnsResolverTimeout)??.to_bytes();
+        .map_err(|_| StorageError::DnsResolverTimeout)??
+        .to_bytes();
         if !status.is_success() {
             return Err(StorageError::DnsResolverRejected {
                 status,
@@ -449,9 +450,6 @@ impl DomainVerifier {
             });
         }
         let document: serde_json::Value = serde_json::from_slice(&body)?;
-        let answers = document
-            .get("Answer")
-            .and_then(serde_json::Value::as_array);
         Ok(dns_txt_record_matches(&document, expected_value))
     }
 }
@@ -581,6 +579,9 @@ mod tests {
         });
         assert!(dns_txt_record_matches(&answer, "aster-example-token"));
         assert!(!dns_txt_record_matches(&answer, "aster-other-token"));
-        assert!(!dns_txt_record_matches(&serde_json::json!({}), "aster-example-token"));
+        assert!(!dns_txt_record_matches(
+            &serde_json::json!({}),
+            "aster-example-token"
+        ));
     }
 }
