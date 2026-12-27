@@ -239,3 +239,13 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Site search
+
+`GET /api/v1/analytics/site-search` returns the most common captured search
+terms, with search counts and approximate unique visitors. The browser SDK
+captures this report only when the integrator explicitly configures
+`searchParams` (for example, `searchParams: ["q"]`). Terms are not collected
+by default because search queries can contain personal data. The endpoint
+accepts the standard date range and report filters.
