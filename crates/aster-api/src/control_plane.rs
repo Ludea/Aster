@@ -375,6 +375,23 @@ pub async fn list_api_keys(
     Ok(Json(state.postgres.list_api_keys(project_id).await?))
 }
 
+pub async fn revoke_project_api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((project_id, key_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    if state
+        .postgres
+        .revoke_project_api_key(project_id, key_id)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Ok(StatusCode::NOT_FOUND)
+    }
+}
+
 pub async fn revoke_api_key(
     State(state): State<AppState>,
     headers: HeaderMap,
