@@ -271,17 +271,18 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
     const controller = new AbortController();
     const today = new Date();
-    const to = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-    );
+    const to = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
     const from = new Date(to);
-    const dateRange = customRange ?? (() => {
-      from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
-      return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
-    })();
+    const dateRange =
+      customRange ??
+      (() => {
+        from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
+        return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
+      })();
     const selectedFrom = new Date(dateRange.from + "T00:00:00Z");
     const selectedTo = new Date(dateRange.to + "T00:00:00Z");
-    const selectedRangeDays = Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
+    const selectedRangeDays =
+      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
@@ -449,7 +450,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             <div className="range-controls" role="group" aria-label="Analytics date presets">
               {[7, 30, 90, 365].map((days) => (
                 <button
-                  className={!customRange && rangeDays === days ? "range-button active" : "range-button"}
+                  className={
+                    !customRange && rangeDays === days ? "range-button active" : "range-button"
+                  }
                   key={days}
                   onClick={() => {
                     setRangeDays(days);
@@ -466,11 +469,19 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             <div className="custom-range-controls">
               <label>
                 <span>From</span>
-                <input type="date" value={draftFrom} onChange={(event) => setDraftFrom(event.target.value)} />
+                <input
+                  type="date"
+                  value={draftFrom}
+                  onChange={(event) => setDraftFrom(event.target.value)}
+                />
               </label>
               <label>
                 <span>To</span>
-                <input type="date" value={draftTo} onChange={(event) => setDraftTo(event.target.value)} />
+                <input
+                  type="date"
+                  value={draftTo}
+                  onChange={(event) => setDraftTo(event.target.value)}
+                />
               </label>
               <button
                 className="range-apply-button"
@@ -490,7 +501,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 Apply
               </button>
             </div>
-            {rangeError && <p className="range-error" role="alert">{rangeError}</p>}
+            {rangeError && (
+              <p className="range-error" role="alert">
+                {rangeError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -574,7 +589,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <TopList
                 title="Top pages"
                 items={analytics.topPages}
-                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.pages && analytics.topPages.length < 10_000}
                 loading={paginationLoading.pages}
                 onLoadMore={() => void loadMore("pages")}
@@ -582,19 +599,25 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <TopList
                 title="Top referrers"
                 items={analytics.topReferrers}
-                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.referrers && analytics.topReferrers.length < 10_000}
                 loading={paginationLoading.referrers}
                 onLoadMore={() => void loadMore("referrers")}
               />
               <TopEventsList
                 items={analytics.topEvents}
-                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
               />
-              <GoalList items={analytics.goals} rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`} />
+              <GoalList items={analytics.goals} rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                } />
             </div>
           </>
         ) : (
