@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS events
     operating_system LowCardinality(String) DEFAULT '',
     screen_width UInt16 DEFAULT 0,
     properties String DEFAULT '{}',
+    utm_source LowCardinality(String) DEFAULT '',
+    utm_medium LowCardinality(String) DEFAULT '',
+    utm_campaign String DEFAULT '',
+    utm_content String DEFAULT '',
+    utm_term String DEFAULT '',
     ingested_at DateTime64(3, 'UTC') DEFAULT now64(3)
 )
 ENGINE = ReplacingMergeTree(ingested_at)
