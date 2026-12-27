@@ -53,6 +53,8 @@ not persist queued events across reloads.
 
 ## Privacy defaults
 
+React applications can use the [`@aster-analytics/react` adapter](react-sdk.md), which exposes the client through context and provides pageview and event hooks.
+
 The SDK does not write cookies or browser storage. Its default `distinctId`
 and `sessionId` are generated in memory and change when the SDK instance is
 recreated. An application may pass its own pseudonymous identifiers, but should
