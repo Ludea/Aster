@@ -56,7 +56,10 @@ impl IntoResponse for ControlPlaneError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid admin token".to_owned()),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::NotFound => (StatusCode::NOT_FOUND, "project not found".to_owned()),
-            Self::VerificationFailed => (StatusCode::CONFLICT, "DNS TXT verification record not found".to_owned()),
+            Self::VerificationFailed => (
+                StatusCode::CONFLICT,
+                "DNS TXT verification record not found".to_owned(),
+            ),
             Self::Storage(error) => {
                 tracing::error!(%error, "control-plane request failed");
                 (
@@ -184,7 +187,9 @@ pub struct DomainVerificationResponse {
 fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
     let domain = input.trim().trim_end_matches('.').to_ascii_lowercase();
     if domain.len() > 253 || domain.is_empty() || !domain.is_ascii() {
-        return Err(ControlPlaneError::Invalid("domain must be a valid ASCII DNS name"));
+        return Err(ControlPlaneError::Invalid(
+            "domain must be a valid ASCII DNS name",
+        ));
     }
     let labels = domain.split('.').collect::<Vec<_>>();
     if labels.len() < 2
@@ -193,11 +198,15 @@ fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
                 || label.len() > 63
                 || label.starts_with('-')
                 || label.ends_with('-')
-                || !label.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+                || !label.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                })
         })
         || labels.iter().all(|label| label.bytes().all(|byte| byte.is_ascii_digit()))
     {
-        return Err(ControlPlaneError::Invalid("domain must be a valid public DNS name"));
+        return Err(ControlPlaneError::Invalid(
+            "domain must be a valid public DNS name",
+        ));
     }
     Ok(domain)
 }
@@ -211,7 +220,11 @@ pub async fn set_project_domain(
     authorize(&headers, &state.admin_token)?;
     let domain = normalize_domain(&input.domain)?;
     let token = format!("aster-{}", Uuid::new_v4().simple());
-    if !state.postgres.set_project_domain(project_id, &domain, &token).await? {
+    if !state
+        .postgres
+        .set_project_domain(project_id, &domain, &token)
+        .await?
+    {
         return Err(ControlPlaneError::NotFound);
     }
     Ok((
@@ -298,5 +311,29 @@ mod tests {
                 .bytes()
                 .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         );
+    }
+
+    #[test]
+    fn domain_is_normalized_before_storage() {
+        assert_eq!(
+            normalize_domain(" WWW.Example.COM. ").unwrap(),
+            "www.example.com"
+        );
+    }
+
+    #[test]
+    fn invalid_domains_are_rejected() {
+        for domain in [
+            "localhost",
+            "127.0.0.1",
+            "example.123",
+            "-bad.example.com",
+            "bad-.example.com",
+            "bad..example.com",
+            "https://example.com",
+            "éxample.com",
+        ] {
+            assert!(normalize_domain(domain).is_err(), "{domain}");
+        }
     }
 }
