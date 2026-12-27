@@ -66,6 +66,7 @@ WHERE project_id = {project_id:UUID}
 GROUP BY referrer_source
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8}
+FORMAT JSONEachRow
 "#;
 
 #[derive(Debug, Deserialize, Default)]
