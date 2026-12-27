@@ -128,27 +128,7 @@ pub(crate) async fn ingest_events(
     }
     let project_id = api_key.project_id;
 
-    if batch.events.is_empty() {
-        return Err(IngestError::Invalid("events must not be empty"));
-    }
-    if batch.events.len() > 100 {
-        return Err(IngestError::Invalid(
-            "a batch cannot contain more than 100 events",
-        ));
-    }
-
-    let mut supplied_ids = HashSet::with_capacity(batch.events.len());
-    for event in &batch.events {
-        validate_event(event)?;
-        if event
-            .event_id
-            .is_some_and(|event_id| !supplied_ids.insert(event_id))
-        {
-            return Err(IngestError::Invalid(
-                "event_id values must be unique within a batch",
-            ));
-        }
-    }
+    validate_batch(&batch.events)?;
 
     let records: Vec<EventRecord> = batch
         .events
@@ -199,6 +179,32 @@ pub(crate) async fn ingest_events(
             event_ids,
         }),
     ))
+}
+
+fn validate_batch(events: &[EventPayload]) -> Result<(), IngestError> {
+    if events.is_empty() {
+        return Err(IngestError::Invalid("events must not be empty"));
+    }
+    if events.len() > 100 {
+        return Err(IngestError::Invalid(
+            "a batch cannot contain more than 100 events",
+        ));
+    }
+
+    let mut supplied_ids = HashSet::with_capacity(events.len());
+    for event in events {
+        validate_event(event)?;
+        if event
+            .event_id
+            .is_some_and(|event_id| !supplied_ids.insert(event_id))
+        {
+            return Err(IngestError::Invalid(
+                "event_id values must be unique within a batch",
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 fn validate_event(event: &EventPayload) -> Result<(), IngestError> {
@@ -284,6 +290,41 @@ mod tests {
             screen_width: None,
             properties: None,
         }
+    }
+
+    #[test]
+    fn batch_accepts_one_hundred_valid_events() {
+        let events = (0..100).map(|_| valid_event()).collect::<Vec<_>>();
+        assert!(validate_batch(&events).is_ok());
+    }
+
+    #[test]
+    fn batch_rejects_empty_and_over_limit_event_counts() {
+        assert!(validate_batch(&[]).is_err());
+
+        let events = (0..101).map(|_| valid_event()).collect::<Vec<_>>();
+        assert!(validate_batch(&events).is_err());
+    }
+
+    #[test]
+    fn batch_rejects_duplicate_supplied_event_ids() {
+        let event_id = Uuid::new_v4();
+        let mut first = valid_event();
+        first.event_id = Some(event_id);
+        let mut second = valid_event();
+        second.event_id = Some(event_id);
+
+        assert!(validate_batch(&[first, second]).is_err());
+    }
+
+    #[test]
+    fn batch_allows_distinct_supplied_event_ids() {
+        let mut first = valid_event();
+        first.event_id = Some(Uuid::new_v4());
+        let mut second = valid_event();
+        second.event_id = Some(Uuid::new_v4());
+
+        assert!(validate_batch(&[first, second]).is_ok());
     }
 
     #[test]
