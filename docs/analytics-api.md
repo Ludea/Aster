@@ -219,3 +219,13 @@ Historical analytics endpoints accept optional exact-match filters: `device`, `b
 `GET /api/v1/analytics/properties` lists the most-used custom event property keys. `GET /api/v1/analytics/property-values?property=plan` groups events by the raw JSON value of the selected property. Both endpoints accept the normal date range and report filters and return event counts with approximate unique visitors. The dashboard lets the user choose a property key and inspect its top values.
 
 Revenue goals report matching event counts, approximate unique visitors and summed numeric revenue grouped by the configured currency property. Revenue totals with different currency codes are kept separate and are never combined.
+
+
+## Countries
+
+`GET /api/v1/analytics/countries` returns the top 50 countries by pageviews,
+with approximate unique visitors. The response uses ISO 3166-1 alpha-2 country
+codes in `value`. It accepts the standard date range and report filters.
+Rows without a resolved country are omitted. Country data is populated only
+when `ASTER_GEOIP_DATABASE` points to a readable MaxMind City database during
+ingestion; historical events are not backfilled.
