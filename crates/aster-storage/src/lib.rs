@@ -342,26 +342,17 @@ impl PostgresStore {
         .await?)
     }
 
-    pub async fn create_goal(
-        &self,
-        project_id: Uuid,
-        name: &str,
-        goal_type: &str,
-        event_name: Option<&str>,
-        pathname: Option<&str>,
-        revenue_property: Option<&str>,
-        currency_property: Option<&str>,
-    ) -> Result<Goal, StorageError> {
+    pub async fn create_goal(&self, input: NewGoal<'_>) -> Result<Goal, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
             "INSERT INTO goals (project_id, name, goal_type, event_name, pathname, revenue_property, currency_property) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, created_at",
         )
-        .bind(project_id)
-        .bind(name)
-        .bind(goal_type)
-        .bind(event_name)
-        .bind(pathname)
-        .bind(revenue_property)
-        .bind(currency_property)
+        .bind(input.project_id)
+        .bind(input.name)
+        .bind(input.goal_type)
+        .bind(input.event_name)
+        .bind(input.pathname)
+        .bind(input.revenue_property)
+        .bind(input.currency_property)
         .fetch_one(&self.pool)
         .await?)
     }
