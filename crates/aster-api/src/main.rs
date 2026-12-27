@@ -3,7 +3,10 @@ mod auth;
 mod control_plane;
 mod ingestion;
 
-use analytics::{campaigns, entry_pages, exit_pages, goals, summary, timeseries, top_events, top_pages, top_referrers};
+use analytics::{
+    campaigns, entry_pages, exit_pages, goals, summary, timeseries, top_events, top_pages,
+    top_referrers,
+};
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
