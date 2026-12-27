@@ -9,6 +9,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Visitor breakdowns by device, browser and operating system, with crawler filtering.
 - Real-time visitor and page activity for the preceding five minutes.
 - Custom event property reports with key and value breakdowns.
+- Event, pageview and revenue conversion goals.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
