@@ -18,6 +18,9 @@ type AnalyticsSummary = {
   pageviews: number;
   visitors: number;
   sessions: number;
+  views_per_visit: number;
+  bounce_rate: number;
+  visit_duration: number;
 };
 
 type TimeSeriesPoint = {
@@ -85,22 +88,41 @@ function formatComparison(current: number, previous: number) {
   };
 }
 
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total}s`;
+  if (total < 3_600) {
+    return `${Math.floor(total / 60)}m `${total % 60}s`;
+  }
+  return `${Math.floor(total / 3_600)}h `${Math.floor((total % 3_600) / 60)}m`;
+}
+
+function formatRate(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function formatAverage(value: number): string {
+  return value.toFixed(2);
+}
+
 function MetricCard({
   label,
   value,
   previousValue,
   detail,
+  formatValue = formatCount,
 }: {
   label: string;
   value: number;
   previousValue: number;
   detail: string;
+  formatValue?: (value: number) => string;
 }) {
   const comparison = formatComparison(value, previousValue);
   return (
     <article className="metric-card">
       <p className="panel-label">{label}</p>
-      <strong>{formatCount(value)}</strong>
+      <strong>{formatValue(value)}</strong>
       <span>{detail}</span>
       <span className={`metric-comparison ${comparison.trend}`}>
         {comparison.label} <span className="comparison-caption">vs previous period</span>
@@ -602,6 +624,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 value={analytics.summary.sessions}
                 previousValue={analytics.previousSummary.sessions}
                 detail="Sessions"
+              />
+              <MetricCard
+                label="VIEWS / VISIT"
+                value={analytics.summary.views_per_visit}
+                previousValue={analytics.previousSummary.views_per_visit}
+                detail="Average pages per visit"
+                formatValue={formatAverage}
+              />
+              <MetricCard
+                label="BOUNCE RATE"
+                value={analytics.summary.bounce_rate}
+                previousValue={analytics.previousSummary.bounce_rate}
+                detail="Single-page visits"
+                formatValue={formatRate}
+              />
+              <MetricCard
+                label="VISIT DURATION"
+                value={analytics.summary.visit_duration}
+                previousValue={analytics.previousSummary.visit_duration}
+                detail="Average time per visit"
+                formatValue={formatDuration}
               />
               <MetricCard
                 label="EVENTS"
