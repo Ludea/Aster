@@ -7,10 +7,15 @@ use aster_storage::{ClickHouseStore, PostgresStore};
 use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
+    http::{
+        HeaderValue, Method,
+        header::{AUTHORIZATION, CONTENT_TYPE},
+    },
     routing::{get, post},
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -36,10 +41,30 @@ async fn main() -> anyhow::Result<()> {
         clickhouse,
     };
 
+    let allowed_origins = settings
+        .cors_origins
+        .iter()
+        .map(|origin| {
+            origin
+                .parse::<HeaderValue>()
+                .with_context(|| format!("invalid origin in ASTER_CORS_ORIGINS: {origin}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+
+    let cors = if allowed_origins.is_empty() {
+        CorsLayer::new()
+    } else {
+        CorsLayer::new()
+            .allow_origin(AllowOrigin::list(allowed_origins))
+            .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+            .allow_headers([AUTHORIZATION, CONTENT_TYPE])
+    };
+
     let app = Router::new()
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
+        .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
         .with_state(state);
 

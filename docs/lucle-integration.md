@@ -93,4 +93,4 @@ Run the command from Lucle's `web` directory. Both applications must share a com
 
 Set `ASTER_REMOTE_ENTRY` to the deployed Aster `remoteEntry.js` URL before building Lucle. The remote must be served with CORS headers that permit Lucle's origin.
 
-Set Lucle's `VITE_ASTER_API_BASE_URL` to the public Aster API origin, or leave it empty and route `/health` and `/api` through the same-origin reverse proxy. The remote uses the supplied `apiBaseUrl` prop first, then its own `VITE_ASTER_API_BASE_URL` build-time setting.
+Set Lucle's `VITE_ASTER_API_BASE_URL` to the public Aster API origin, or leave it empty and route `/health` and `/api` through the same-origin reverse proxy. For direct cross-origin API calls, configure Aster's `ASTER_CORS_ORIGINS` with Lucle's exact origin (for example `https://lucle.example.com`). The API accepts only the configured origins and the `Authorization` and `Content-Type` headers. The remote uses the supplied `apiBaseUrl` prop first, then its own `VITE_ASTER_API_BASE_URL` build-time setting.

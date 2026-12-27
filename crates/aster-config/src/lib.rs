@@ -10,6 +10,7 @@ pub struct Settings {
     pub clickhouse_url: String,
     pub clickhouse_user: String,
     pub clickhouse_password: String,
+    pub cors_origins: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +44,12 @@ impl Settings {
             clickhouse_url: value("ASTER_CLICKHOUSE_URL", "http://localhost:8123"),
             clickhouse_user: value("ASTER_CLICKHOUSE_USER", "aster"),
             clickhouse_password: value("ASTER_CLICKHOUSE_PASSWORD", "aster"),
+            cors_origins: value("ASTER_CORS_ORIGINS", "")
+                .split(',')
+                .map(str::trim)
+                .filter(|origin| !origin.is_empty())
+                .map(str::to_owned)
+                .collect(),
         };
 
         for (variable, setting) in [
@@ -82,6 +89,21 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "environment variable ASTER_BIND_ADDR cannot be empty"
+        );
+    }
+
+    #[test]
+    fn cors_origins_are_split_trimmed_and_empty_values_are_ignored() {
+        let origins = "https://lucle.example, http://localhost:3000, ,"
+            .split(',')
+            .map(str::trim)
+            .filter(|origin| !origin.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            origins,
+            ["https://lucle.example", "http://localhost:3000"]
         );
     }
 }
