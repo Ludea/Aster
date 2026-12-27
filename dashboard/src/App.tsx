@@ -568,6 +568,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [selectedProperty, setSelectedProperty] = useState("");
   const [journeyStart, setJourneyStart] = useState("/pricing");
   const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");
+  const [journeyDepth, setJourneyDepth] = useState(1);
   const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);
   const [journeyError, setJourneyError] = useState<string | null>(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
@@ -918,6 +919,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       ),
       pathname: journeyStart,
       direction: journeyDirection,
+      depth: String(journeyDepth),
     });
     setJourneyLoading(true);
     setJourneyError(null);
@@ -1305,6 +1307,17 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     >
                       <option value="forward">What happened next</option>
                       <option value="backward">What happened before</option>
+                    </select>
+                  </label>
+                  <label>
+                    Path depth
+                    <select
+                      value={journeyDepth}
+                      onChange={(event) => setJourneyDepth(Number(event.target.value))}
+                    >
+                      <option value={1}>1 page</option>
+                      <option value={2}>2 pages</option>
+                      <option value={3}>3 pages</option>
                     </select>
                   </label>
                   <button type="button" onClick={() => void runJourney()} disabled={journeyLoading}>
