@@ -312,4 +312,76 @@ mod tests {
         let payload = r#"{"event_name":"pageview","distinct_id":"v1","hostname":"example.com","pathname":"/","ip":"192.0.2.1"}"#;
         assert!(serde_json::from_str::<EventPayload>(payload).is_err());
     }
+
+    #[test]
+    fn accepts_event_fields_at_their_documented_limits() {
+        let mut event = valid_event();
+        event.event_name = "e".repeat(100);
+        event.distinct_id = "v".repeat(128);
+        event.hostname = "h".repeat(253);
+        event.pathname = format!("/{}", "p".repeat(2047));
+        event.session_id = Some("s".repeat(128));
+        event.referrer_source = Some("r".repeat(253));
+        event.page_title = Some("t".repeat(512));
+        event.screen_width = Some(16_384);
+        event.properties = Some(serde_json::json!({"value": "x".repeat(8_180)}));
+
+        assert!(validate_event(&event).is_ok());
+    }
+
+    #[test]
+    fn rejects_event_fields_over_their_documented_limits() {
+        let mut event = valid_event();
+        event.event_name = "e".repeat(101);
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.distinct_id = "v".repeat(129);
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.hostname = "h".repeat(254);
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.pathname = format!("/{}", "p".repeat(2048));
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.session_id = Some("s".repeat(129));
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.referrer_source = Some("r".repeat(254));
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.page_title = Some("t".repeat(513));
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.screen_width = Some(16_385);
+        assert!(validate_event(&event).is_err());
+    }
+
+    #[test]
+    fn properties_obey_field_count_and_serialized_byte_limits() {
+        let mut event = valid_event();
+        let properties = (0..64)
+            .map(|index| (format!("key-{index}"), Value::Null))
+            .collect::<serde_json::Map<_, _>>();
+        event.properties = Some(Value::Object(properties));
+        assert!(validate_event(&event).is_ok());
+
+        let mut event = valid_event();
+        let properties = (0..65)
+            .map(|index| (format!("key-{index}"), Value::Null))
+            .collect::<serde_json::Map<_, _>>();
+        event.properties = Some(Value::Object(properties));
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.properties = Some(serde_json::json!({"value": "x".repeat(8_181)}));
+        assert!(validate_event(&event).is_err());
+    }
 }
