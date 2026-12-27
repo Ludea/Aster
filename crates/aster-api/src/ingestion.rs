@@ -406,6 +406,39 @@ mod tests {
     }
 
     #[test]
+    fn string_field_limits_are_measured_in_utf8_bytes() {
+        let mut event = valid_event();
+        event.event_name = "é".repeat(50);
+        assert!(validate_event(&event).is_ok());
+        event.event_name = "é".repeat(51);
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.distinct_id = "é".repeat(64);
+        assert!(validate_event(&event).is_ok());
+        event.distinct_id = "é".repeat(65);
+        assert!(validate_event(&event).is_err());
+
+        let mut event = valid_event();
+        event.pathname = format!("/{}", "é".repeat(1023));
+        assert!(validate_event(&event).is_ok());
+        event.pathname = format!("/{}", "é".repeat(1024));
+        assert!(validate_event(&event).is_err());
+    }
+
+    #[test]
+    fn properties_serialized_limit_counts_utf8_bytes() {
+        let mut event = valid_event();
+        event.properties = Some(serde_json::json!({"value": "é".repeat(4090)}));
+        assert_eq!(event.properties.as_ref().unwrap().to_string().len(), 8192);
+        assert!(validate_event(&event).is_ok());
+
+        event.properties = Some(serde_json::json!({"value": "é".repeat(4091)}));
+        assert!(event.properties.as_ref().unwrap().to_string().len() > 8192);
+        assert!(validate_event(&event).is_err());
+    }
+
+    #[test]
     fn properties_obey_field_count_and_serialized_byte_limits() {
         let mut event = valid_event();
         let properties = (0..64)
