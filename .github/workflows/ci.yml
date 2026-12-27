@@ -51,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aster-api-wasip3
-          path: target/wasm32-wasip3/release/aster_api.wasm
+          path: target/wasm32-wasip3/release/*.wasm
           if-no-files-found: error
           retention-days: 14
 

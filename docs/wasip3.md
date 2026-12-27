@@ -15,7 +15,7 @@ Set `WASI_SDK_PATH` to the wasi-sdk installation and run:
 ./scripts/build-wasip3.sh
 ```
 
-The output is `target/wasm32-wasip3/release/aster_api.wasm`. CI uploads it as the `aster-api-wasip3` artifact.
+The component is emitted under `target/wasm32-wasip3/release/`. CI uploads the generated `*.wasm` component as the `aster-api-wasip3` artifact.
 
 ## Why the experimental sysroot?
 
