@@ -99,6 +99,7 @@ impl IntoResponse for IngestError {
     }
 }
 
+#[cfg_attr(target_os = "wasi", axum::debug_handler)]
 pub(crate) async fn ingest_events(
     State(state): State<AppState>,
     headers: HeaderMap,
