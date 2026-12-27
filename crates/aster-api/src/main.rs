@@ -99,6 +99,8 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/analytics/operating-systems",
             get(operating_systems),
         )
+        .route("/api/v1/analytics/properties", get(properties))
+        .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
         .route(
             "/api/v1/admin/organizations",
