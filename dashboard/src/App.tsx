@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./styles.css";
 
 type Health = {
@@ -101,10 +101,16 @@ function TopList({
   title,
   items,
   rangeLabel,
+  hasMore,
+  loading,
+  onLoadMore,
 }: {
   title: string;
   items: TopItem[];
   rangeLabel: string;
+  hasMore: boolean;
+  loading: boolean;
+  onLoadMore: () => void;
 }) {
   return (
     <section className="analytics-card">
@@ -127,11 +133,28 @@ function TopList({
       ) : (
         <p className="empty-state">No data for this period yet.</p>
       )}
+      {hasMore && (
+        <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
+          {loading ? "Loading…" : "Load more"}
+        </button>
+      )}
     </section>
   );
 }
 
-function TopEventsList({ items, rangeLabel }: { items: TopEvent[]; rangeLabel: string }) {
+function TopEventsList({
+  items,
+  rangeLabel,
+  hasMore,
+  loading,
+  onLoadMore,
+}: {
+  items: TopEvent[];
+  rangeLabel: string;
+  hasMore: boolean;
+  loading: boolean;
+  onLoadMore: () => void;
+}) {
   return (
     <section className="analytics-card">
       <div className="card-heading">
@@ -152,6 +175,11 @@ function TopEventsList({ items, rangeLabel }: { items: TopEvent[]; rangeLabel: s
         </ol>
       ) : (
         <p className="empty-state">No events for this period yet.</p>
+      )}
+      {hasMore && (
+        <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
+          {loading ? "Loading…" : "Load more"}
+        </button>
       )}
     </section>
   );
@@ -191,6 +219,21 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [analyticsDateRange, setAnalyticsDateRange] = useState<{ from: string; to: string } | null>(
+    null,
+  );
+  const [paginationLoading, setPaginationLoading] = useState({
+    pages: false,
+    referrers: false,
+    events: false,
+  });
+  const [paginationHasMore, setPaginationHasMore] = useState({
+    pages: true,
+    referrers: true,
+    events: true,
+  });
+  const [paginationError, setPaginationError] = useState<string | null>(null);
+  const analyticsRequestId = useRef(0);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
 
@@ -210,6 +253,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   }, [apiBase]);
 
   useEffect(() => {
+    ++analyticsRequestId.current;
     if (!projectApiKey) {
       setAnalytics(null);
       setAnalyticsError(null);
@@ -223,7 +267,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
     );
     from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
-    const query = `?from=${from.toISOString().slice(0, 10)}&to=${today.toISOString().slice(0, 10)}`;
+    const dateRange = {
+      from: from.toISOString().slice(0, 10),
+      to: today.toISOString().slice(0, 10),
+    };
+    setAnalyticsDateRange(dateRange);
+    setPaginationLoading({ pages: false, referrers: false, events: false });
+    setPaginationError(null);
+    const query = `?from=${dateRange.from}&to=${dateRange.to}`;
     const previousTo = new Date(from);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
     const previousFrom = new Date(previousTo);
@@ -266,6 +317,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
         });
+        setPaginationHasMore({
+          pages: topPages.length === 10,
+          referrers: topReferrers.length === 10,
+          events: topEvents.length === 10,
+        });
       })
       .catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -277,6 +333,61 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
     return () => controller.abort();
   }, [apiBase, projectApiKey, rangeDays]);
+
+  const loadMore = async (kind: "pages" | "referrers" | "events") => {
+    if (!analytics || !analyticsDateRange || paginationLoading[kind]) return;
+    const requestId = analyticsRequestId.current;
+    const currentItems =
+      kind === "pages"
+        ? analytics.topPages
+        : kind === "referrers"
+          ? analytics.topReferrers
+          : analytics.topEvents;
+    const endpoint =
+      kind === "pages" ? "top-pages" : kind === "referrers" ? "top-referrers" : "top-events";
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      limit: "10",
+      offset: String(currentItems.length),
+    });
+    setPaginationLoading((current) => ({ ...current, [kind]: true }));
+    setPaginationError(null);
+    try {
+      const response = await fetch(`${apiBase}/api/v1/analytics/${endpoint}?${params}`, {
+        headers: { Authorization: `Bearer ${projectApiKey}` },
+      });
+      if (!response.ok) throw new Error(`Analytics API returned HTTP ${response.status}`);
+      if (kind === "events") {
+        const nextItems = (await response.json()) as TopEvent[];
+        if (requestId !== analyticsRequestId.current) return;
+        setAnalytics((current) =>
+          current ? { ...current, topEvents: [...current.topEvents, ...nextItems] } : current,
+        );
+        setPaginationHasMore((current) => ({ ...current, events: nextItems.length === 10 }));
+      } else {
+        const nextItems = (await response.json()) as TopItem[];
+        if (requestId !== analyticsRequestId.current) return;
+        setAnalytics((current) =>
+          current
+            ? kind === "pages"
+              ? { ...current, topPages: [...current.topPages, ...nextItems] }
+              : { ...current, topReferrers: [...current.topReferrers, ...nextItems] }
+            : current,
+        );
+        setPaginationHasMore((current) => ({ ...current, [kind]: nextItems.length === 10 }));
+      }
+    } catch (cause) {
+      if (requestId === analyticsRequestId.current) {
+        setPaginationError(
+          cause instanceof Error ? cause.message : "Unable to load more analytics",
+        );
+      }
+    } finally {
+      if (requestId === analyticsRequestId.current) {
+        setPaginationLoading((current) => ({ ...current, [kind]: false }));
+      }
+    }
+  };
 
   const maxPageviews = Math.max(
     1,
@@ -381,6 +492,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               />
             </div>
 
+            {paginationError && (
+              <p className="analytics-error" role="alert">
+                {paginationError}
+              </p>
+            )}
             <div className="analytics-panels">
               <section className="analytics-card chart-card">
                 <div className="card-heading">
@@ -414,13 +530,25 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 title="Top pages"
                 items={analytics.topPages}
                 rangeLabel={`Last ${rangeDays} days`}
+                hasMore={paginationHasMore.pages && analytics.topPages.length < 10_000}
+                loading={paginationLoading.pages}
+                onLoadMore={() => void loadMore("pages")}
               />
               <TopList
                 title="Top referrers"
                 items={analytics.topReferrers}
                 rangeLabel={`Last ${rangeDays} days`}
+                hasMore={paginationHasMore.referrers && analytics.topReferrers.length < 10_000}
+                loading={paginationLoading.referrers}
+                onLoadMore={() => void loadMore("referrers")}
               />
-              <TopEventsList items={analytics.topEvents} rangeLabel={`Last ${rangeDays} days`} />
+              <TopEventsList
+                items={analytics.topEvents}
+                rangeLabel={`Last ${rangeDays} days`}
+                hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
+                loading={paginationLoading.events}
+                onLoadMore={() => void loadMore("events")}
+              />
               <GoalList items={analytics.goals} rangeLabel={`Last ${rangeDays} days`} />
             </div>
           </>
