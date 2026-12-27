@@ -55,7 +55,7 @@ Returns an array ordered by UTC date:
 ]
 ```
 
-Only dates with pageview events are returned; dates without activity are omitted.
+Every date in the requested range is returned. Dates without events contain zero pageviews and zero visitors.
 
 ## Top pages
 
