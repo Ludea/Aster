@@ -194,3 +194,8 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## UTM campaigns
 
 `GET /api/v1/analytics/campaigns` returns rows grouped by the five standard UTM dimensions (`source`, `medium`, `campaign`, `content`, `term`) for the selected date range. Each row includes pageviews, approximate unique pageview visitors and total events. Rows without any UTM value are excluded; the endpoint returns the top 50 groups by pageviews.
+
+
+## Entry and exit pages
+
+`GET /api/v1/analytics/entry-pages` and `GET /api/v1/analytics/exit-pages` group sessions by the first and last pageview path respectively. Each result includes the number of sessions (`visits`) and approximate unique visitors. Only sessions with a non-empty `session_id` and at least one pageview are included. Results are ordered by visits and limited to the top 50 paths.
