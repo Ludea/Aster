@@ -509,7 +509,9 @@ pub struct TopEvent {
 pub struct GoalAnalytics {
     pub id: Uuid,
     pub name: String,
-    pub event_name: String,
+    pub goal_type: String,
+    pub event_name: Option<String>,
+    pub pathname: Option<String>,
     pub events: u64,
     pub visitors: u64,
 }
@@ -768,57 +770,113 @@ pub async fn goals(
 
     let event_names = goals
         .iter()
-        .map(|goal| goal.event_name.clone())
+        .filter(|goal| goal.goal_type == "event")
+        .filter_map(|goal| goal.event_name.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let event_parameters = (0..event_names.len())
-        .map(|index| format!("{{event_{index}:String}}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let sql = format!(
-        "SELECT event_name AS value, count() AS events, \\
-         uniqCombined64(distinct_id) AS visitors FROM events \\
-         WHERE project_id = {{project_id:UUID}} \\
-         AND device_type != 'bot' \\
-         AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
-         AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
-         AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
-         AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
-         AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
-         AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
-         AND event_name IN ({event_parameters}) \\
-         AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-         AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
-         GROUP BY event_name FORMAT JSONEachRow"
-    );
-    let mut parameters = vec![
-        ("project_id".to_owned(), project_id.to_string()),
-        ("from".to_owned(), from.format("%Y-%m-%d").to_string()),
-        ("to".to_owned(), to.format("%Y-%m-%d").to_string()),
-    ];
-    for (name, value) in [
-        ("device", query.device.clone().unwrap_or_default()),
-        ("browser", query.browser.clone().unwrap_or_default()),
-        ("os", query.os.clone().unwrap_or_default()),
-        ("source", query.source.clone().unwrap_or_default()),
-        ("campaign", query.campaign.clone().unwrap_or_default()),
-        ("pathname", query.pathname.clone().unwrap_or_default()),
-    ] {
-        parameters.push((name.to_owned(), value));
-    }
-    for (index, event_name) in event_names.iter().enumerate() {
-        parameters.push((format!("event_{index}"), event_name.clone()));
-    }
-    let parameter_refs = parameters
+    let page_paths = goals
         .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .filter(|goal| goal.goal_type == "pageview")
+        .filter_map(|goal| goal.pathname.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect::<Vec<_>>();
-    let rows = state
-        .clickhouse
-        .query_json::<TopEvent>(&sql, &parameter_refs)
-        .await?;
-    let counts = rows
+
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let base_parameters = vec![
+        ("project_id".to_owned(), project_id),
+        ("from".to_owned(), from),
+        ("to".to_owned(), to),
+        ("device".to_owned(), query.device.clone().unwrap_or_default()),
+        ("browser".to_owned(), query.browser.clone().unwrap_or_default()),
+        ("os".to_owned(), query.os.clone().unwrap_or_default()),
+        ("source".to_owned(), query.source.clone().unwrap_or_default()),
+        ("campaign".to_owned(), query.campaign.clone().unwrap_or_default()),
+        ("pathname".to_owned(), query.pathname.clone().unwrap_or_default()),
+    ];
+
+    let event_rows = if event_names.is_empty() {
+        Vec::new()
+    } else {
+        let event_parameters = (0..event_names.len())
+            .map(|index| format!("{{event_{index}:String}}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT event_name AS value, count() AS events, \\
+             uniqCombined64(distinct_id) AS visitors FROM events \\
+             WHERE project_id = {{project_id:UUID}} \\
+             AND device_type != 'bot' \\
+             AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
+             AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
+             AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
+             AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
+             AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
+             AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
+             AND event_name IN ({event_parameters}) \\
+             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
+             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             GROUP BY event_name FORMAT JSONEachRow"
+        );
+        let mut parameters = base_parameters.clone();
+        for (index, event_name) in event_names.iter().enumerate() {
+            parameters.push((format!("event_{index}"), event_name.clone()));
+        }
+        let parameter_refs = parameters
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect::<Vec<_>>();
+        state
+            .clickhouse
+            .query_json::<TopEvent>(&sql, &parameter_refs)
+            .await?
+    };
+
+    let pageview_rows = if page_paths.is_empty() {
+        Vec::new()
+    } else {
+        let path_parameters = (0..page_paths.len())
+            .map(|index| format!("{{path_{index}:String}}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT pathname AS value, count() AS events, \\
+             uniqCombined64(distinct_id) AS visitors FROM events \\
+             WHERE project_id = {{project_id:UUID}} \\
+             AND device_type != 'bot' \\
+             AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
+             AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
+             AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
+             AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
+             AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
+             AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
+             AND event_name = 'pageview' AND pathname IN ({path_parameters}) \\
+             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
+             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             GROUP BY pathname FORMAT JSONEachRow"
+        );
+        let mut parameters = base_parameters;
+        for (index, pathname) in page_paths.iter().enumerate() {
+            parameters.push((format!("path_{index}"), pathname.clone()));
+        }
+        let parameter_refs = parameters
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect::<Vec<_>>();
+        state
+            .clickhouse
+            .query_json::<TopEvent>(&sql, &parameter_refs)
+            .await?
+    };
+
+    let event_counts = event_rows
+        .into_iter()
+        .map(|row| (row.value, (row.events, row.visitors)))
+        .collect::<HashMap<_, _>>();
+    let pageview_counts = pageview_rows
         .into_iter()
         .map(|row| (row.value, (row.events, row.visitors)))
         .collect::<HashMap<_, _>>();
@@ -827,11 +885,26 @@ pub async fn goals(
         goals
             .into_iter()
             .map(|goal| {
-                let (events, visitors) = counts.get(&goal.event_name).copied().unwrap_or_default();
+                let (events, visitors) = match goal.goal_type.as_str() {
+                    "pageview" => goal
+                        .pathname
+                        .as_ref()
+                        .and_then(|path| pageview_counts.get(path))
+                        .copied()
+                        .unwrap_or_default(),
+                    _ => goal
+                        .event_name
+                        .as_ref()
+                        .and_then(|name| event_counts.get(name))
+                        .copied()
+                        .unwrap_or_default(),
+                };
                 GoalAnalytics {
                     id: goal.id,
                     name: goal.name,
+                    goal_type: goal.goal_type,
                     event_name: goal.event_name,
+                    pathname: goal.pathname,
                     events,
                     visitors,
                 }
