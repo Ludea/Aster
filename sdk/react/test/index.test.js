@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import React from "react";
 import test from "node:test";
-import TestRenderer, { act } from "react-test-renderer";
+import TestRenderer from "react-test-renderer";
+
+const { act } = TestRenderer;
 import {
   AsterProvider,
   useAster,
@@ -63,5 +65,7 @@ test("provider shares a client and hooks track pageviews and events", async () =
     properties: { route: "/settings" },
   });
   assert.equal(events.filter((event) => event.eventName === "button_click").length, 1);
-  renderer.unmount();
+  await act(async () => {
+    renderer.unmount();
+  });
 });
