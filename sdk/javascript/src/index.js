@@ -1,0 +1,250 @@
+const MAX_BATCH_SIZE = 100;
+const MAX_QUEUE_SIZE = 1_000;
+
+function createId() {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID !== "function") {
+    throw new Error("Aster requires crypto.randomUUID(); use a secure context or provide modern browser support.");
+  }
+  return cryptoApi.randomUUID();
+}
+
+function utf8Length(value) {
+  return new TextEncoder().encode(value).length;
+}
+
+function readPageContext() {
+  const location = globalThis.location;
+  const document = globalThis.document;
+  let referrerSource = null;
+
+  if (document?.referrer) {
+    try {
+      referrerSource = new URL(document.referrer).hostname || null;
+    } catch {
+      referrerSource = null;
+    }
+  }
+
+  const width = globalThis.screen?.width;
+  return {
+    hostname: location?.hostname || "unknown",
+    pathname: location?.pathname || "/",
+    referrer_source: referrerSource,
+    page_title: document?.title || null,
+    screen_width: Number.isInteger(width) && width >= 0 ? Math.min(width, 16_384) : null,
+  };
+}
+
+function validateProperties(properties) {
+  if (
+    properties === null ||
+    typeof properties !== "object" ||
+    Array.isArray(properties)
+  ) {
+    throw new TypeError("event properties must be a plain object");
+  }
+  if (Object.keys(properties).length > 64) {
+    throw new RangeError("event properties cannot contain more than 64 fields");
+  }
+  const serialized = JSON.stringify(properties);
+  if (utf8Length(serialized) > 8_192) {
+    throw new RangeError("event properties exceed 8192 bytes");
+  }
+  return JSON.parse(serialized);
+}
+
+/**
+ * Privacy-first browser client for the Aster event ingestion API.
+ *
+ * The default visitor and session identifiers are generated in memory and are
+ * not persisted in cookies, localStorage or IndexedDB.
+ */
+export class AsterClient {
+  constructor({
+    apiKey,
+    endpoint = "/api/v1/events",
+    distinctId,
+    sessionId,
+    flushAt = 10,
+    flushInterval = 5_000,
+    fetcher = globalThis.fetch?.bind(globalThis),
+    contextProvider = readPageContext,
+    onError = () => {},
+  } = {}) {
+    if (typeof apiKey !== "string" || apiKey.trim() === "") {
+      throw new TypeError("apiKey is required");
+    }
+    if (typeof fetcher !== "function") {
+      throw new TypeError("Aster requires a Fetch-compatible fetcher");
+    }
+    if (!Number.isInteger(flushAt) || flushAt < 1 || flushAt > MAX_BATCH_SIZE) {
+      throw new RangeError("flushAt must be an integer between 1 and 100");
+    }
+    if (!Number.isFinite(flushInterval) || flushInterval < 0) {
+      throw new RangeError("flushInterval must be a non-negative number");
+    }
+    if (typeof contextProvider !== "function") {
+      throw new TypeError("contextProvider must be a function");
+    }
+    if (typeof onError !== "function") {
+      throw new TypeError("onError must be a function");
+    }
+
+    const base = globalThis.location?.origin || "http://localhost";
+    const parsedEndpoint = new URL(endpoint, base);
+    if (parsedEndpoint.protocol !== "http:" && parsedEndpoint.protocol !== "https:") {
+      throw new TypeError("endpoint must use HTTP or HTTPS");
+    }
+
+    this.apiKey = apiKey;
+    this.endpoint = parsedEndpoint.toString();
+    this.distinctId = distinctId || createId();
+    this.sessionId = sessionId || createId();
+    this.flushAt = flushAt;
+    this.flushInterval = flushInterval;
+    this.fetcher = fetcher;
+    this.contextProvider = contextProvider;
+    this.onError = onError;
+    this.queue = [];
+    this.inFlightCount = 0;
+    this.flushPromise = null;
+    this.destroyed = false;
+
+    this.handlePageHide = () => {
+      this.flush().catch((error) => this.reportError(error));
+    };
+    this.handleVisibilityChange = () => {
+      if (globalThis.document?.visibilityState === "hidden") {
+        this.handlePageHide();
+      }
+    };
+
+    globalThis.addEventListener?.("pagehide", this.handlePageHide);
+    globalThis.document?.addEventListener?.(
+      "visibilitychange",
+      this.handleVisibilityChange,
+    );
+
+    if (flushInterval > 0) {
+      this.flushTimer = globalThis.setInterval(() => {
+        this.flush().catch((error) => this.reportError(error));
+      }, flushInterval);
+      this.flushTimer?.unref?.();
+    }
+  }
+
+  track(eventName, properties = {}) {
+    if (this.destroyed) {
+      throw new Error("Aster client has been destroyed");
+    }
+    if (typeof eventName !== "string" || eventName.trim() === "" || utf8Length(eventName) > 100) {
+      throw new TypeError("eventName must contain between 1 and 100 UTF-8 bytes");
+    }
+    if (this.queue.length + this.inFlightCount >= MAX_QUEUE_SIZE) {
+      throw new RangeError("Aster event queue is full");
+    }
+
+    const context = this.contextProvider() || {};
+    const event = {
+      event_id: createId(),
+      event_name: eventName.trim(),
+      occurred_at: new Date().toISOString(),
+      distinct_id: this.distinctId,
+      session_id: this.sessionId,
+      hostname: context.hostname || "unknown",
+      pathname: context.pathname || "/",
+      referrer_source: context.referrer_source || null,
+      page_title: context.page_title || null,
+      screen_width: context.screen_width ?? null,
+      properties: validateProperties(properties),
+    };
+
+    this.queue.push(event);
+    if (this.queue.length >= this.flushAt) {
+      this.flush().catch((error) => this.reportError(error));
+    }
+    return event.event_id;
+  }
+
+  pageview(properties = {}) {
+    return this.track("pageview", properties);
+  }
+
+  async flush() {
+    if (this.flushPromise) {
+      return this.flushPromise;
+    }
+    if (this.queue.length === 0) {
+      return;
+    }
+
+    this.flushPromise = (async () => {
+      while (this.queue.length > 0) {
+        const batch = this.queue.splice(0, MAX_BATCH_SIZE);
+        this.inFlightCount += batch.length;
+        const body = JSON.stringify({ events: batch });
+
+        try {
+          const response = await this.fetcher(this.endpoint, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${this.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body,
+            keepalive: utf8Length(body) <= 60 * 1024,
+          });
+
+          if (!response.ok) {
+            const responseBody = await response.text().catch(() => "");
+            throw new Error(
+              `Aster ingestion failed with HTTP ${response.status}${responseBody ? `: ${responseBody}` : ""}`,
+            );
+          }
+          this.inFlightCount -= batch.length;
+        } catch (error) {
+          this.inFlightCount -= batch.length;
+          this.queue.unshift(...batch);
+          throw error;
+        }
+      }
+    })().finally(() => {
+      this.flushPromise = null;
+    });
+
+    return this.flushPromise;
+  }
+
+  async destroy({ flush = true } = {}) {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    if (this.flushTimer !== undefined) {
+      globalThis.clearInterval(this.flushTimer);
+    }
+    globalThis.removeEventListener?.("pagehide", this.handlePageHide);
+    globalThis.document?.removeEventListener?.(
+      "visibilitychange",
+      this.handleVisibilityChange,
+    );
+    if (flush) {
+      await this.flush();
+    }
+  }
+
+  reportError(error) {
+    try {
+      this.onError(error);
+    } catch {
+      // User error handlers must not break event collection.
+    }
+  }
+}
+
+export function createAsterClient(options) {
+  return new AsterClient(options);
+}
+
+export default AsterClient;
