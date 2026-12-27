@@ -17,7 +17,7 @@ use hyper_util::{
 };
 use pin_project_lite::pin_project;
 use rustls::{ClientConfig, RootCertStore};
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{
@@ -204,6 +204,8 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
     ClickHouseRejected { status: StatusCode, body: String },
+    #[error("ClickHouse rejected the query ({status}): {body}")]
+    ClickHouseQueryRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS resolver rejected the query ({status}): {body}")]
     DnsResolverRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS query timed out")]
@@ -241,9 +243,16 @@ pub struct ApiKeyInfo {
     pub id: Uuid,
     pub project_id: Uuid,
     pub key_prefix: String,
+    pub scope: String,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ApiKeyAuthorization {
+    pub project_id: Uuid,
+    pub scope: String,
 }
 
 #[derive(Clone)]
@@ -358,15 +367,17 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         raw_key: &str,
+        scope: &str,
     ) -> Result<ApiKeyInfo, StorageError> {
         let key_prefix = raw_key.chars().take(16).collect::<String>();
         let key_hash = hash_api_key(raw_key);
         Ok(sqlx::query_as::<_, ApiKeyInfo>(
-            "INSERT INTO api_keys (project_id, key_prefix, key_hash) VALUES ($1, $2, $3) RETURNING id, project_id, key_prefix, created_at, last_used_at, revoked_at",
+            "INSERT INTO api_keys (project_id, key_prefix, key_hash, scope) VALUES ($1, $2, $3, $4) RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
         )
         .bind(project_id)
         .bind(key_prefix)
         .bind(key_hash)
+        .bind(scope)
         .fetch_one(&self.pool)
         .await?)
     }
@@ -382,19 +393,20 @@ impl PostgresStore {
     }
 
     /// Validate a raw API key and atomically update its last-used timestamp.
-    pub async fn authenticate_api_key(&self, raw_key: &str) -> Result<Option<Uuid>, StorageError> {
+    pub async fn authenticate_api_key(
+        &self,
+        raw_key: &str,
+    ) -> Result<Option<ApiKeyAuthorization>, StorageError> {
         let key_hash = hash_api_key(raw_key);
-        let row = sqlx::query_as::<_, (Uuid,)>(
+        Ok(sqlx::query_as::<_, ApiKeyAuthorization>(
             "UPDATE api_keys \
              SET last_used_at = now() \
              WHERE key_hash = $1 AND revoked_at IS NULL \
-             RETURNING project_id",
+             RETURNING project_id, scope",
         )
         .bind(key_hash)
         .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(row.map(|(project_id,)| project_id))
+        .await?)
     }
 }
 
@@ -482,6 +494,44 @@ impl ClickHouseStore {
         })
     }
 
+    /// Execute a parameterized query and decode its JSONEachRow response.
+    pub async fn query_json<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<Vec<T>, StorageError> {
+        let mut endpoint = self.endpoint.clone();
+        {
+            let mut query_pairs = endpoint.query_pairs_mut();
+            for (name, value) in parameters {
+                query_pairs.append_pair(&format!("param_{name}"), value);
+            }
+        }
+
+        let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Basic {credentials}"))
+            .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+            .body(Full::new(Bytes::from(query.to_owned())))?;
+
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::ClickHouseQueryRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+
+        String::from_utf8_lossy(&body)
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(serde_json::from_str)
+            .collect::<Result<Vec<T>, _>>()
+            .map_err(StorageError::from)
+    }
+
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
     pub async fn insert_events<T: Serialize>(&self, events: &[T]) -> Result<(), StorageError> {
         if events.is_empty() {
@@ -525,10 +575,11 @@ fn dns_txt_record_matches(document: &serde_json::Value, expected_value: &str) ->
         .and_then(serde_json::Value::as_array)
         .is_some_and(|answers| {
             answers.iter().any(|answer| {
-                answer
-                    .get("data")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|value| value.trim_matches('"') == expected_value)
+                answer.get("type").and_then(serde_json::Value::as_u64) == Some(16)
+                    && answer
+                        .get("data")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|value| value.trim_matches('"') == expected_value)
             })
         })
 }
@@ -575,6 +626,10 @@ mod tests {
         });
         assert!(dns_txt_record_matches(&answer, "aster-example-token"));
         assert!(!dns_txt_record_matches(&answer, "aster-other-token"));
+        let cname = serde_json::json!({
+            "Answer": [{"type": 5, "data": "\"aster-example-token\""}]
+        });
+        assert!(!dns_txt_record_matches(&cname, "aster-example-token"));
         assert!(!dns_txt_record_matches(
             &serde_json::json!({}),
             "aster-example-token"

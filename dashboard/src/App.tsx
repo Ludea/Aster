@@ -9,12 +9,84 @@ type Health = {
 
 type DashboardProps = {
   apiBaseUrl?: string;
+  /** Read-scoped project key; never pass the administrator token here. */
+  analyticsKey?: string;
 };
 
-export default function Dashboard({ apiBaseUrl }: DashboardProps = {}) {
+type AnalyticsSummary = {
+  events: number;
+  pageviews: number;
+  visitors: number;
+  sessions: number;
+};
+
+type TimeSeriesPoint = {
+  date: string;
+  pageviews: number;
+  visitors: number;
+};
+
+type TopItem = {
+  value: string;
+  pageviews: number;
+  visitors: number;
+};
+
+type AnalyticsData = {
+  summary: AnalyticsSummary;
+  timeseries: TimeSeriesPoint[];
+  topPages: TopItem[];
+  topReferrers: TopItem[];
+};
+
+function formatCount(value: number): string {
+  return new Intl.NumberFormat().format(value);
+}
+
+function MetricCard({ label, value, detail }: { label: string; value: number; detail: string }) {
+  return (
+    <article className="metric-card">
+      <p className="panel-label">{label}</p>
+      <strong>{formatCount(value)}</strong>
+      <span>{detail}</span>
+    </article>
+  );
+}
+
+function TopList({ title, items }: { title: string; items: TopItem[] }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>{title}</h3>
+        <span>Last 30 days</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.pageviews)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No data for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
+  const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -30,6 +102,54 @@ export default function Dashboard({ apiBaseUrl }: DashboardProps = {}) {
       });
     return () => controller.abort();
   }, [apiBase]);
+
+  useEffect(() => {
+    if (!projectApiKey) {
+      setAnalytics(null);
+      setAnalyticsError(null);
+      setAnalyticsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const headers = { Authorization: `Bearer ${projectApiKey}` };
+    const getJson = async <T,>(path: string): Promise<T> => {
+      const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
+        headers,
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Analytics API returned HTTP ${response.status}`);
+      }
+      return response.json() as Promise<T>;
+    };
+
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    void Promise.all([
+      getJson<AnalyticsSummary>("summary"),
+      getJson<TimeSeriesPoint[]>("timeseries"),
+      getJson<TopItem[]>("top-pages"),
+      getJson<TopItem[]>("top-referrers"),
+    ])
+      .then(([summary, timeseries, topPages, topReferrers]) => {
+        setAnalytics({ summary, timeseries, topPages, topReferrers });
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setAnalyticsError(cause instanceof Error ? cause.message : "Analytics data unavailable");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalyticsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [apiBase, projectApiKey]);
+
+  const maxPageviews = Math.max(
+    1,
+    ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
+  );
 
   return (
     <main className="aster-dashboard">
@@ -64,6 +184,85 @@ export default function Dashboard({ apiBaseUrl }: DashboardProps = {}) {
         </div>
         <span className={`status-dot ${health ? "online" : error ? "offline" : "pending"}`} />
       </section>
+
+      <section className="analytics-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">OVERVIEW</p>
+            <h2>Product analytics</h2>
+          </div>
+          <span className="range-label">LAST 30 DAYS</span>
+        </div>
+
+        {!projectApiKey ? (
+          <div className="analytics-notice">
+            <strong>Connect a project</strong>
+            <p>
+              Pass a read-scoped project key through the <code>analyticsKey</code> prop to load
+              analytics. Never use the administrator token in a browser.
+            </p>
+          </div>
+        ) : analyticsLoading && !analytics ? (
+          <p className="empty-state">Loading analytics…</p>
+        ) : analyticsError ? (
+          <p className="analytics-error" role="alert">
+            {analyticsError}
+          </p>
+        ) : analytics ? (
+          <>
+            <div className="metric-grid">
+              <MetricCard
+                label="PAGEVIEWS"
+                value={analytics.summary.pageviews}
+                detail="Page views"
+              />
+              <MetricCard
+                label="VISITORS"
+                value={analytics.summary.visitors}
+                detail="Unique visitors"
+              />
+              <MetricCard label="SESSIONS" value={analytics.summary.sessions} detail="Sessions" />
+              <MetricCard label="EVENTS" value={analytics.summary.events} detail="All events" />
+            </div>
+
+            <div className="analytics-panels">
+              <section className="analytics-card chart-card">
+                <div className="card-heading">
+                  <h3>Pageviews over time</h3>
+                  <span>Daily</span>
+                </div>
+                {analytics.timeseries.length > 0 ? (
+                  <div className="chart" role="img" aria-label="Daily pageviews chart">
+                    {analytics.timeseries.map((point) => {
+                      const height = Math.max(3, (point.pageviews / maxPageviews) * 100);
+                      const label = new Date(`${point.date}T00:00:00Z`).toLocaleDateString(
+                        undefined,
+                        { month: "short", day: "numeric", timeZone: "UTC" },
+                      );
+                      return (
+                        <div className="chart-column" key={point.date}>
+                          <span className="chart-value">{formatCount(point.pageviews)}</span>
+                          <div className="chart-track">
+                            <div className="chart-bar" style={{ height: `${height}%` }} />
+                          </div>
+                          <span className="chart-label">{label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="empty-state">No pageviews for this period yet.</p>
+                )}
+              </section>
+              <TopList title="Top pages" items={analytics.topPages} />
+              <TopList title="Top referrers" items={analytics.topReferrers} />
+            </div>
+          </>
+        ) : (
+          <p className="empty-state">No analytics data available.</p>
+        )}
+      </section>
+
       <footer>
         ASTER <span>·</span> OPEN ANALYTICS INFRASTRUCTURE
       </footer>

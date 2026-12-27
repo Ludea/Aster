@@ -6,7 +6,7 @@ It sends batches to `POST /api/v1/events` using a project ingestion key.
 ## Provision a project
 
 Use the trusted server-side control-plane API to create an organization, project
-and project API key. Follow [the control-plane guide](control-plane.md). Never
+and ingest-scoped project API key. Follow [the control-plane guide](control-plane.md). Never
 expose `ASTER_ADMIN_TOKEN` to a browser.
 
 Configure the API's `ASTER_CORS_ORIGINS` with the exact origin serving the

@@ -11,7 +11,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Vite Plus (`vp`) is the dashboard's development, check and production build toolchain.
 - Dependabot monitors Cargo, npm, Docker and GitHub Actions dependencies.
 
-The analytics query API, dashboard analytics views, enrichment and aggregation pipeline remain under development.
+The enrichment and aggregation pipeline remain under development.
 
 ## Architecture
 
@@ -69,6 +69,10 @@ The dependency-free browser SDK is available in `sdk/javascript`. See [the SDK g
 ## React integration
 
 The React adapter is available in `sdk/react`, with `AsterProvider`, `usePageview`, `useTrack` and `useAster`. See [the React integration guide](docs/react-sdk.md).
+
+## Analytics API
+
+The authenticated analytics endpoints provide project summaries, daily pageview/visitor series, top pages and top referrers. See [the analytics API guide](docs/analytics-api.md).
 
 ## Event ingestion
 

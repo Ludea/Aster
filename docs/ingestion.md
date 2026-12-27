@@ -4,7 +4,7 @@ Aster accepts first-party event batches at `POST /api/v1/events`.
 
 ## Authentication
 
-Provision an organization, project and project API key through the trusted
+Provision an organization, project and ingest-scoped project API key through the trusted
 server-side [control-plane API](control-plane.md). The API key secret is
 returned once when created; Aster stores only its SHA-256 hash and key prefix.
 
