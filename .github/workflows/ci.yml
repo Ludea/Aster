@@ -66,6 +66,7 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1
         with:
           node-version: "24"
-          run-install: true
+          run-install: false
+      - run: vp install
       - run: vp check
       - run: vp build
