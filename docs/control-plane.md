@@ -49,7 +49,6 @@ Content-Type: application/json
 
 {
   "name": "Website",
-  "domain": "www.example.com",
   "platform": "web",
   "timezone": "Europe/Paris"
 }
@@ -57,6 +56,35 @@ Content-Type: application/json
 
 `platform` accepts `web`, `native` or `server`. It defaults to `web`; timezone defaults to
 `UTC`.
+
+## Project domain verification
+
+Assign a domain to a project:
+
+```http
+PUT /api/v1/admin/projects/<project-id>/domain
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+Content-Type: application/json
+
+{
+  "domain": "www.example.com"
+}
+```
+
+Aster returns a DNS TXT challenge. Publish the returned value at the returned record name.
+The record name is `_aster-verification.<domain>` and the TXT value starts with `aster-`.
+Domains must be ASCII DNS names; internationalized names should be supplied in punycode.
+
+Ask Aster to verify the TXT record:
+
+```http
+POST /api/v1/admin/projects/<project-id>/domain/verify
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+Aster checks the TXT record using Cloudflare's DNS-over-HTTPS resolver. A successful response
+sets `domain_verified_at`; a missing record returns `409 Conflict`. Verification requests
+time out after five seconds. Changing a project's domain resets its verification status.
 
 ## Project API keys
 
@@ -85,4 +113,4 @@ A successful revocation returns `204 No Content`; a missing or already revoked k
 
 This initial control-plane API is protected by one deployment-level administrator token. It is
 intended for trusted server-side provisioning. Per-user authentication, organization membership,
-roles, domain verification and audit history are not implemented yet. These are planned follow-up capabilities.
+roles and audit history are not implemented yet. Domain ownership verification is available through the DNS TXT flow above.
