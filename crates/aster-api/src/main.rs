@@ -4,7 +4,8 @@ mod control_plane;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, realtime,
+    browsers, campaigns, devices, entry_pages, exit_pages, goals, operating_systems, properties,
+    property_values, realtime,
     summary, timeseries, top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
