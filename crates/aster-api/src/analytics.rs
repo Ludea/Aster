@@ -11,7 +11,8 @@ use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
-WITH session_metrics AS (
+WITH
+session_metrics AS (
     SELECT
         session_id,
         count() AS pageviews,
@@ -22,21 +23,27 @@ WITH session_metrics AS (
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
+      AND session_id != ''
     GROUP BY session_id
+),
+session_summary AS (
+    SELECT
+        count() AS sessions,
+        ifNull(avg(pageviews), 0) AS views_per_visit,
+        if(count() = 0, 0, countIf(pageviews = 1) / count()) AS bounce_rate,
+        ifNull(avg(duration_seconds), 0) AS visit_duration
+    FROM session_metrics
 )
 SELECT
     count() AS events,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
-    (SELECT count() FROM session_metrics) AS sessions,
-    ifNull((SELECT avg(pageviews) FROM session_metrics), 0) AS views_per_visit,
-    if(
-        (SELECT count() FROM session_metrics) = 0,
-        0,
-        (SELECT countIf(pageviews = 1) / count() FROM session_metrics)
-    ) AS bounce_rate,
-    ifNull((SELECT avg(duration_seconds) FROM session_metrics), 0) AS visit_duration
+    any(session_summary.sessions) AS sessions,
+    any(session_summary.views_per_visit) AS views_per_visit,
+    any(session_summary.bounce_rate) AS bounce_rate,
+    any(session_summary.visit_duration) AS visit_duration
 FROM events
+CROSS JOIN session_summary
 WHERE project_id = {project_id:UUID}
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
