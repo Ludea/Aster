@@ -1,7 +1,7 @@
 use crate::{auth::bearer_token, ingestion::AppState};
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -634,6 +634,7 @@ struct GoalRevenueRow {
 pub(crate) enum AnalyticsError {
     Unauthorized,
     Forbidden,
+    NotFound,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -648,6 +649,7 @@ impl IntoResponse for AnalyticsError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
+            Self::NotFound => (StatusCode::NOT_FOUND, "share link not found".to_owned()),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "API key does not allow analytics queries".to_owned(),
@@ -665,12 +667,11 @@ impl IntoResponse for AnalyticsError {
     }
 }
 
-async fn authenticate_project(
+async fn authenticate_read_api_key(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-
     let api_key = state
         .postgres
         .authenticate_api_key(token)
@@ -680,6 +681,31 @@ async fn authenticate_project(
         return Err(AnalyticsError::Forbidden);
     }
     Ok(api_key.project_id)
+}
+
+async fn authenticate_project(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Uuid, AnalyticsError> {
+    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
+    if token.starts_with("ast_share_") {
+        return state
+            .postgres
+            .authenticate_share_link(token)
+            .await?
+            .ok_or(AnalyticsError::Unauthorized);
+    }
+    if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
+        if api_key.scope != "read" {
+            return Err(AnalyticsError::Forbidden);
+        }
+        return Ok(api_key.project_id);
+    }
+    state
+        .postgres
+        .authenticate_share_link(token)
+        .await?
+        .ok_or(AnalyticsError::Unauthorized)
 }
 
 fn resolve_date_range(
@@ -781,6 +807,83 @@ fn fill_timeseries(
     }
 
     filled
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateShareLinkRequest {
+    expires_in_days: Option<i64>,
+    name: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreatedShareLink {
+    pub id: Uuid,
+    pub name: String,
+    pub token: String,
+    pub expires_at: chrono::DateTime<Utc>,
+}
+
+pub async fn create_share_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateShareLinkRequest>,
+) -> Result<(StatusCode, Json<CreatedShareLink>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let expires_in_days = input.expires_in_days.unwrap_or(30);
+    if !(1..=365).contains(&expires_in_days) {
+        return Err(AnalyticsError::Invalid(
+            "expires_in_days must be between 1 and 365",
+        ));
+    }
+    let name = input.name.as_deref().unwrap_or("Shared dashboard").trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid("name must contain 1 to 80 bytes"));
+    }
+
+    let token = format!(
+        "ast_share_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let expires_at = Utc::now() + Duration::days(expires_in_days);
+    let link = state
+        .postgres
+        .create_share_link(project_id, name, &token, expires_at)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedShareLink {
+            id: link.id,
+            name: link.name,
+            token,
+            expires_at: link.expires_at,
+        }),
+    ))
+}
+
+pub async fn list_share_links(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::ShareLink>>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    Ok(Json(state.postgres.list_share_links(project_id).await?))
+}
+
+pub async fn revoke_share_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(link_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .revoke_share_link(project_id, link_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn realtime(

@@ -239,3 +239,18 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## Shared dashboard links
+
+A read-scoped project API key can create a share link with
+`POST /api/v1/analytics/share-links`. The default lifetime is 30 days; set
+`expires_in_days` from 1 to 365. The raw `ast_share_...` token is returned
+only once. It is stored as a SHA-256 hash, can be listed and revoked through
+the same endpoint family, and grants read-only access to that project until
+expiry or revocation.
+
+The dashboard's **Share dashboard** action creates a 30-day link and copies it
+to the clipboard when browser permissions allow. The token is carried in the
+`share` query parameter and is used only for analytics reads; it cannot ingest
+events or create further share links. Treat the URL as a bearer secret.
