@@ -1,20 +1,38 @@
 //! PostgreSQL and ClickHouse storage adapters.
 
-use reqwest::{Client, StatusCode};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::{
+    Request, StatusCode,
+    header::{AUTHORIZATION, CONTENT_TYPE},
+};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::{
+    client::legacy::{Client, connect::HttpConnector},
+    rt::TokioExecutor,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
-#[cfg(not(target_os = "wasi"))]
-use std::time::Duration;
 use thiserror::Error;
+use url::Url;
 use uuid::Uuid;
+
+type ClickHouseHttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
-    #[error("ClickHouse HTTP request failed: {0}")]
-    Http(#[from] reqwest::Error),
+    #[error("ClickHouse HTTP transport failed: {0}")]
+    HttpTransport(#[from] hyper_util::client::legacy::Error),
+    #[error("ClickHouse response body failed: {0}")]
+    HttpBody(#[from] hyper::Error),
+    #[error("invalid ClickHouse endpoint URL: {0}")]
+    Endpoint(#[from] url::ParseError),
+    #[error("invalid ClickHouse HTTP request: {0}")]
+    HttpRequest(#[from] hyper::http::Error),
     #[error("event serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
     #[error("ClickHouse rejected the insert ({status}): {body}")]
@@ -55,8 +73,8 @@ impl PostgresStore {
 
 #[derive(Clone)]
 pub struct ClickHouseStore {
-    client: Client,
-    endpoint: String,
+    client: ClickHouseHttpClient,
+    endpoint: Url,
     username: String,
     password: String,
 }
@@ -67,14 +85,16 @@ impl ClickHouseStore {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> Result<Self, StorageError> {
-        let builder = Client::builder();
-        #[cfg(not(target_os = "wasi"))]
-        let builder = builder.timeout(Duration::from_secs(10));
-        let client = builder.build()?;
+        let connector = HttpsConnectorBuilder::new()
+            .with_webpki_roots()
+            .https_or_http()
+            .enable_http1()
+            .build();
+        let client = Client::builder(TokioExecutor::new()).build(connector);
 
         Ok(Self {
             client,
-            endpoint: endpoint.into(),
+            endpoint: Url::parse(&endpoint.into())?,
             username: username.into(),
             password: password.into(),
         })
@@ -92,19 +112,25 @@ impl ClickHouseStore {
             body.push('\n');
         }
 
-        let response = self
-            .client
-            .post(&self.endpoint)
-            .basic_auth(&self.username, Some(&self.password))
-            .query(&[("query", "INSERT INTO events FORMAT JSONEachRow")])
-            .body(body)
-            .send()
-            .await?;
+        let mut endpoint = self.endpoint.clone();
+        endpoint
+            .query_pairs_mut()
+            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow");
 
+        let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Basic {credentials}"))
+            .header(CONTENT_TYPE, "application/x-ndjson")
+            .body(Full::new(Bytes::from(body)))?;
+
+        let response = self.client.request(request).await?;
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            return Err(StorageError::ClickHouseRejected { status, body });
+            let body = response.into_body().collect().await?.to_bytes();
+            return Err(StorageError::ClickHouseRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
         }
 
         Ok(())
@@ -129,5 +155,20 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.len(), 64);
         assert_ne!(first, "ast_live_example_secret");
+    }
+
+    #[test]
+    fn clickhouse_insert_url_preserves_existing_query_parameters() {
+        let mut endpoint = Url::parse("https://clickhouse.example.test:8443/?database=aster")
+            .expect("valid endpoint");
+        endpoint
+            .query_pairs_mut()
+            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow");
+
+        let query = endpoint.query_pairs().collect::<Vec<_>>();
+        assert_eq!(query[0].0, "database");
+        assert_eq!(query[0].1, "aster");
+        assert_eq!(query[1].0, "query");
+        assert_eq!(query[1].1, "INSERT INTO events FORMAT JSONEachRow");
     }
 }

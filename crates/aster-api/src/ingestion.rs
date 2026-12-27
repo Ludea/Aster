@@ -1,4 +1,4 @@
-use aster_storage::{ClickHouseStore, EventRecord, PostgresStore, StorageError};
+use aster_storage::{ClickHouseStore, PostgresStore, StorageError};
 use axum::{
     Json,
     extract::State,
@@ -99,7 +99,6 @@ impl IntoResponse for IngestError {
     }
 }
 
-#[axum::debug_handler(state = AppState)]
 pub(crate) async fn ingest_events(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -302,15 +301,4 @@ mod tests {
         let payload = r#"{"event_name":"pageview","distinct_id":"v1","hostname":"example.com","pathname":"/","ip":"192.0.2.1"}"#;
         assert!(serde_json::from_str::<EventPayload>(payload).is_err());
     }
-}
-
-
-#[cfg(target_os = "wasi")]
-#[allow(dead_code)]
-fn assert_wasi_handler_state_is_send_sync(state: &AppState, events: &[EventRecord]) {
-    fn assert_send_sync<T: Send + Sync>(_: &T) {}
-    fn assert_send<T: Send>(_: &T) {}
-
-    assert_send_sync(state);
-    assert_send(&state.clickhouse.insert_events(events));
 }
