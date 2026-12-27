@@ -389,3 +389,22 @@
   font-weight: 400;
   text-overflow: ellipsis;
 }
+
+.aster-dashboard .metric-comparison {
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.aster-dashboard .metric-comparison.up {
+  color: #80e0bd;
+}
+.aster-dashboard .metric-comparison.down {
+  color: #e6a0a0;
+}
+.aster-dashboard .metric-comparison.flat {
+  color: #9cabb8;
+}
+.aster-dashboard .comparison-caption {
+  color: #81919f;
+  font-weight: 400;
+}
