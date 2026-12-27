@@ -567,9 +567,9 @@ fn dns_txt_record_matches(document: &serde_json::Value, expected_value: &str) ->
             answers.iter().any(|answer| {
                 answer.get("type").and_then(serde_json::Value::as_u64) == Some(16)
                     && answer
-                    .get("data")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|value| value.trim_matches('"') == expected_value)
+                        .get("data")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|value| value.trim_matches('"') == expected_value)
             })
         })
 }
