@@ -416,6 +416,35 @@ impl PostgresStore {
         .await?)
     }
 
+    /// Atomically revoke an active project key and replace it with a new key of the same scope.
+    /// The new secret is supplied by the caller and is never persisted in plaintext.
+    pub async fn rotate_api_key(
+        &self,
+        project_id: Uuid,
+        key_id: Uuid,
+        raw_key: &str,
+    ) -> Result<Option<ApiKeyInfo>, StorageError> {
+        let key_prefix = raw_key.chars().take(16).collect::<String>();
+        let key_hash = hash_api_key(raw_key);
+        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+            "WITH revoked AS (
+                UPDATE api_keys
+                SET revoked_at = now()
+                WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
+                RETURNING project_id, scope
+             )
+             INSERT INTO api_keys (project_id, key_prefix, key_hash, scope)
+             SELECT project_id, $3, $4, scope FROM revoked
+             RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
+        )
+        .bind(key_id)
+        .bind(project_id)
+        .bind(key_prefix)
+        .bind(key_hash)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     /// List key metadata for a project. Secret material and hashes are never returned.
     pub async fn list_api_keys(&self, project_id: Uuid) -> Result<Vec<ApiKeyInfo>, StorageError> {
         Ok(sqlx::query_as::<_, ApiKeyInfo>(
