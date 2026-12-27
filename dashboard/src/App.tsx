@@ -59,6 +59,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type SiteSearchMetric = {
+  value: string;
+  searches: number;
+  visitors: number;
+};
+
 type PropertyMetric = {
   value: string;
   events: number;
@@ -128,6 +134,7 @@ type AnalyticsData = {
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
+  siteSearch: SiteSearchMetric[];
   properties: PropertyMetric[];
 };
 
@@ -402,6 +409,40 @@ function SessionPageList({
         </ol>
       ) : (
         <p className="empty-state">No session page data for this period.</p>
+      )}
+    </section>
+  );
+}
+
+function SiteSearchReport({
+  items,
+  rangeLabel,
+}: {
+  items: SiteSearchMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Site search</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.searches)} searches · {formatCount(item.visitors)} visitors
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No site search data for this period yet.</p>
       )}
     </section>
   );
@@ -721,6 +762,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<SiteSearchMetric[]>(`site-search${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -741,6 +783,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           countries,
           regions,
           cities,
+          siteSearch,
           properties,
         ]) => {
           setAnalytics({
@@ -760,6 +803,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             countries,
             regions,
             cities,
+            siteSearch,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1237,6 +1281,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <SiteSearchReport
+                items={analytics.siteSearch}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
