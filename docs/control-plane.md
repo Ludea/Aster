@@ -188,3 +188,7 @@ A successful revocation returns `204 No Content`; a missing or already revoked k
 This initial control-plane API is protected by one deployment-level administrator token. It is
 intended for trusted server-side provisioning. Per-user authentication, organization membership,
 roles and audit history are not implemented yet. Domain ownership verification is available through the DNS TXT flow above.
+
+## Goals
+
+Create an event goal with `POST /api/v1/admin/projects/{project_id}/goals` and body `{"name":"Signup","event_name":"signup"}`. Pageview goals use `{"name":"Pricing page","goal_type":"pageview","pathname":"/pricing"}`. Event goals remain the default when `goal_type` is omitted. Pageview paths must be absolute and at most 2048 bytes. A project can have up to 100 goals.
