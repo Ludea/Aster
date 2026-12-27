@@ -25,7 +25,9 @@ pub struct CreateApiKeyRequest {
 #[serde(deny_unknown_fields)]
 pub struct CreateGoal {
     name: String,
-    event_name: String,
+    goal_type: Option<String>,
+    event_name: Option<String>,
+    pathname: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -162,17 +164,49 @@ pub async fn create_goal(
 ) -> Result<(StatusCode, Json<aster_storage::Goal>), ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
     let name = input.name.trim();
-    let event_name = input.event_name.trim();
     if name.is_empty() || name.len() > 120 {
         return Err(ControlPlaneError::Invalid(
             "goal name must contain 1 to 120 bytes",
         ));
     }
-    if event_name.is_empty() || event_name.len() > 100 {
-        return Err(ControlPlaneError::Invalid(
-            "goal event_name must contain 1 to 100 bytes",
-        ));
-    }
+
+    let goal_type = input.goal_type.as_deref().unwrap_or("event");
+    let (event_name, pathname) = match goal_type {
+        "event" => {
+            let event_name = input.event_name.as_deref().unwrap_or("").trim();
+            if event_name.is_empty() || event_name.len() > 100 {
+                return Err(ControlPlaneError::Invalid(
+                    "event goals require an event_name of 1 to 100 bytes",
+                ));
+            }
+            if input.pathname.is_some() {
+                return Err(ControlPlaneError::Invalid(
+                    "event goals cannot specify a pathname",
+                ));
+            }
+            (Some(event_name), None)
+        }
+        "pageview" => {
+            let pathname = input.pathname.as_deref().unwrap_or("").trim();
+            if !pathname.starts_with('/') || pathname.len() > 2048 {
+                return Err(ControlPlaneError::Invalid(
+                    "pageview goals require an absolute pathname of at most 2048 bytes",
+                ));
+            }
+            if input.event_name.is_some() {
+                return Err(ControlPlaneError::Invalid(
+                    "pageview goals cannot specify an event_name",
+                ));
+            }
+            (None, Some(pathname))
+        }
+        _ => {
+            return Err(ControlPlaneError::Invalid(
+                "goal_type must be event or pageview",
+            ));
+        }
+    };
+
     let goals = state.postgres.list_goals(project_id).await?;
     if goals.len() >= 100 {
         return Err(ControlPlaneError::Invalid(
@@ -181,7 +215,7 @@ pub async fn create_goal(
     }
     let goal = state
         .postgres
-        .create_goal(project_id, name, event_name)
+        .create_goal(project_id, name, goal_type, event_name, pathname)
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
 }
