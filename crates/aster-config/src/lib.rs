@@ -11,6 +11,7 @@ pub struct Settings {
     pub clickhouse_user: String,
     pub clickhouse_password: String,
     pub cors_origins: Vec<String>,
+    pub admin_token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +46,7 @@ impl Settings {
             clickhouse_user: value("ASTER_CLICKHOUSE_USER", "aster"),
             clickhouse_password: value("ASTER_CLICKHOUSE_PASSWORD", "aster"),
             cors_origins: parse_origins(&value("ASTER_CORS_ORIGINS", "")),
+            admin_token: value("ASTER_ADMIN_TOKEN", ""),
         };
 
         for (variable, setting) in [
