@@ -258,7 +258,7 @@ pub async fn create_goal(
     }
     let goal = state
         .postgres
-        .create_goal(
+        .create_goal(aster_storage::NewGoal {
             project_id,
             name,
             goal_type,
@@ -266,7 +266,7 @@ pub async fn create_goal(
             pathname,
             revenue_property,
             currency_property,
-        )
+        })
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
 }
