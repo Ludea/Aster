@@ -11,11 +11,31 @@ use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
+WITH session_metrics AS (
+    SELECT
+        session_id,
+        count() AS pageviews,
+        dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND event_name = 'pageview'
+      AND session_id IS NOT NULL
+    GROUP BY session_id
+)
 SELECT
     count() AS events,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
-    uniqCombined64(session_id) AS sessions
+    (SELECT count() FROM session_metrics) AS sessions,
+    ifNull((SELECT avg(pageviews) FROM session_metrics), 0) AS views_per_visit,
+    if(
+        (SELECT count() FROM session_metrics) = 0,
+        0,
+        (SELECT countIf(pageviews = 1) / count() FROM session_metrics)
+    ) AS bounce_rate,
+    ifNull((SELECT avg(duration_seconds) FROM session_metrics), 0) AS visit_duration
 FROM events
 WHERE project_id = {project_id:UUID}
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -121,6 +141,9 @@ pub struct AnalyticsSummary {
     pub pageviews: u64,
     pub visitors: u64,
     pub sessions: u64,
+    pub views_per_visit: f64,
+    pub bounce_rate: f64,
+    pub visit_duration: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
