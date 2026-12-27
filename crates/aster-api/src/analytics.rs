@@ -20,6 +20,12 @@ session_metrics AS (
     FROM events
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -47,6 +53,12 @@ FROM events
 CROSS JOIN session_summary
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 FORMAT JSONEachRow
@@ -104,6 +116,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY toDate(occurred_at)
@@ -119,6 +137,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -137,6 +161,12 @@ WITH session_pages AS (
     FROM events
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -164,6 +194,12 @@ WITH session_pages AS (
     FROM events
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
       AND occurred_at >= toDateTime({from:Date}, 'UTC')
       AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -190,6 +226,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND event_name = 'pageview'
   AND referrer_source != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -213,6 +255,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
@@ -230,6 +278,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
@@ -247,6 +301,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND event_name = 'pageview'
   AND browser != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -265,6 +325,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND event_name = 'pageview'
   AND operating_system != ''
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
@@ -283,6 +349,12 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND occurred_at >= toDateTime({from:Date}, 'UTC')
   AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
 GROUP BY event_name
@@ -298,6 +370,12 @@ pub struct AnalyticsQuery {
     to: Option<NaiveDate>,
     limit: Option<u8>,
     offset: Option<u32>,
+    device: Option<String>,
+    browser: Option<String>,
+    os: Option<String>,
+    source: Option<String>,
+    campaign: Option<String>,
+    pathname: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -469,8 +547,19 @@ fn query_parameters<'a>(
     project_id: &'a str,
     from: &'a str,
     to: &'a str,
-) -> [(&'static str, &'a str); 3] {
-    [("project_id", project_id), ("from", from), ("to", to)]
+    query: &'a AnalyticsQuery,
+) -> [(&'static str, &'a str); 9] {
+    [
+        ("project_id", project_id),
+        ("from", from),
+        ("to", to),
+        ("device", query.device.as_deref().unwrap_or("")),
+        ("browser", query.browser.as_deref().unwrap_or("")),
+        ("os", query.os.as_deref().unwrap_or("")),
+        ("source", query.source.as_deref().unwrap_or("")),
+        ("campaign", query.campaign.as_deref().unwrap_or("")),
+        ("pathname", query.pathname.as_deref().unwrap_or("")),
+    ]
 }
 
 fn fill_timeseries(
@@ -542,7 +631,7 @@ pub async fn summary(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     let mut rows = state
         .clickhouse
         .query_json::<AnalyticsSummary>(SUMMARY_QUERY, &parameters)
@@ -560,7 +649,7 @@ pub async fn timeseries(
     let project_id = project_id.to_string();
     let from = from_date.format("%Y-%m-%d").to_string();
     let to = to_date.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     let points = state
         .clickhouse
         .query_json(TIMESERIES_QUERY, &parameters)
@@ -582,7 +671,7 @@ pub async fn top_pages(
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
     let offset = offset.to_string();
-    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
     parameters.push(("limit", &limit));
     parameters.push(("offset", &offset));
     Ok(Json(
@@ -618,7 +707,13 @@ pub async fn goals(
     let query = format!(
         "SELECT event_name AS value, count() AS events, \
          uniqCombined64(distinct_id) AS visitors FROM events \
-         WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \
+         WHERE project_id = {{project_id:UUID}} AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String}) \
          AND event_name IN ({event_parameters}) \
          AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \
          AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \
@@ -630,6 +725,16 @@ pub async fn goals(
         ("from".to_owned(), from.format("%Y-%m-%d").to_string()),
         ("to".to_owned(), to.format("%Y-%m-%d").to_string()),
     ];
+    for (let (name, value) in [
+        ("device", query.device.clone().unwrap_or_default()),
+        ("browser", query.browser.clone().unwrap_or_default()),
+        ("os", query.os.clone().unwrap_or_default()),
+        ("source", query.source.clone().unwrap_or_default()),
+        ("campaign", query.campaign.clone().unwrap_or_default()),
+        ("pathname", query.pathname.clone().unwrap_or_default()),
+    ] {
+        parameters.push((name.to_owned(), value));
+    }
     for (index, event_name) in event_names.iter().enumerate() {
         parameters.push((format!("event_{index}"), event_name.clone()));
     }
@@ -677,7 +782,7 @@ pub async fn top_events(
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
     let offset = offset.to_string();
-    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
     parameters.push(("limit", &limit));
     parameters.push(("offset", &offset));
     Ok(Json(
@@ -702,7 +807,7 @@ pub async fn top_referrers(
     let to = to.format("%Y-%m-%d").to_string();
     let limit = limit.to_string();
     let offset = offset.to_string();
-    let mut parameters = query_parameters(&project_id, &from, &to).to_vec();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
     parameters.push(("limit", &limit));
     parameters.push(("offset", &offset));
     Ok(Json(
@@ -723,7 +828,7 @@ pub async fn entry_pages(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -742,7 +847,7 @@ pub async fn exit_pages(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -761,7 +866,7 @@ pub async fn devices(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -780,7 +885,7 @@ pub async fn browsers(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -799,7 +904,7 @@ pub async fn operating_systems(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -818,7 +923,7 @@ pub async fn campaigns(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let parameters = query_parameters(&project_id, &from, &to);
+    let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
         state
             .clickhouse
@@ -982,4 +1087,28 @@ mod tests {
         assert!(resolve_limit(Some(0)).is_err());
         assert!(resolve_limit(Some(51)).is_err());
     }
+    #[test]
+    fn analytics_query_parameters_include_optional_filters() {
+        let query = AnalyticsQuery {
+            from: None,
+            to: None,
+            limit: None,
+            offset: None,
+            device: Some("mobile".into()),
+            browser: Some("Safari".into()),
+            os: Some("iOS".into()),
+            source: Some("example.com".into()),
+            campaign: Some("spring".into()),
+            pathname: Some("/pricing".into()),
+        };
+        let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
+
+        assert_eq!(parameters[3], ("device", "mobile"));
+        assert_eq!(parameters[4], ("browser", "Safari"));
+        assert_eq!(parameters[5], ("os", "iOS"));
+        assert_eq!(parameters[6], ("source", "example.com"));
+        assert_eq!(parameters[7], ("campaign", "spring"));
+        assert_eq!(parameters[8], ("pathname", "/pricing"));
+    }
+
 }
