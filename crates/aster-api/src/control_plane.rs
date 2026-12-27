@@ -163,7 +163,6 @@ pub async fn create_project(
     Ok((StatusCode::CREATED, Json(project)))
 }
 
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetProjectDomain {
@@ -198,11 +197,13 @@ fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
                 || label.len() > 63
                 || label.starts_with('-')
                 || label.ends_with('-')
-                || !label.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
-                })
+                || !label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         })
-        || labels.iter().all(|label| label.bytes().all(|byte| byte.is_ascii_digit()))
+        || labels
+            .iter()
+            .all(|label| label.bytes().all(|byte| byte.is_ascii_digit()))
     {
         return Err(ControlPlaneError::Invalid(
             "domain must be a valid public DNS name",
