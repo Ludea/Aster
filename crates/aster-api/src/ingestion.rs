@@ -99,7 +99,7 @@ impl IntoResponse for IngestError {
     }
 }
 
-#[axum::debug_handler]
+#[axum::debug_handler(state = AppState)]
 pub(crate) async fn ingest_events(
     State(state): State<AppState>,
     headers: HeaderMap,
