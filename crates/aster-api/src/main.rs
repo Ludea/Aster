@@ -1,12 +1,13 @@
 mod analytics;
 mod auth;
 mod control_plane;
-mod ingestion;
 mod geoip;
+mod ingestion;
 
 use analytics::{
-    browsers, campaigns, countries, devices, entry_pages, exit_pages, goals, operating_systems, properties,
-    property_values, realtime, summary, timeseries, top_events, top_pages, top_referrers,
+    browsers, campaigns, countries, devices, entry_pages, exit_pages, goals, operating_systems,
+    properties, property_values, realtime, summary, timeseries, top_events, top_pages,
+    top_referrers,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -26,8 +27,8 @@ use control_plane::{
     list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
     set_project_domain, verify_project_domain,
 };
-use ingestion::{AppState, ingest_events};
 use geoip::GeoIpResolver;
+use ingestion::{AppState, ingest_events};
 use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
