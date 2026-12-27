@@ -153,7 +153,7 @@ pub enum StorageError {
     Postgres(#[from] sqlx::Error),
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
-    #[error("ClickHouse HTTP transport failed: {0")]
+    #[error("ClickHouse HTTP transport failed: {0}")]
     HttpTransport(#[from] hyper_util::client::legacy::Error),
     #[error("ClickHouse response body failed: {0}")]
     HttpBody(#[from] hyper::Error),
