@@ -217,3 +217,5 @@ Historical analytics endpoints accept optional exact-match filters: `device`, `b
 ## Custom properties
 
 `GET /api/v1/analytics/properties` lists the most-used custom event property keys. `GET /api/v1/analytics/property-values?property=plan` groups events by the raw JSON value of the selected property. Both endpoints accept the normal date range and report filters and return event counts with approximate unique visitors. The dashboard lets the user choose a property key and inspect its top values.
+
+Revenue goals report matching event counts, approximate unique visitors and summed numeric revenue grouped by the configured currency property. Revenue totals with different currency codes are kept separate and are never combined.
