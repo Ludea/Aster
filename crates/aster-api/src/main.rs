@@ -17,8 +17,8 @@ use axum::{
     routing::{get, post, put},
 };
 use control_plane::{
-    create_api_key, create_organization, create_project, list_organizations, list_projects,
-    revoke_api_key, set_project_domain, verify_project_domain,
+    create_api_key, create_goal, create_organization, create_project, list_goals,
+    list_organizations, list_projects, revoke_api_key, set_project_domain, verify_project_domain,
 };
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
@@ -89,6 +89,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/projects/{project_id}/keys",
             post(create_api_key),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/goals",
+            get(list_goals).post(create_goal),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
         .route(
