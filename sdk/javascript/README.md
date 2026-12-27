@@ -64,3 +64,14 @@ The browser client automatically captures the standard `utm_source`, `utm_medium
 
 
 The SDK starts a new session after 30 minutes without tracked activity. Session IDs and campaign attribution remain in memory only; a new session clears the prior session's campaign context.
+
+## Automatic event capture
+
+Automatic capture is enabled by default and can be disabled with `autoCapture: false`.
+
+- External HTTP(S) links emit `Outbound Link: Click`.
+- Links with a `download` attribute or a recognized file extension emit `File Download`.
+- Form submissions emit `Form: Submission` with form ID, name, method and action URL only. Field values are never read.
+- After `pageview()`, scroll depth emits `Scroll Depth` once at 25%, 50%, 75% and 100% for that pageview.
+
+Query strings and fragments are stripped from captured URLs to avoid collecting tokens or personal data. Add `data-aster-ignore` to a link or form to exclude it from automatic capture. Pageviews remain explicit: call `pageview()` on initial load and after SPA navigation.

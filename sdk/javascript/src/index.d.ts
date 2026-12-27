@@ -30,6 +30,8 @@ export interface AsterOptions {
   fetcher?: typeof fetch;
   /** Supplies page context. Defaults to browser location/document/screen data. */
   contextProvider?: () => PageContext;
+  /** Automatically captures outbound links, file downloads, form submissions and scroll depth. Defaults to true. */
+  autoCapture?: boolean;
   /** Receives errors from automatic background flushes. */
   onError?: (error: unknown) => void;
 }
