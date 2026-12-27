@@ -457,6 +457,7 @@ mod tests {
             from: Some(today),
             to: Some(today - Duration::days(1)),
             limit: None,
+            offset: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -464,6 +465,7 @@ mod tests {
             from: Some(today - Duration::days(365)),
             to: Some(today),
             limit: None,
+            offset: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
