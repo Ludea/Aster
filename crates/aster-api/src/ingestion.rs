@@ -3,7 +3,7 @@ use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
