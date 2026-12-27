@@ -14,8 +14,11 @@ browser application when the API is cross-origin.
 
 ## Install and initialize
 
+Until the package is published to npm, install it from a checkout of the Aster
+repository:
+
 ```sh
-npm install @aster-analytics/browser
+npm install ./sdk/javascript
 ```
 
 ```js
