@@ -1,3 +1,4 @@
+use crate::auth::bearer_token;
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
@@ -111,12 +112,7 @@ pub(crate) async fn ingest_events(
     headers: HeaderMap,
     Json(batch): Json<EventBatch>,
 ) -> Result<(StatusCode, Json<IngestResponse>), IngestError> {
-    let token = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .filter(|value| !value.is_empty())
-        .ok_or(IngestError::Unauthorized)?;
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
 
     let api_key = state
         .postgres
