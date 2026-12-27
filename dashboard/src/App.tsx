@@ -664,7 +664,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <CampaignList
                 items={analytics.campaigns}
                 rangeLabel={
-                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
               <GoalList
