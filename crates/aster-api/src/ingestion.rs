@@ -72,7 +72,7 @@ struct ErrorResponse {
     error: &'static str,
 }
 
-enum IngestError {
+pub(crate) enum IngestError {
     Unauthorized,
     Invalid(&'static str),
     Storage(StorageError),
@@ -99,7 +99,7 @@ impl IntoResponse for IngestError {
     }
 }
 
-pub async fn ingest_events(
+pub(crate) async fn ingest_events(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(batch): Json<EventBatch>,
@@ -129,12 +129,13 @@ pub async fn ingest_events(
     let mut supplied_ids = HashSet::with_capacity(batch.events.len());
     for event in &batch.events {
         validate_event(event)?;
-        if let Some(event_id) = event.event_id {
-            if !supplied_ids.insert(event_id) {
-                return Err(IngestError::Invalid(
-                    "event_id values must be unique within a batch",
-                ));
-            }
+        if event
+            .event_id
+            .is_some_and(|event_id| !supplied_ids.insert(event_id))
+        {
+            return Err(IngestError::Invalid(
+                "event_id values must be unique within a batch",
+            ));
         }
     }
 
