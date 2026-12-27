@@ -211,7 +211,11 @@ function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLab
               <span className="rank">{index + 1}</span>
               <span
                 className="top-value"
-                title={[item.source, item.medium, item.campaign, item.content, item.term].filter(Boolean).join(" / ")}
+                title={
+                  [item.source, item.medium, item.campaign, item.content, item.term]
+                    .filter(Boolean)
+                    .join(" / ")
+                }
               >
                 {item.campaign || item.source || item.medium || "Unlabelled campaign"}
                 <small className="goal-event">
@@ -364,7 +368,16 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
     ])
-      .then(([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals, campaigns]) => {
+      .then(([
+        summary,
+        previousSummary,
+        timeseries,
+        topPages,
+        topReferrers,
+        topEvents,
+        goals,
+        campaigns,
+      ]) => {
         setAnalytics({
           summary,
           previousSummary,
