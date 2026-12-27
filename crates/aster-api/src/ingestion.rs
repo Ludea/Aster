@@ -15,6 +15,7 @@ use uuid::Uuid;
 pub struct AppState {
     pub postgres: PostgresStore,
     pub clickhouse: ClickHouseStore,
+    pub admin_token: String,
 }
 
 #[derive(Debug, Deserialize)]
