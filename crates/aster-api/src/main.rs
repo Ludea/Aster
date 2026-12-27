@@ -2,7 +2,7 @@ mod analytics;
 mod control_plane;
 mod ingestion;
 
-use analytics::{summary, timeseries, top_pages, top_referrers};
+use analytics::{summary, timeseries, top_events, top_pages, top_referrers};
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
@@ -77,6 +77,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/timeseries", get(timeseries))
         .route("/api/v1/analytics/top-pages", get(top_pages))
         .route("/api/v1/analytics/top-referrers", get(top_referrers))
+        .route("/api/v1/analytics/top-events", get(top_events))
         .route(
             "/api/v1/admin/organizations",
             get(list_organizations).post(create_organization),
