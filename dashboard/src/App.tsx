@@ -14,10 +14,11 @@ type DashboardProps = {
 export default function Dashboard({ apiBaseUrl }: DashboardProps = {}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
-    /\/+$/,
-    "",
-  );
+  const apiBase = (
+    apiBaseUrl ??
+    import.meta.env.VITE_ASTER_API_BASE_URL ??
+    ""
+  ).replace(/\/+$/, "");
 
   useEffect(() => {
     const controller = new AbortController();
