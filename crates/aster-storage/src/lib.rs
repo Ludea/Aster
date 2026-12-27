@@ -4,30 +4,144 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{
-    Request, StatusCode,
+    Request, StatusCode, Uri,
     header::{AUTHORIZATION, CONTENT_TYPE},
 };
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::{
-    client::legacy::{Client, connect::HttpConnector},
-    rt::TokioExecutor,
+    client::legacy::{Client, connect::{Connected, Connection}},
+    rt::{TokioExecutor, TokioIo},
 };
-use rustls::crypto::ring;
+use pin_project_lite::pin_project;
+use rustls::{ClientConfig, RootCertStore, crypto::ring};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
+use std::{
+    future::Future,
+    io,
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Poll},
+};
 use thiserror::Error;
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    net::TcpStream,
+};
+use tokio_rustls::{TlsConnector, client::TlsStream};
+use tower_service::Service;
 use url::Url;
 use uuid::Uuid;
 
-type ClickHouseHttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+type ConnectFuture =
+    Pin<Box<dyn Future<Output = Result<TokioIo<MaybeTlsStream>, BoxError>> + Send>>;
+type ClickHouseHttpClient = Client<TcpConnector, Full<Bytes>>;
+
+pin_project! {
+    enum MaybeTlsStream {
+        Plain {
+            #[pin]
+            stream: TcpStream,
+        },
+        Tls {
+            #[pin]
+            stream: TlsStream<TcpStream>,
+        },
+    }
+}
+
+impl AsyncRead for MaybeTlsStream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.project() {
+            MaybeTlsStreamProj::Plain { stream } => stream.poll_read(cx, buffer),
+            MaybeTlsStreamProj::Tls { stream } => stream.poll_read(cx, buffer),
+        }
+    }
+}
+
+impl AsyncWrite for MaybeTlsStream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.project() {
+            MaybeTlsStreamProj::Plain { stream } => stream.poll_write(cx, buffer),
+            MaybeTlsStreamProj::Tls { stream } => stream.poll_write(cx, buffer),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.project() {
+            MaybeTlsStreamProj::Plain { stream } => stream.poll_flush(cx),
+            MaybeTlsStreamProj::Tls { stream } => stream.poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.project() {
+            MaybeTlsStreamProj::Plain { stream } => stream.poll_shutdown(cx),
+            MaybeTlsStreamProj::Tls { stream } => stream.poll_shutdown(cx),
+        }
+    }
+}
+
+impl Connection for MaybeTlsStream {
+    fn connected(&self) -> Connected {
+        Connected::new()
+    }
+}
+
+#[derive(Clone)]
+struct TcpConnector {
+    tls: TlsConnector,
+}
+
+impl Service<Uri> for TcpConnector {
+    type Response = TokioIo<MaybeTlsStream>;
+    type Error = BoxError;
+    type Future = ConnectFuture;
+
+    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, uri: Uri) -> Self::Future {
+        let tls = self.tls.clone();
+
+        Box::pin(async move {
+            let host = uri
+                .host()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "URI has no host"))?
+                .to_owned();
+            let use_tls = uri.scheme_str() == Some("https");
+            let port = uri.port_u16().unwrap_or(if use_tls { 443 } else { 80 });
+            let stream = TcpStream::connect((host.as_str(), port)).await?;
+
+            let stream = if use_tls {
+                let server_name = rustls::pki_types::ServerName::try_from(host)
+                    .map_err(io::Error::other)?;
+                MaybeTlsStream::Tls(tls.connect(server_name, stream).await?)
+            } else {
+                MaybeTlsStream::Plain(stream)
+            };
+
+            Ok(TokioIo::new(stream))
+        })
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
     #[error("ClickHouse TLS configuration failed: {0}")]
-    Tls(#[from] rustls::Error),
+    TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
     HttpTransport(#[from] hyper_util::client::legacy::Error),
     #[error("ClickHouse response body failed: {0}")]
@@ -88,12 +202,15 @@ impl ClickHouseStore {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> Result<Self, StorageError> {
-        let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_webpki_roots(ring::default_provider())?
-            .https_or_http()
-            .enable_http1()
-            .build();
-        let client = Client::builder(TokioExecutor::new()).build(connector);
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let tls_config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let client = Client::builder(TokioExecutor::new()).build(TcpConnector {
+            tls: TlsConnector::from(Arc::new(tls_config)),
+        });
 
         Ok(Self {
             client,
