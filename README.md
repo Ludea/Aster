@@ -11,7 +11,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Vite Plus (`vp`) is the dashboard's development, check and production build toolchain.
 - Dependabot monitors Cargo, npm, Docker and GitHub Actions dependencies.
 
-The analytics query API, dashboard analytics views, SDKs, enrichment and aggregation pipeline remain under development.
+The analytics query API, dashboard analytics views, React SDK, enrichment and aggregation pipeline remain under development.
 
 ## Architecture
 
@@ -61,6 +61,10 @@ The dashboard exposes `aster/Dashboard` for Lucle to load dynamically at `/dashb
 ## Control plane
 
 The API supports organization and project provisioning, one-time project API keys, key revocation and DNS TXT domain verification. Configure `ASTER_ADMIN_TOKEN` and follow [the control-plane guide](docs/control-plane.md). Keep the administrator token on trusted server-side systems only.
+
+## JavaScript SDK
+
+The dependency-free browser SDK is available in `sdk/javascript`. See [the SDK guide](docs/javascript-sdk.md) for installation, batching and privacy defaults.
 
 ## Event ingestion
 

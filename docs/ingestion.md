@@ -4,39 +4,23 @@ Aster accepts first-party event batches at `POST /api/v1/events`.
 
 ## Authentication
 
-Each request must include a project API key:
+Provision an organization, project and project API key through the trusted
+server-side [control-plane API](control-plane.md). The API key secret is
+returned once when created; Aster stores only its SHA-256 hash and key prefix.
+
+Send the project key in the `Authorization` header:
 
 ```http
 Authorization: Bearer ast_live_...
 Content-Type: application/json
 ```
 
-The API stores only a SHA-256 digest of the key. Generate a high-entropy key and its digest locally:
+Project keys are intended for event ingestion and may be embedded in browser
+applications. Never expose `ASTER_ADMIN_TOKEN` or use it as an ingestion key.
+Keep administrator operations on a trusted server.
 
-```sh
-API_KEY="ast_live_$(openssl rand -hex 32)"
-API_KEY_HASH="$(printf '%s' "$API_KEY" | sha256sum | cut -d' ' -f1)"
-API_KEY_PREFIX="${API_KEY:0:16}"
-```
-
-Create an organization, project and key in PostgreSQL. This is currently a manual bootstrap step; the project-management API and CLI are not implemented yet:
-
-```sql
-INSERT INTO organizations (name, slug)
-VALUES ('Example', 'example')
-RETURNING id;
-
--- Use the organization UUID returned above:
-INSERT INTO projects (organization_id, name, domain)
-VALUES ('ORGANIZATION_UUID', 'Example website', 'example.com')
-RETURNING id;
-
--- Use the project UUID returned above and the values generated in the shell:
-INSERT INTO api_keys (project_id, key_prefix, key_hash)
-VALUES ('PROJECT_UUID', 'API_KEY_PREFIX', 'API_KEY_HASH');
-```
-
-Replace the SQL placeholders with the generated values. Keep `API_KEY` secret; only its prefix and digest belong in PostgreSQL. Do not commit the key or put it in frontend source code.
+For browser applications, use the [JavaScript SDK](javascript-sdk.md), which
+generates in-memory pseudonymous identifiers and batches events automatically.
 
 ## Request
 

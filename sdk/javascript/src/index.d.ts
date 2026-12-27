@@ -1,0 +1,43 @@
+export type EventProperties = Record<string, unknown>;
+
+export interface PageContext {
+  hostname?: string;
+  pathname?: string;
+  referrer_source?: string | null;
+  page_title?: string | null;
+  screen_width?: number | null;
+}
+
+export interface AsterOptions {
+  /** Project ingestion key. This key is intended for client-side event ingestion. */
+  apiKey: string;
+  /** Full ingestion URL or a path relative to the current origin. */
+  endpoint?: string;
+  /** Optional application-provided pseudonymous visitor identifier. */
+  distinctId?: string;
+  /** Optional application-provided session identifier. */
+  sessionId?: string;
+  /** Flush when this many events are queued. Defaults to 10. */
+  flushAt?: number;
+  /** Periodic flush interval in milliseconds. Set to 0 to disable. */
+  flushInterval?: number;
+  /** Fetch-compatible transport, useful for testing or custom runtimes. */
+  fetcher?: typeof fetch;
+  /** Supplies page context. Defaults to browser location/document/screen data. */
+  contextProvider?: () => PageContext;
+  /** Receives errors from automatic background flushes. */
+  onError?: (error: unknown) => void;
+}
+
+export declare class AsterClient {
+  constructor(options: AsterOptions);
+  readonly distinctId: string;
+  readonly sessionId: string;
+  track(eventName: string, properties?: EventProperties): string;
+  pageview(properties?: EventProperties): string;
+  flush(): Promise<void>;
+  destroy(options?: { flush?: boolean }): Promise<void>;
+}
+
+export declare function createAsterClient(options: AsterOptions): AsterClient;
+export default AsterClient;
