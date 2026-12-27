@@ -157,9 +157,7 @@ fn resolve_date_range(
         return Err(AnalyticsError::Invalid("from must be on or before to"));
     }
     if to.signed_duration_since(from).num_days() > 364 {
-        return Err(AnalyticsError::Invalid(
-            "date range cannot exceed 365 days",
-        ));
+        return Err(AnalyticsError::Invalid("date range cannot exceed 365 days"));
     }
     Ok((from, to))
 }
@@ -177,11 +175,7 @@ fn query_parameters<'a>(
     from: &'a str,
     to: &'a str,
 ) -> [(&'static str, &'a str); 3] {
-    [
-        ("project_id", project_id),
-        ("from", from),
-        ("to", to),
-    ]
+    [("project_id", project_id), ("from", from), ("to", to)]
 }
 
 pub async fn summary(
