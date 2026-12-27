@@ -121,6 +121,7 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
+  countries: DimensionMetric[];
   properties: PropertyMetric[];
 };
 
@@ -711,6 +712,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`devices${query}`),
       getJson<DimensionMetric[]>(`browsers${query}`),
       getJson<DimensionMetric[]>(`operating-systems${query}`),
+      getJson<DimensionMetric[]>(`countries${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -728,6 +730,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           devices,
           browsers,
           operatingSystems,
+          countries,
           properties,
         ]) => {
           setAnalytics({
@@ -744,6 +747,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             devices,
             browsers,
             operatingSystems,
+            countries,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1177,6 +1181,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <SessionPageList
                 title="Exit pages"
                 items={analytics.exitPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="Countries"
+                items={analytics.countries}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
