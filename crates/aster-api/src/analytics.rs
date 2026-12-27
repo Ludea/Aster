@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
@@ -118,6 +118,15 @@ pub struct TopItem {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TopEvent {
     pub value: String,
+    pub events: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GoalAnalytics {
+    pub id: Uuid,
+    pub name: String,
+    pub event_name: String,
     pub events: u64,
     pub visitors: u64,
 }
@@ -294,6 +303,79 @@ pub async fn top_pages(
             .clickhouse
             .query_json(TOP_PAGES_QUERY, &parameters)
             .await?,
+    ))
+}
+
+pub async fn goals(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<GoalAnalytics>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let goals = state.postgres.list_goals(project_id).await?;
+    if goals.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+
+    let event_names = goals
+        .iter()
+        .map(|goal| goal.event_name.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let event_parameters = (0..event_names.len())
+        .map(|index| format!("{{event_{index}:String}}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let query = format!(
+        "SELECT event_name AS value, count() AS events, \
+         uniqCombined64(distinct_id) AS visitors FROM events \
+         WHERE project_id = {{project_id:UUID}} \
+         AND event_name IN ({event_parameters}) \
+         AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \
+         AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \
+         GROUP BY event_name FORMAT JSONEachRow"
+    );
+
+    let mut parameters = vec![
+        ("project_id".to_owned(), project_id.to_string()),
+        ("from".to_owned(), from.format("%Y-%m-%d").to_string()),
+        ("to".to_owned(), to.format("%Y-%m-%d").to_string()),
+    ];
+    for (index, event_name) in event_names.iter().enumerate() {
+        parameters.push((format!("event_{index}"), event_name.clone()));
+    }
+    let parameter_refs = parameters
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect::<Vec<_>>();
+    let rows = state
+        .clickhouse
+        .query_json::<TopEvent>(&query, &parameter_refs)
+        .await?;
+    let counts = rows
+        .into_iter()
+        .map(|row| (row.value, (row.events, row.visitors)))
+        .collect::<HashMap<_, _>>();
+
+    Ok(Json(
+        goals
+            .into_iter()
+            .map(|goal| {
+                let (events, visitors) = counts
+                    .get(&goal.event_name)
+                    .copied()
+                    .unwrap_or_default();
+                GoalAnalytics {
+                    id: goal.id,
+                    name: goal.name,
+                    event_name: goal.event_name,
+                    events,
+                    visitors,
+                }
+            })
+            .collect(),
     ))
 }
 
