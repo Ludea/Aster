@@ -213,3 +213,7 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 ## Report filters
 
 Historical analytics endpoints accept optional exact-match filters: `device`, `browser`, `os`, `source`, `campaign` and `pathname`. Filters are combined with AND semantics and are applied consistently to summary, time series, top lists, campaigns, goals, session pages and visitor dimension reports. Each value is limited to 256 UTF-8 bytes. The dashboard exposes these filters and carries them into previous-period comparisons and paginated requests. The real-time endpoint remains an independent unfiltered five-minute view.
+
+## Custom properties
+
+`GET /api/v1/analytics/properties` lists the most-used custom event property keys. `GET /api/v1/analytics/property-values?property=plan` groups events by the raw JSON value of the selected property. Both endpoints accept the normal date range and report filters and return event counts with approximate unique visitors. The dashboard lets the user choose a property key and inspect its top values.
