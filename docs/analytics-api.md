@@ -57,6 +57,25 @@ Returns an array ordered by UTC date:
 
 Every date in the requested range is returned. Dates without events contain zero pageviews and zero visitors.
 
+## Pagination
+
+The top-list endpoints support offset pagination. This applies to top pages, top referrers,
+and top events. Existing requests remain compatible: `limit` defaults to 10 and `offset`
+defaults to 0.
+
+- `limit`: number of rows to return, from 1 to 50.
+- `offset`: number of rows to skip, from 0 to 10,000.
+
+Both parameters are validated. Results use deterministic ordering by metric descending and
+value ascending, so adjacent pages have a stable tie-breaker.
+
+Example:
+
+```http
+GET /api/v1/analytics/top-pages?from=2026-12-01&to=2026-12-27&limit=20&offset=20
+Authorization: Bearer <PROJECT_READ_KEY>
+```
+
 ## Top pages
 
 ```http
@@ -101,8 +120,9 @@ visitors for each event:
 ]
 ```
 
-The endpoint uses the same inclusive date range and 1–50 limit as the other
-top-list endpoints. It includes all event names, including `pageview`.
+The endpoint uses the same inclusive date range, `limit` (1–50, default 10), and `offset`
+(0–10,000, default 0) as the other top-list endpoints. It includes all event names, including
+`pageview`.
 
 ## Goal conversions
 
