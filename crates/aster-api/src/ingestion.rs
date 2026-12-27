@@ -91,7 +91,10 @@ impl IntoResponse for IngestError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key"),
-            Self::Forbidden => (StatusCode::FORBIDDEN, "API key does not allow event ingestion"),
+            Self::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "API key does not allow event ingestion",
+            ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Self::Storage(error) => {
                 tracing::error!(%error, "event ingestion failed");
