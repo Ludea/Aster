@@ -100,3 +100,7 @@ The current implementation writes rows directly to ClickHouse through its HTTP `
 The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. They can also be supplied by a custom `contextProvider`. Campaign dimensions are available through the analytics campaigns report.
 
 The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. Once observed, campaign dimensions are retained in the SDK client's in-memory session context for subsequent events in that client session. They are also available through a custom `contextProvider`.
+
+### Existing ClickHouse installations
+
+Fresh installations receive the UTM columns from `clickhouse/init/001_events.sql`. If the `events` table already exists, apply `clickhouse/migrations/002_campaign_attribution.sql` once before deploying the updated API and SDK.
