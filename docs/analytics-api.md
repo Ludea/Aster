@@ -1,0 +1,96 @@
+# Analytics query API
+
+The analytics API returns project-scoped aggregates from ClickHouse. Every
+endpoint requires a project ingestion key in the `Authorization: Bearer`
+header. The key identifies the project; clients cannot choose another project
+ID in the request.
+
+## Date range
+
+All endpoints accept optional `from` and `to` query parameters in
+`YYYY-MM-DD` format. Dates are inclusive and interpreted in UTC.
+
+- If omitted, the range defaults to the last 30 calendar days, including today.
+- The maximum range is 365 calendar days.
+- `from` must be on or before `to`.
+
+## Summary
+
+```http
+GET /api/v1/analytics/summary?from=2026-12-01&to=2026-12-27
+Authorization: Bearer ast_live_...
+```
+
+Response:
+
+```json
+{
+  "events": 18320,
+  "pageviews": 12450,
+  "visitors": 3810,
+  "sessions": 4960
+}
+```
+
+- `events`: all accepted events.
+- `pageviews`: events whose `event_name` is `pageview`.
+- `visitors`: approximate distinct `distinct_id` count among pageviews.
+- `sessions`: approximate distinct non-null `session_id` count.
+
+## Daily time series
+
+```http
+GET /api/v1/analytics/timeseries?from=2026-12-01&to=2026-12-27
+Authorization: Bearer ast_live_...
+```
+
+Returns an array ordered by UTC date:
+
+```json
+[
+  { "date": "2026-12-01", "pageviews": 420, "visitors": 180 },
+  { "date": "2026-12-02", "pageviews": 510, "visitors": 205 }
+]
+```
+
+Only dates with pageview events are returned; dates without activity are omitted.
+
+## Top pages
+
+```http
+GET /api/v1/analytics/top-pages?limit=10
+Authorization: Bearer ast_live_...
+```
+
+Returns page paths ranked by pageviews:
+
+```json
+[
+  { "value": "/pricing", "pageviews": 1520, "visitors": 940 },
+  { "value": "/", "pageviews": 1180, "visitors": 820 }
+]
+```
+
+## Top referrers
+
+```http
+GET /api/v1/analytics/top-referrers?limit=10
+Authorization: Bearer ast_live_...
+```
+
+Returns non-empty referrer hostnames ranked by pageviews. Both top-list
+endpoints accept the date range parameters and an optional `limit` from 1 to
+50 (default 10).
+
+## Counting and errors
+
+Unique visitor and session metrics use ClickHouse's `uniqCombined64`
+aggregator and are approximate. Query results are scoped to the project
+associated with the API key.
+
+Invalid date ranges or limits return HTTP 400. Missing, invalid or revoked
+project keys return HTTP 401. ClickHouse query failures return HTTP 500 and
+are logged by the API without exposing database details to the client.
+
+The dashboard accepts the project ingestion key through its `apiKey` prop.
+Never use or expose `ASTER_ADMIN_TOKEN` in a browser.
