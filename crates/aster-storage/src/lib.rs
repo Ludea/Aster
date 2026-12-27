@@ -4,6 +4,7 @@ use reqwest::{Client, StatusCode};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
+#[cfg(not(target_os = "wasi"))]
 use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
@@ -66,7 +67,10 @@ impl ClickHouseStore {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> Result<Self, StorageError> {
-        let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
+        let builder = Client::builder();
+        #[cfg(not(target_os = "wasi"))]
+        let builder = builder.timeout(Duration::from_secs(10));
+        let client = builder.build()?;
 
         Ok(Self {
             client,
