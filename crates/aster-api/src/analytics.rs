@@ -1291,7 +1291,6 @@ pub async fn countries(
     ))
 }
 
-
 pub async fn regions(
     State(state): State<AppState>,
     headers: HeaderMap,
