@@ -45,7 +45,7 @@ If the API is served from the same origin, omit `endpoint` and the SDK uses
   transparent reason to use stable pseudonymous identifiers.
 - The SDK sends page hostname, path, title, referrer hostname and screen width.
   It does not collect IP addresses or fingerprint the browser.
-- Events are batched in groups of up to 100 and sent with the project ingestion
+- Events are batched in groups of up to 100 events and 240 KiB and sent with the project ingestion
   key in the Authorization header.
 
 Project ingestion keys are intended for event submission only. Never put the
