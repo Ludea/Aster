@@ -92,9 +92,9 @@ function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   if (total < 60) return `${total}s`;
   if (total < 3_600) {
-    return `${Math.floor(total / 60)}m `${total % 60}s`;
+    return Math.floor(total / 60) + "m " + (total % 60) + "s";
   }
-  return `${Math.floor(total / 3_600)}h `${Math.floor((total % 3_600) / 60)}m`;
+  return Math.floor(total / 3_600) + "h " + Math.floor((total % 3_600) / 60) + "m";
 }
 
 function formatRate(value: number): string {
