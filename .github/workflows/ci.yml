@@ -59,6 +59,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  javascript_sdk:
+    name: JavaScript browser SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test SDK
+        working-directory: sdk/javascript
+        run: npm test
+      - name: Validate package archive
+        working-directory: sdk/javascript
+        run: npm pack --dry-run
+
   dashboard:
     name: React dashboard remote
     runs-on: ubuntu-latest
