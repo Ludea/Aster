@@ -582,5 +582,4 @@ mod tests {
     fn missing_user_agent_is_classified_as_unknown() {
         assert_eq!(parse_user_agent(None).device_type, "unknown");
     }
-
 }
