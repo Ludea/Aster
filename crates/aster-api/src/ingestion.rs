@@ -76,6 +76,7 @@ struct ErrorResponse {
 
 pub(crate) enum IngestError {
     Unauthorized,
+    Forbidden,
     Invalid(&'static str),
     Storage(StorageError),
 }
@@ -90,6 +91,7 @@ impl IntoResponse for IngestError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "API key does not allow event ingestion"),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Self::Storage(error) => {
                 tracing::error!(%error, "event ingestion failed");
@@ -113,11 +115,15 @@ pub(crate) async fn ingest_events(
         .filter(|value| !value.is_empty())
         .ok_or(IngestError::Unauthorized)?;
 
-    let project_id = state
+    let api_key = state
         .postgres
         .authenticate_api_key(token)
         .await?
         .ok_or(IngestError::Unauthorized)?;
+    if api_key.scope != "ingest" {
+        return Err(IngestError::Forbidden);
+    }
+    let project_id = api_key.project_id;
 
     if batch.events.is_empty() {
         return Err(IngestError::Invalid("events must not be empty"));
