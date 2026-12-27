@@ -341,6 +341,52 @@ LIMIT 50
 FORMAT JSONEachRow
 "#;
 
+const TOP_PROPERTIES_QUERY: &str = r#"
+SELECT
+    property AS value,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+ARRAY JOIN JSONExtractKeys(properties) AS property
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY property
+ORDER BY events DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const PROPERTY_VALUES_QUERY: &str = r#"
+SELECT
+    JSONExtractRaw(properties, {property:String}) AS value,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND JSONHas(properties, {property:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY value
+ORDER BY events DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
 const TOP_EVENTS_QUERY: &str = r#"
 SELECT
     event_name AS value,
@@ -376,6 +422,7 @@ pub struct AnalyticsQuery {
     source: Option<String>,
     campaign: Option<String>,
     pathname: Option<String>,
+    property: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -927,6 +974,54 @@ pub async fn operating_systems(
         state
             .clickhouse
             .query_json(OPERATING_SYSTEMS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn properties(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_PROPERTIES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn property_values(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let property = query
+        .property
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .ok_or(AnalyticsError::Invalid("property is required"))?;
+    if property.len() > 256 {
+        return Err(AnalyticsError::Invalid("property must not exceed 256 bytes"));
+    }
+
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters.push(("property", property));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(PROPERTY_VALUES_QUERY, &parameters)
             .await?,
     ))
 }
