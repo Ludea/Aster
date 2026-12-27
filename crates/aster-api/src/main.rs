@@ -1,7 +1,15 @@
+mod ingestion;
+
 use anyhow::Context;
 use aster_config::Settings;
 use aster_core::ServiceHealth;
-use axum::{Json, Router, routing::get};
+use aster_storage::{ClickHouseStore, PostgresStore};
+use axum::{
+    Json, Router,
+    extract::DefaultBodyLimit,
+    routing::{get, post},
+};
+use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
 use tracing_subscriber::EnvFilter;
 
@@ -13,9 +21,27 @@ async fn main() -> anyhow::Result<()> {
         EnvFilter::try_new(&settings.log_filter).unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
+    let postgres = PostgresStore::connect(&settings.postgres_url)
+        .await
+        .context("could not connect to PostgreSQL")?;
+    let clickhouse = ClickHouseStore::new(
+        &settings.clickhouse_url,
+        &settings.clickhouse_user,
+        &settings.clickhouse_password,
+    )
+    .context("could not initialize ClickHouse HTTP client")?;
+
+    let state = AppState {
+        postgres,
+        clickhouse,
+    };
+
     let app = Router::new()
         .route("/health", get(health))
-        .route("/api/v1/health", get(health));
+        .route("/api/v1/health", get(health))
+        .route("/api/v1/events", post(ingest_events))
+        .layer(DefaultBodyLimit::max(256 * 1024))
+        .with_state(state);
 
     let address: SocketAddr = settings
         .bind_addr

@@ -8,6 +8,8 @@ pub struct Settings {
     pub log_filter: String,
     pub postgres_url: String,
     pub clickhouse_url: String,
+    pub clickhouse_user: String,
+    pub clickhouse_password: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +39,8 @@ impl Settings {
                 "postgres://aster:aster@localhost:5432/aster",
             ),
             clickhouse_url: value("ASTER_CLICKHOUSE_URL", "http://localhost:8123"),
+            clickhouse_user: value("ASTER_CLICKHOUSE_USER", "aster"),
+            clickhouse_password: value("ASTER_CLICKHOUSE_PASSWORD", "aster"),
         };
 
         for (variable, setting) in [
@@ -44,6 +48,11 @@ impl Settings {
             ("ASTER_LOG_FILTER", settings.log_filter.as_str()),
             ("ASTER_POSTGRES_URL", settings.postgres_url.as_str()),
             ("ASTER_CLICKHOUSE_URL", settings.clickhouse_url.as_str()),
+            ("ASTER_CLICKHOUSE_USER", settings.clickhouse_user.as_str()),
+            (
+                "ASTER_CLICKHOUSE_PASSWORD",
+                settings.clickhouse_password.as_str(),
+            ),
         ] {
             if setting.trim().is_empty() {
                 return Err(ConfigError { variable });

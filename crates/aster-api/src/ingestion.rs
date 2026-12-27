@@ -1,0 +1,256 @@
+use aster_storage::{ClickHouseStore, PostgresStore, StorageError};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub postgres: PostgresStore,
+    pub clickhouse: ClickHouseStore,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventBatch {
+    pub events: Vec<EventPayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventPayload {
+    pub event_id: Option<Uuid>,
+    pub event_name: String,
+    pub occurred_at: Option<DateTime<Utc>>,
+    pub distinct_id: String,
+    pub session_id: Option<String>,
+    pub hostname: String,
+    pub pathname: String,
+    pub referrer_source: Option<String>,
+    pub page_title: Option<String>,
+    pub screen_width: Option<u16>,
+    pub properties: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EventRecord {
+    pub event_id: Uuid,
+    pub project_id: Uuid,
+    pub event_name: String,
+    pub occurred_at: String,
+    pub distinct_id: String,
+    pub session_id: Option<String>,
+    pub hostname: String,
+    pub pathname: String,
+    pub referrer_source: String,
+    pub page_title: String,
+    pub country_code: String,
+    pub region: String,
+    pub city: String,
+    pub device_type: String,
+    pub browser: String,
+    pub operating_system: String,
+    pub screen_width: u16,
+    pub properties: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IngestResponse {
+    pub accepted: usize,
+    pub event_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorResponse {
+    error: &'static str,
+}
+
+enum IngestError {
+    Unauthorized,
+    Invalid(&'static str),
+    Storage(StorageError),
+}
+
+impl From<StorageError> for IngestError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+impl IntoResponse for IngestError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key"),
+            Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Storage(error) => {
+                tracing::error!(%error, "event ingestion failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "event ingestion failed",
+                )
+            }
+        };
+
+        (status, Json(ErrorResponse { error: message })).into_response()
+    }
+}
+
+pub async fn ingest_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(batch): Json<EventBatch>,
+) -> Result<(StatusCode, Json<IngestResponse>), IngestError> {
+    let token = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .filter(|value| !value.is_empty())
+        .ok_or(IngestError::Unauthorized)?;
+
+    let project_id = state
+        .postgres
+        .authenticate_api_key(token)
+        .await?
+        .ok_or(IngestError::Unauthorized)?;
+
+    if batch.events.is_empty() {
+        return Err(IngestError::Invalid("events must not be empty"));
+    }
+    if batch.events.len() > 100 {
+        return Err(IngestError::Invalid("a batch cannot contain more than 100 events"));
+    }
+
+    let mut supplied_ids = HashSet::with_capacity(batch.events.len());
+    for event in &batch.events {
+        validate_event(event)?;
+        if let Some(event_id) = event.event_id {
+            if !supplied_ids.insert(event_id) {
+                return Err(IngestError::Invalid(
+                    "event_id values must be unique within a batch",
+                ));
+            }
+        }
+    }
+
+    let records: Vec<EventRecord> = batch
+        .events
+        .into_iter()
+        .map(|event| {
+            let event_id = event.event_id.unwrap_or_else(Uuid::new_v4);
+            let occurred_at = event
+                .occurred_at
+                .unwrap_or_else(Utc::now)
+                .format("%Y-%m-%d %H:%M:%S%.3f")
+                .to_string();
+            let properties = event
+                .properties
+                .unwrap_or_else(|| serde_json::json!({}))
+                .to_string();
+
+            EventRecord {
+                event_id,
+                project_id,
+                event_name: event.event_name,
+                occurred_at,
+                distinct_id: event.distinct_id,
+                session_id: event.session_id,
+                hostname: event.hostname,
+                pathname: event.pathname,
+                referrer_source: event.referrer_source.unwrap_or_default(),
+                page_title: event.page_title.unwrap_or_default(),
+                country_code: String::new(),
+                region: String::new(),
+                city: String::new(),
+                device_type: String::new(),
+                browser: String::new(),
+                operating_system: String::new(),
+                screen_width: event.screen_width.unwrap_or_default(),
+                properties,
+            }
+        })
+        .collect();
+
+    let event_ids = records.iter().map(|event| event.event_id).collect();
+    let accepted = records.len();
+    state.clickhouse.insert_events(&records).await?;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(IngestResponse {
+            accepted,
+            event_ids,
+        }),
+    ))
+}
+
+fn validate_event(event: &EventPayload) -> Result<(), IngestError> {
+    if event.event_name.trim().is_empty() || event.event_name.len() > 100 {
+        return Err(IngestError::Invalid(
+            "event_name must contain between 1 and 100 bytes",
+        ));
+    }
+    if event.distinct_id.trim().is_empty() || event.distinct_id.len() > 128 {
+        return Err(IngestError::Invalid(
+            "distinct_id must contain between 1 and 128 bytes",
+        ));
+    }
+    if event.hostname.trim().is_empty() || event.hostname.len() > 253 {
+        return Err(IngestError::Invalid(
+            "hostname must contain between 1 and 253 bytes",
+        ));
+    }
+    if !event.pathname.starts_with('/') || event.pathname.len() > 2048 {
+        return Err(IngestError::Invalid(
+            "pathname must start with / and be at most 2048 bytes",
+        ));
+    }
+    if event
+        .session_id
+        .as_ref()
+        .is_some_and(|value| value.len() > 128)
+    {
+        return Err(IngestError::Invalid("session_id is too long"));
+    }
+    if event
+        .referrer_source
+        .as_ref()
+        .is_some_and(|value| value.len() > 253)
+    {
+        return Err(IngestError::Invalid("referrer_source is too long"));
+    }
+    if event
+        .page_title
+        .as_ref()
+        .is_some_and(|value| value.len() > 512)
+    {
+        return Err(IngestError::Invalid("page_title is too long"));
+    }
+    if event.screen_width.is_some_and(|width| width > 16_384) {
+        return Err(IngestError::Invalid("screen_width exceeds 16384"));
+    }
+    if let Some(properties) = &event.properties {
+        if !properties.is_object() {
+            return Err(IngestError::Invalid("properties must be a JSON object"));
+        }
+        if properties
+            .as_object()
+            .is_some_and(|object| object.len() > 64)
+        {
+            return Err(IngestError::Invalid(
+                "properties cannot contain more than 64 fields",
+            ));
+        }
+        if properties.to_string().len() > 8192 {
+            return Err(IngestError::Invalid("properties exceed 8192 bytes"));
+        }
+    }
+
+    Ok(())
+}
