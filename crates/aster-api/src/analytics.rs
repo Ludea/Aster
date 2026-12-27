@@ -441,12 +441,32 @@ WITH page_sequence AS (
             PARTITION BY session_id
             ORDER BY occurred_at, event_id
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS previous_page,
+        ) AS previous_1,
+        lagInFrame(pathname, 2, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS previous_2,
+        lagInFrame(pathname, 3, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS previous_3,
         leadInFrame(pathname, 1, '') OVER (
             PARTITION BY session_id
             ORDER BY occurred_at, event_id
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS next_page
+        ) AS next_1,
+        leadInFrame(pathname, 2, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS next_2,
+        leadInFrame(pathname, 3, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS next_3
     FROM events
     WHERE project_id = {project_id:UUID}
       AND event_name = 'pageview'
@@ -467,16 +487,30 @@ journey_steps AS (
     SELECT
         distinct_id,
         session_id,
-        if({direction:String} = 'forward', next_page, previous_page) AS adjacent_page
+        arrayStringConcat(
+            arrayFilter(
+                page -> page != '',
+                arraySlice(
+                    if(
+                        {direction:String} = 'forward',
+                        [next_1, next_2, next_3],
+                        [previous_1, previous_2, previous_3]
+                    ),
+                    1,
+                    {depth:UInt8}
+                )
+            ),
+            if({direction:String} = 'forward', ' → ', ' ← ')
+        ) AS journey_path
     FROM page_sequence
     WHERE pathname = {start:String}
 )
 SELECT
-    adjacent_page AS value,
+    journey_path AS value,
     uniqCombined64(session_id) AS visits,
     uniqCombined64(distinct_id) AS visitors
 FROM journey_steps
-WHERE adjacent_page != ''
+WHERE journey_path != ''
 GROUP BY value
 ORDER BY visits DESC, value ASC
 LIMIT {limit:UInt8}
@@ -574,6 +608,7 @@ pub struct AnalyticsQuery {
     country: Option<String>,
     region: Option<String>,
     direction: Option<String>,
+    depth: Option<u8>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -917,6 +952,10 @@ pub async fn top_pages(
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
+    let depth = query.depth.unwrap_or(1);
+    if !(1..=3).contains(&depth) {
+        return Err(AnalyticsError::Invalid("journey depth must be between 1 and 3"));
+    }
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
@@ -1419,6 +1458,8 @@ pub async fn journeys(
     parameters[8] = ("pathname", "");
     parameters.push(("start", start));
     parameters.push(("direction", direction));
+    let depth = depth.to_string();
+    parameters.push(("depth", &depth));
     parameters.push(("limit", &limit));
 
     Ok(Json(
@@ -1504,8 +1545,9 @@ mod tests {
 
     #[test]
     fn journey_query_follows_pageview_order_and_geographic_filters() {
-        assert!(JOURNEYS_QUERY.contains("leadInFrame(pathname"));
-        assert!(JOURNEYS_QUERY.contains("lagInFrame(pathname"));
+        assert!(JOURNEYS_QUERY.contains("leadInFrame(pathname, 3"));
+        assert!(JOURNEYS_QUERY.contains("lagInFrame(pathname, 3"));
+        assert!(JOURNEYS_QUERY.contains("{depth:UInt8}"));
         assert!(JOURNEYS_QUERY.contains("country_code = {country:String}"));
         assert!(JOURNEYS_QUERY.contains("region = {region:String}"));
         assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
@@ -1537,6 +1579,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -1555,6 +1598,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1578,6 +1622,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1599,6 +1644,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1624,6 +1670,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -1640,6 +1687,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
 
         assert_eq!(
@@ -1739,6 +1787,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -1766,6 +1815,7 @@ mod tests {
             country: None,
             region: None,
             direction: None,
+            depth: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
