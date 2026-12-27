@@ -1,0 +1,25 @@
+{
+  "name": "@aster-analytics/react",
+  "version": "0.1.0",
+  "description": "React bindings for the Aster browser analytics SDK",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "src"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "types": "./src/index.d.ts",
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "@aster-analytics/browser": "^0.1.0",
+    "react": ">=18"
+  }
+}
