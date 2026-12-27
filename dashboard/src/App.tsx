@@ -661,7 +661,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to]);
+  }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to, filters]);
 
   const loadMore = async (kind: "pages" | "referrers" | "events") => {
     if (!analytics || !analyticsDateRange || paginationLoading[kind]) return;
