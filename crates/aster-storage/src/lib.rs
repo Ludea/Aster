@@ -431,20 +431,17 @@ impl DomainVerifier {
         let request = Request::get(endpoint.as_str())
             .header("accept", "application/dns-json")
             .body(Full::new(Bytes::new()))?;
-        let response = tokio::time::timeout(
+        let (status, body) = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            self.client.request(request),
+            async {
+                let response = self.client.request(request).await?;
+                let status = response.status();
+                let body = response.into_body().collect().await?.to_bytes();
+                Ok::<_, StorageError>((status, body))
+            },
         )
         .await
         .map_err(|_| StorageError::DnsResolverTimeout)??;
-        let status = response.status();
-        let body = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            response.into_body().collect(),
-        )
-        .await
-        .map_err(|_| StorageError::DnsResolverTimeout)??
-        .to_bytes();
         if !status.is_success() {
             return Err(StorageError::DnsResolverRejected {
                 status,
