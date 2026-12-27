@@ -229,3 +229,13 @@ codes in `value`. It accepts the standard date range and report filters.
 Rows without a resolved country are omitted. Country data is populated only
 when `ASTER_GEOIP_DATABASE` points to a readable MaxMind City database during
 ingestion; historical events are not backfilled.
+
+
+## Geographic reports
+
+`GET /api/v1/analytics/regions` and `GET /api/v1/analytics/cities` return
+pageview and approximate visitor counts grouped by region and city. Both endpoints
+accept the standard date range and report filters, plus optional `country` and
+`region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
+The dashboard displays global top regions and cities; API clients can narrow
+these reports to a country or region.
