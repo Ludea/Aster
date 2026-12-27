@@ -100,6 +100,12 @@ type CampaignMetric = {
   events: number;
 };
 
+type JourneyMetric = {
+  value: string;
+  visits: number;
+  visitors: number;
+};
+
 type GoalMetric = {
   id: string;
   name: string;
@@ -560,6 +566,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
+  const [journeyStart, setJourneyStart] = useState("/pricing");
+  const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");
+  const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
+  const [journeyLoading, setJourneyLoading] = useState(false);
   const [propertyValues, setPropertyValues] = useState<PropertyMetric[]>([]);
   const [propertyValuesError, setPropertyValuesError] = useState<string | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
@@ -893,6 +904,35 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     1,
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
+
+  const runJourney = async () => {
+    if (!projectApiKey || !analyticsDateRange) return;
+    if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
+      setJourneyError("Enter an absolute page path starting with /.");
+      return;
+    }
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      ...Object.fromEntries(
+        Object.entries(filters).filter(([key, value]) => key !== "pathname" && value.trim() !== ""),
+      ),
+      pathname: journeyStart,
+      direction: journeyDirection,
+    });
+    setJourneyLoading(true);
+    setJourneyError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Journey API returned HTTP " + response.status);
+      setJourneyResults((await response.json()) as JourneyMetric[]);
+    } catch (cause) {
+      setJourneyError(cause instanceof Error ? cause.message : "Journey report unavailable");
+    } finally {
+      setJourneyLoading(false);
+    }
+  };
 
   return (
     <main className="aster-dashboard">
@@ -1241,6 +1281,58 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
+              <section className="analytics-card">
+                <div className="card-heading">
+                  <h3>User journeys</h3>
+                  <span>Adjacent pages in the same visit</span>
+                </div>
+                <div className="filter-fields">
+                  <label>
+                    Starting page
+                    <input
+                      value={journeyStart}
+                      placeholder="/pricing"
+                      onChange={(event) => setJourneyStart(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Direction
+                    <select
+                      value={journeyDirection}
+                      onChange={(event) =>
+                        setJourneyDirection(event.target.value as "forward" | "backward")
+                      }
+                    >
+                      <option value="forward">What happened next</option>
+                      <option value="backward">What happened before</option>
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => void runJourney()} disabled={journeyLoading}>
+                    {journeyLoading ? "Loading…" : "Explore journey"}
+                  </button>
+                </div>
+                {journeyError && (
+                  <p className="analytics-error" role="alert">
+                    {journeyError}
+                  </p>
+                )}
+                {journeyResults.length > 0 ? (
+                  <ol className="top-list">
+                    {journeyResults.map((item) => (
+                      <li key={item.value}>
+                        <span className="top-value" title={item.value}>
+                          {item.value}
+                        </span>
+                        <span className="top-count">
+                          {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="empty-state">Run a journey report to explore adjacent pages.</p>
+                )}
+              </section>
               <PropertyReport
                 properties={analytics.properties}
                 selectedProperty={selectedProperty}

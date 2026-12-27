@@ -431,6 +431,58 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
+const JOURNEYS_QUERY: &str = r#"
+WITH page_sequence AS (
+    SELECT
+        distinct_id,
+        session_id,
+        pathname,
+        lagInFrame(pathname, 1, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS previous_page,
+        leadInFrame(pathname, 1, '') OVER (
+            PARTITION BY session_id
+            ORDER BY occurred_at, event_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS next_page
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND event_name = 'pageview'
+      AND device_type != 'bot'
+      AND session_id IS NOT NULL
+      AND session_id != ''
+      AND ({device:String} = '' OR device_type = {device:String})
+      AND ({browser:String} = '' OR browser = {browser:String})
+      AND ({os:String} = '' OR operating_system = {os:String})
+      AND ({source:String} = '' OR referrer_source = {source:String})
+      AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+      AND ({country:String} = '' OR country_code = {country:String})
+      AND ({region:String} = '' OR region = {region:String})
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+),
+journey_steps AS (
+    SELECT
+        distinct_id,
+        session_id,
+        if({direction:String} = 'forward', next_page, previous_page) AS adjacent_page
+    FROM page_sequence
+    WHERE pathname = {start:String}
+)
+SELECT
+    adjacent_page AS value,
+    uniqCombined64(session_id) AS visits,
+    uniqCombined64(distinct_id) AS visitors
+FROM journey_steps
+WHERE adjacent_page != ''
+GROUP BY value
+ORDER BY visits DESC, value ASC
+LIMIT {limit:UInt8}
+FORMAT JSONEachRow
+"#;
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -521,6 +573,7 @@ pub struct AnalyticsQuery {
     property: Option<String>,
     country: Option<String>,
     region: Option<String>,
+    direction: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -586,6 +639,13 @@ pub struct CampaignAnalytics {
 pub struct DimensionMetric {
     pub value: String,
     pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct JourneyMetric {
+    pub value: String,
+    pub visits: u64,
     pub visitors: u64,
 }
 
@@ -1329,6 +1389,46 @@ pub async fn cities(
     ))
 }
 
+pub async fn journeys(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<JourneyMetric>>, AnalyticsError> {
+    let start = query
+        .pathname
+        .as_deref()
+        .filter(|value| value.starts_with('/') && value.len() <= 2048)
+        .ok_or(AnalyticsError::Invalid(
+            "pathname must be an absolute page path of at most 2048 bytes",
+        ))?;
+    let direction = query.direction.as_deref().unwrap_or("forward");
+    if !matches!(direction, "forward" | "backward") {
+        return Err(AnalyticsError::Invalid(
+            "direction must be either forward or backward",
+        ));
+    }
+
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let limit = resolve_limit(query.limit)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters[8] = ("pathname", "");
+    parameters.push(("start", start));
+    parameters.push(("direction", direction));
+    parameters.push(("limit", &limit));
+
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(JOURNEYS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn properties(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1403,6 +1503,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn journey_query_follows_pageview_order_and_geographic_filters() {
+        assert!(JOURNEYS_QUERY.contains("leadInFrame(pathname"));
+        assert!(JOURNEYS_QUERY.contains("lagInFrame(pathname"));
+        assert!(JOURNEYS_QUERY.contains("country_code = {country:String}"));
+        assert!(JOURNEYS_QUERY.contains("region = {region:String}"));
+        assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
+    }
+
+    #[test]
     fn default_range_covers_thirty_days() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
         let (from, to) = resolve_date_range(&AnalyticsQuery::default(), today).unwrap();
@@ -1427,6 +1536,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -1444,6 +1554,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -1466,6 +1577,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -1486,6 +1598,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -1510,6 +1623,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -1525,6 +1639,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
 
         assert_eq!(
@@ -1623,6 +1738,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -1649,6 +1765,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()

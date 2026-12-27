@@ -239,3 +239,14 @@ accept the standard date range and report filters, plus optional `country` and
 `region` exact-match filters. Country values use ISO 3166-1 alpha-2 codes.
 The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
+
+
+## User journeys
+
+`GET /api/v1/analytics/journeys?pathname=/pricing&direction=forward` shows
+the pages viewed immediately before or after a selected page in the same
+session. Set `direction=backward` to explore preceding pages; the default is
+`forward`. Results include visits and approximate unique visitors, and accept
+the standard date, device, browser, source, campaign, country and region
+filters. This first version follows pageviews and reports the adjacent page;
+event and multi-step path exploration are not yet included.

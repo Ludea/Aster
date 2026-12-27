@@ -5,7 +5,7 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals,
+    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, goals, journeys,
     operating_systems, properties, property_values, realtime, regions, summary, timeseries,
     top_events, top_pages, top_referrers,
 };
@@ -124,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
+        .route("/api/v1/analytics/journeys", get(journeys))
         .route(
             "/api/v1/admin/organizations",
             get(list_organizations).post(create_organization),
