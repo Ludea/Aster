@@ -240,6 +240,8 @@ pub struct Goal {
     pub goal_type: String,
     pub event_name: Option<String>,
     pub pathname: Option<String>,
+    pub revenue_property: Option<String>,
+    pub currency_property: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -333,7 +335,7 @@ impl PostgresStore {
 
     pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "SELECT id, project_id, name, goal_type, event_name, pathname, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
+            "SELECT id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -347,15 +349,19 @@ impl PostgresStore {
         goal_type: &str,
         event_name: Option<&str>,
         pathname: Option<&str>,
+        revenue_property: Option<&str>,
+        currency_property: Option<&str>,
     ) -> Result<Goal, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "INSERT INTO goals (project_id, name, goal_type, event_name, pathname) VALUES ($1, $2, $3, $4, $5) RETURNING id, project_id, name, goal_type, event_name, pathname, created_at",
+            "INSERT INTO goals (project_id, name, goal_type, event_name, pathname, revenue_property, currency_property) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, created_at",
         )
         .bind(project_id)
         .bind(name)
         .bind(goal_type)
         .bind(event_name)
         .bind(pathname)
+        .bind(revenue_property)
+        .bind(currency_property)
         .fetch_one(&self.pool)
         .await?)
     }
