@@ -553,4 +553,34 @@ mod tests {
         event.utm_campaign = Some("é".repeat(129));
         assert!(validate_event(&event).is_err());
     }
+    #[test]
+    fn parses_desktop_browser_and_operating_system() {
+        let info = parse_user_agent(Some(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        ));
+
+        assert_eq!(info.device_type, "desktop");
+        assert_eq!(info.browser, "Chrome");
+        assert!(info.operating_system.starts_with("Windows"));
+        assert_eq!(info.browser_version, "120.0.0.0");
+    }
+
+    #[test]
+    fn classifies_mobile_devices_and_crawlers() {
+        let mobile = parse_user_agent(Some(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+        ));
+        assert_eq!(mobile.device_type, "mobile");
+
+        let crawler = parse_user_agent(Some(
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        ));
+        assert_eq!(crawler.device_type, "bot");
+    }
+
+    #[test]
+    fn missing_user_agent_is_classified_as_unknown() {
+        assert_eq!(parse_user_agent(None).device_type, "unknown");
+    }
+
 }
