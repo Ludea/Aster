@@ -23,6 +23,7 @@ use std::{
     future::Future,
     io,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
 };
 use thiserror::Error;
@@ -141,11 +142,18 @@ impl Service<Uri> for TcpConnector {
     }
 }
 
+#[allow(deprecated)]
+fn ring_crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 #[derive(Debug, Error)]
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
-    #[error("ClickHouse HTTP transport failed: {0}")]
+    #[error("ClickHouse TLS configuration failed: {0}")]
+    TlsConfig(#[from] rustls::Error),
+    #[error("ClickHouse HTTP transport failed: {0")]
     HttpTransport(#[from] hyper_util::client::legacy::Error),
     #[error("ClickHouse response body failed: {0}")]
     HttpBody(#[from] hyper::Error),
@@ -207,7 +215,8 @@ impl ClickHouseStore {
     ) -> Result<Self, StorageError> {
         let mut roots = RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls_config = ClientConfig::builder()
+        let tls_config = ClientConfig::builder_with_provider(Arc::new(ring_crypto_provider()))
+            .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth();
         let client = Client::builder(TokioExecutor::new()).build(TcpConnector {
