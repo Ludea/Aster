@@ -243,9 +243,16 @@ pub struct ApiKeyInfo {
     pub id: Uuid,
     pub project_id: Uuid,
     pub key_prefix: String,
+    pub scope: String,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ApiKeyAuthorization {
+    pub project_id: Uuid,
+    pub scope: String,
 }
 
 #[derive(Clone)]
@@ -360,15 +367,17 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         raw_key: &str,
+        scope: &str,
     ) -> Result<ApiKeyInfo, StorageError> {
         let key_prefix = raw_key.chars().take(16).collect::<String>();
         let key_hash = hash_api_key(raw_key);
         Ok(sqlx::query_as::<_, ApiKeyInfo>(
-            "INSERT INTO api_keys (project_id, key_prefix, key_hash) VALUES ($1, $2, $3) RETURNING id, project_id, key_prefix, created_at, last_used_at, revoked_at",
+            "INSERT INTO api_keys (project_id, key_prefix, key_hash, scope) VALUES ($1, $2, $3, $4) RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
         )
         .bind(project_id)
         .bind(key_prefix)
         .bind(key_hash)
+        .bind(scope)
         .fetch_one(&self.pool)
         .await?)
     }
@@ -384,19 +393,20 @@ impl PostgresStore {
     }
 
     /// Validate a raw API key and atomically update its last-used timestamp.
-    pub async fn authenticate_api_key(&self, raw_key: &str) -> Result<Option<Uuid>, StorageError> {
+    pub async fn authenticate_api_key(
+        &self,
+        raw_key: &str,
+    ) -> Result<Option<ApiKeyAuthorization>, StorageError> {
         let key_hash = hash_api_key(raw_key);
-        let row = sqlx::query_as::<_, (Uuid,)>(
+        Ok(sqlx::query_as::<_, ApiKeyAuthorization>(
             "UPDATE api_keys \
              SET last_used_at = now() \
              WHERE key_hash = $1 AND revoked_at IS NULL \
-             RETURNING project_id",
+             RETURNING project_id, scope",
         )
         .bind(key_hash)
         .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(row.map(|(project_id,)| project_id))
+        .await?)
     }
 }
 
