@@ -615,9 +615,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
               />
-              <GoalList items={analytics.goals} rangeLabel={
+              <GoalList
+                items={analytics.goals}
+                rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
-                } />
+                }
+              />
             </div>
           </>
         ) : (
