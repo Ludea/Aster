@@ -172,3 +172,9 @@ length. For example, a selected seven-day range is compared with the seven calen
 before it. Both ranges use inclusive UTC dates. Percentage changes are displayed alongside
 the current totals; when the previous period has no events, the dashboard displays “New”
 instead of dividing by zero.
+
+
+The dashboard initially displays the first 10 rows for each top list. Its **Load more**
+control requests the next 10 rows using the current date range and the number of rows
+already displayed as the offset. Pagination stops when an endpoint returns fewer than
+10 rows or the API offset limit is reached.
