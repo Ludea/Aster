@@ -503,11 +503,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       inFlight = true;
       try {
         const response = await fetch(`${apiBase}/api/v1/analytics/realtime`, {
-          headers: { Authorization: `Bearer `${projectApiKey}` },
+          headers: { Authorization: "Bearer " + projectApiKey },
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`Analytics API returned HTTP `${response.status}`);
+          throw new Error("Analytics API returned HTTP " + response.status);
         }
         const data = (await response.json()) as RealtimeData;
         setRealtime(data);
