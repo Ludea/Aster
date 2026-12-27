@@ -188,6 +188,8 @@ fn ring_crypto_provider() -> rustls::crypto::CryptoProvider {
 pub enum StorageError {
     #[error("PostgreSQL operation failed: {0}")]
     Postgres(#[from] sqlx::Error),
+    #[error("PostgreSQL migration failed: {0}")]
+    Migration(#[from] sqlx::migrate::MigrateError),
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
