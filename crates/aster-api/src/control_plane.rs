@@ -203,8 +203,8 @@ fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         })
         || labels
-            .iter()
-            .all(|label| label.bytes().all(|byte| byte.is_ascii_digit()))
+            .last()
+            .is_some_and(|label| !label.bytes().any(|byte| byte.is_ascii_lowercase()))
     {
         return Err(ControlPlaneError::Invalid(
             "domain must be a valid public DNS name",
