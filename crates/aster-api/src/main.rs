@@ -14,7 +14,10 @@ use axum::{
     },
     routing::{get, post},
 };
-use control_plane::{create_api_key, create_organization, create_project, list_organizations, list_projects, revoke_api_key};
+use control_plane::{
+    create_api_key, create_organization, create_project, list_organizations, list_projects,
+    revoke_api_key,
+};
 use ingestion::{AppState, ingest_events};
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -67,9 +70,18 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
-        .route("/api/v1/admin/organizations", get(list_organizations).post(create_organization))
-        .route("/api/v1/admin/organizations/{organization_id}/projects", get(list_projects).post(create_project))
-        .route("/api/v1/admin/projects/{project_id}/keys", post(create_api_key))
+        .route(
+            "/api/v1/admin/organizations",
+            get(list_organizations).post(create_organization),
+        )
+        .route(
+            "/api/v1/admin/organizations/{organization_id}/projects",
+            get(list_projects).post(create_project),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/keys",
+            post(create_api_key),
+        )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
