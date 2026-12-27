@@ -125,6 +125,18 @@ Authorization: Bearer <ASTER_ADMIN_TOKEN>
 The response includes each key's ID, visible prefix, scope, creation time, last use and
 revocation time. It never includes the stored hash or plaintext secret.
 
+Rotate an active project key:
+
+```http
+POST /api/v1/admin/projects/<project-id>/keys/<key-id>/rotate
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+```
+
+Rotation is atomic: Aster revokes the selected active key and creates a replacement with
+the same scope. The response contains the new secret exactly once; store it securely before
+closing the response. A key that is already revoked, or does not belong to the project,
+returns `404 Not Found`.
+
 Create a project key:
 
 ```http
