@@ -115,7 +115,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
   }, [apiBase]);
 
   useEffect(() => {
-    if (!apiKey) {
+    if (!projectApiKey) {
       setAnalytics(null);
       setAnalyticsError(null);
       setAnalyticsLoading(false);
@@ -123,7 +123,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
     }
 
     const controller = new AbortController();
-    const headers = { Authorization: `Bearer ${apiKey}` };
+    const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
         headers,
@@ -157,7 +157,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
       });
 
     return () => controller.abort();
-  }, [apiBase, apiKey]);
+  }, [apiBase, projectApiKey]);
 
   const maxPageviews = Math.max(
     1,
@@ -207,7 +207,7 @@ export default function Dashboard({ apiBaseUrl, apiKey }: DashboardProps = {}) {
           <span className="range-label">LAST 30 DAYS</span>
         </div>
 
-        {!apiKey ? (
+        {!projectApiKey ? (
           <div className="analytics-notice">
             <strong>Connect a project</strong>
             <p>
