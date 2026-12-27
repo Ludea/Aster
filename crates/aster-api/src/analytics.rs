@@ -954,7 +954,9 @@ pub async fn top_pages(
     let limit = resolve_limit(query.limit)?;
     let depth = query.depth.unwrap_or(1);
     if !(1..=3).contains(&depth) {
-        return Err(AnalyticsError::Invalid("journey depth must be between 1 and 3"));
+        return Err(AnalyticsError::Invalid(
+            "journey depth must be between 1 and 3",
+        ));
     }
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
