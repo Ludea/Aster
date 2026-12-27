@@ -433,3 +433,74 @@
   outline: 2px solid #80e0bd;
   outline-offset: 2px;
 }
+
+.aster-dashboard .range-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 10px;
+}
+.aster-dashboard .custom-range-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.aster-dashboard .custom-range-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #81919f;
+  font-size: 10px;
+  font-weight: 650;
+}
+.aster-dashboard .custom-range-controls input {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #edf2f7;
+  color-scheme: dark;
+  background: #151d26;
+  font: inherit;
+  font-size: 11px;
+}
+.aster-dashboard .range-apply-button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid #80e0bd;
+  border-radius: 4px;
+  color: #10151c;
+  background: #80e0bd;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aster-dashboard .range-apply-button:focus-visible,
+.aster-dashboard .custom-range-controls input:focus-visible {
+  outline: 2px solid #80e0bd;
+  outline-offset: 2px;
+}
+.aster-dashboard .range-error {
+  margin: 0;
+  color: #f0a2a2;
+  font-size: 11px;
+}
+@media (max-width: 760px) {
+  .aster-dashboard .range-picker {
+    align-items: stretch;
+    width: 100%;
+  }
+  .aster-dashboard .custom-range-controls {
+    width: 100%;
+  }
+  .aster-dashboard .custom-range-controls label {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .aster-dashboard .custom-range-controls input {
+    width: 100%;
+    min-width: 0;
+  }
+}
