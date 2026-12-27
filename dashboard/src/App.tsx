@@ -38,6 +38,17 @@ type TopEvent = {
   visitors: number;
 };
 
+type CampaignMetric = {
+  source: string;
+  medium: string;
+  campaign: string;
+  content: string;
+  term: string;
+  pageviews: number;
+  visitors: number;
+  events: number;
+};
+
 type GoalMetric = {
   id: string;
   name: string;
@@ -54,6 +65,7 @@ type AnalyticsData = {
   topReferrers: TopItem[];
   topEvents: TopEvent[];
   goals: GoalMetric[];
+  campaigns: CampaignMetric[];
 };
 
 function formatCount(value: number): string {
@@ -180,6 +192,38 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Campaigns</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={[item.source, item.medium, item.campaign, item.content, item.term].join(":")}>
+              <span className="rank">{index + 1}</span>
+              <span
+                className="top-value"
+                title={[item.source, item.medium, item.campaign, item.content, item.term].filter(Boolean).join(" / ")}
+              >
+                {item.campaign || item.source || item.medium || "Unlabelled campaign"}
+                <small className="goal-event">
+                  {[item.source, item.medium, item.content, item.term].filter(Boolean).join(" · ")}
+                </small>
+              </span>
+              <span className="top-count">{formatCount(item.visitors)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No UTM campaigns recorded for this period.</p>
       )}
     </section>
   );
@@ -318,8 +362,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
+      getJson<CampaignMetric[]>(`campaigns${query}`),
     ])
-      .then(([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals]) => {
+      .then(([summary, previousSummary, timeseries, topPages, topReferrers, topEvents, goals, campaigns]) => {
         setAnalytics({
           summary,
           previousSummary,
@@ -328,6 +373,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topReferrers,
           topEvents,
           goals,
+          campaigns,
         });
         setPaginationHasMore({
           pages: topPages.length === 10,
@@ -614,6 +660,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
+              />
+              <CampaignList
+                items={analytics.campaigns}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                }
               />
               <GoalList
                 items={analytics.goals}
