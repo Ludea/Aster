@@ -867,13 +867,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     <option value="unknown">Unknown</option>
                   </select>
                 </label>
-                {([
-                  ["browser", "Browser", "Chrome"],
-                  ["os", "Operating system", "Windows"],
-                  ["source", "Referrer source", "example.com"],
-                  ["campaign", "UTM campaign", "spring-launch"],
-                  ["pathname", "Page path", "/pricing"],
-                ] as const).map(([key, label, placeholder]) => (
+                {(
+                  [
+                    ["browser", "Browser", "Chrome"],
+                    ["os", "Operating system", "Windows"],
+                    ["source", "Referrer source", "example.com"],
+                    ["campaign", "UTM campaign", "spring-launch"],
+                    ["pathname", "Page path", "/pricing"],
+                  ] as const
+                ).map(([key, label, placeholder]) => (
                   <label key={key}>
                     {label}
                     <input
