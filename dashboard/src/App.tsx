@@ -29,6 +29,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type SessionPageMetric = {
+  value: string;
+  visits: number;
+  visitors: number;
+};
+
 type TopItem = {
   value: string;
   pageviews: number;
@@ -69,6 +75,8 @@ type AnalyticsData = {
   topEvents: TopEvent[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
+  entryPages: SessionPageMetric[];
+  exitPages: SessionPageMetric[];
 };
 
 function formatCount(value: number): string {
@@ -214,6 +222,40 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function SessionPageList({
+  title,
+  items,
+  rangeLabel,
+}: {
+  title: string;
+  items: SessionPageMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>{title}</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.visits)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No session page data for this period.</p>
       )}
     </section>
   );
@@ -387,6 +429,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
+      getJson<SessionPageMetric[]>(`entry-pages${query}`),
+      getJson<SessionPageMetric[]>(`exit-pages${query}`),
     ])
       .then(
         ([
@@ -716,6 +760,20 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
+              />
+              <SessionPageList
+                title="Entry pages"
+                items={analytics.entryPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                }
+              />
+              <SessionPageList
+                title="Exit pages"
+                items={analytics.exitPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – `${customRange.to}` : `Last `${rangeDays} days`
+                }
               />
               <CampaignList
                 items={analytics.campaigns}
