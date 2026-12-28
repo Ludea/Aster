@@ -56,8 +56,14 @@ impl IntoResponse for OrganizationApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication required"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "organization permission denied"),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
-            Self::EmailUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "invitation email is not configured"),
-            Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "organization operation failed"),
+            Self::EmailUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "invitation email is not configured",
+            ),
+            Self::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "organization operation failed",
+            ),
             Self::Storage(error) => {
                 tracing::error!(%error, "organization operation failed");
                 (
@@ -116,7 +122,11 @@ pub async fn create_invitation(
 ) -> Result<(StatusCode, Json<aster_storage::OrganizationInvitation>), OrganizationApiError> {
     let actor = require_user(&state, &headers).await?;
     let email = input.email.trim().to_ascii_lowercase();
-    if email.len() > 320 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
+    if email.len() > 320
+        || !email.contains('@')
+        || email.starts_with('@')
+        || email.ends_with('@')
+    {
         return Err(OrganizationApiError::Invalid(
             "a valid email address is required",
         ));
@@ -301,15 +311,21 @@ pub async fn create_organization(
     let name = input.name.trim();
     let slug = input.slug.trim();
     if name.is_empty() || name.len() > 120 {
-        return Err(OrganizationApiError::Invalid("name must contain 1 to 120 bytes"));
+        return Err(OrganizationApiError::Invalid(
+            "name must contain 1 to 120 bytes",
+        ));
     }
     if slug.is_empty()
         || slug.len() > 63
-        || !slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || !slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         || slug.starts_with('-')
         || slug.ends_with('-')
     {
-        return Err(OrganizationApiError::Invalid("slug must be 1 to 63 lowercase ASCII letters, digits, or hyphens"));
+        return Err(OrganizationApiError::Invalid(
+            "slug must be 1 to 63 lowercase ASCII letters, digits, or hyphens",
+        ));
     }
     let organization = state
         .postgres
@@ -325,10 +341,15 @@ pub async fn list_projects(
 ) -> Result<Json<Vec<aster_storage::Project>>, OrganizationApiError> {
     let user_id = require_user(&state, &headers).await?;
     let memberships = state.postgres.list_user_organizations(user_id).await?;
-    if !memberships.iter().any(|membership| membership.organization_id == organization_id) {
+    if !memberships
+        .iter()
+        .any(|membership| membership.organization_id == organization_id)
+    {
         return Err(OrganizationApiError::Forbidden);
     }
-    Ok(Json(state.postgres.list_projects(organization_id).await?))
+    Ok(Json(
+        state.postgres.list_projects(organization_id).await?,
+    ))
 }
 
 pub async fn create_project(
@@ -340,15 +361,21 @@ pub async fn create_project(
     let user_id = require_user(&state, &headers).await?;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 120 {
-        return Err(OrganizationApiError::Invalid("project name must contain 1 to 120 bytes"));
+        return Err(OrganizationApiError::Invalid(
+            "project name must contain 1 to 120 bytes",
+        ));
     }
     let platform = input.platform.as_deref().unwrap_or("web");
     if !matches!(platform, "web" | "native" | "server") {
-        return Err(OrganizationApiError::Invalid("platform must be web, native, or server"));
+        return Err(OrganizationApiError::Invalid(
+            "platform must be web, native, or server",
+        ));
     }
     let timezone = input.timezone.as_deref().unwrap_or("UTC");
     if timezone.parse::<chrono_tz::Tz>().is_err() {
-        return Err(OrganizationApiError::Invalid("timezone must be a valid IANA timezone"));
+        return Err(OrganizationApiError::Invalid(
+            "timezone must be a valid IANA timezone",
+        ));
     }
     let project = state
         .postgres
