@@ -521,9 +521,9 @@ impl PostgresStore {
         spike: bool,
     ) -> Result<(), StorageError> {
         let query = if spike {
-            "UPDATE project_alert_settings SET last_spike_notified_at = NULL WHERE project_id = $1 AND last_spike_notified_at >= now() - INTERVAL '1 minute'"
+            "UPDATE project_alert_settings SET last_spike_notified_at = NULL WHERE project_id = $1"
         } else {
-            "UPDATE project_alert_settings SET last_drop_notified_at = NULL WHERE project_id = $1 AND last_drop_notified_at >= now() - INTERVAL '1 minute'"
+            "UPDATE project_alert_settings SET last_drop_notified_at = NULL WHERE project_id = $1"
         };
         sqlx::query(query).bind(project_id).execute(&self.pool).await?;
         Ok(())
