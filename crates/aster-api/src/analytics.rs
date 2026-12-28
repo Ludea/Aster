@@ -3342,8 +3342,15 @@ mod tests {
 
     #[test]
     fn top_page_and_referrer_reports_calculate_share_before_pagination() {
-        for query in [TOP_PAGES_QUERY, TOP_REFERRERS_QUERY] {
+        for query in [
+            TOP_PAGES_QUERY,
+            TOP_REFERRERS_QUERY,
+            REALTIME_PAGES_QUERY,
+            REALTIME_SOURCES_QUERY,
+        ] {
             assert!(query.contains("round(count() / sum(count()) OVER () * 100, 1) AS share"));
+        }
+        for query in [TOP_PAGES_QUERY, TOP_REFERRERS_QUERY] {
             assert!(query.contains("LIMIT {limit:UInt8} OFFSET {offset:UInt32}"));
         }
     }
