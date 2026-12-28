@@ -6,7 +6,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header::ORIGIN},
+    http::{HeaderMap, StatusCode, header::{ACCEPT, ORIGIN}},
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
@@ -138,11 +138,28 @@ fn validate_protocol(
                 .get("_meta")
                 .and_then(|meta| meta.get("io.modelcontextprotocol/protocolVersion"))
                 .and_then(Value::as_str);
-            if metadata_version != Some(CURRENT_PROTOCOL_VERSION) {
+            if metadata_version != Some(CURRENT_PROTOCOL_VERSION)
+                || params
+                    .get("_meta")
+                    .and_then(|meta| meta.get("io.modelcontextprotocol/clientCapabilities"))
+                    .and_then(Value::as_object)
+                    .is_none()
+            {
                 return Err((
                     StatusCode::BAD_REQUEST,
                     -32020,
                     "MCP-Protocol-Version does not match request metadata".to_owned(),
+                ));
+            }
+            let accept = headers
+                .get(ACCEPT)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default();
+            if !accept.contains("application/json") || !accept.contains("text/event-stream") {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    -32020,
+                    "Accept must include application/json and text/event-stream".to_owned(),
                 ));
             }
             let method_header = headers
@@ -262,7 +279,7 @@ fn tools() -> Vec<Value> {
         ("file_downloads", "Get file download reports."),
         ("form_submissions", "Get form submission reports."),
         ("content_performance", "Get content impressions, clicks and click-through rates."),
-        ("search_console", "Get Google Search Console queries, pages, countries or devices with clicks, impressions, CTR and average position.")
+        ("search_console", "Get Google Search Console queries, pages, countries or devices with clicks, impressions, CTR and average position."),
     ];
 
     definitions
@@ -271,7 +288,16 @@ fn tools() -> Vec<Value> {
             json!({
                 "name": name,
                 "description": description,
-                "inputSchema": query_schema.clone()
+                "inputSchema": if name == "funnel" {
+                    json!({
+                        "type": "object",
+                        "properties": query_schema["properties"],
+                        "required": ["steps"],
+                        "additionalProperties": false
+                    })
+                } else {
+                    query_schema.clone()
+                }
             })
         })
         .collect()
