@@ -452,7 +452,10 @@ export class AsterClient {
 
   recordPageDuration() {
     if (!this.pageviewActive || !this.activePageContext) return;
-    const durationSeconds = Math.min(86_400, Math.floor((Date.now() - this.pageStartedAt) / 1_000));
+    const durationSeconds = Math.min(
+      86_400,
+      Math.floor((Date.now() - this.pageStartedAt) / 1_000),
+    );
     const pageContext = this.activePageContext;
     this.pageviewActive = false;
     this.activePageContext = null;
