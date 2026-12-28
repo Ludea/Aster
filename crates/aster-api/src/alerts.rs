@@ -21,8 +21,8 @@ SELECT
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
-  AND occurred_at >= toDateTime({from:String})
-  AND occurred_at < toDateTime({to:String})
+  AND occurred_at >= toDateTime({from:String}, 'UTC')
+  AND occurred_at < toDateTime({to:String}, 'UTC')
 FORMAT JSONEachRow
 "#;
 
@@ -32,8 +32,8 @@ FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND event_name = 'pageview'
-  AND occurred_at >= toDateTime({from:String})
-  AND occurred_at < toDateTime({to:String})
+  AND occurred_at >= toDateTime({from:String}, 'UTC')
+  AND occurred_at < toDateTime({to:String}, 'UTC')
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
 LIMIT 5
