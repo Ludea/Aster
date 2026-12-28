@@ -42,7 +42,7 @@ Example:
 />
 ```
 
-When `sites` is omitted, the original single-site props and build-time environment variables continue to work. A share-link URL remains bound to its original site context and does not display the site selector. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
+When `sites` is omitted, the original single-site props and build-time environment variables continue to work. Share links remain project-scoped: the dashboard includes the selected site's stable ID in the URL so the host can resolve that site's API origin, and the selector is hidden in shared view. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
 
 ## Lucle host configuration
 
@@ -77,7 +77,17 @@ Add a type declaration in Lucle, for example `web/src/types/aster.d.ts`:
 ```ts
 declare module "aster/Dashboard" {
   import type { ComponentType } from "react";
-  const Dashboard: ComponentType<{ apiBaseUrl?: string; analyticsKey?: string }>;
+  type DashboardSite = {
+    id: string;
+    name: string;
+    apiBaseUrl?: string;
+    analyticsKey: string;
+  };
+  const Dashboard: ComponentType<{
+    apiBaseUrl?: string;
+    analyticsKey?: string;
+    sites?: DashboardSite[];
+  }>;
   export default Dashboard;
 }
 ```
