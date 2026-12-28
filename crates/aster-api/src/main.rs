@@ -6,6 +6,7 @@ mod ingestion;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities, countries,
+    funnel_comparison,
     create_annotation, create_goal_definition, create_saved_funnel, create_saved_segment,
     create_share_link, delete_annotation, delete_goal_definition, delete_saved_funnel,
     delete_saved_segment, devices, entry_pages, exit_pages, funnel, goal_definitions, goals,
@@ -177,6 +178,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/v1/analytics/journeys", get(journeys))
         .route("/api/v1/analytics/funnel", get(funnel))
+        .route("/api/v1/analytics/funnel/compare", get(funnel_comparison))
         .route(
             "/api/v1/admin/organizations",
             get(list_organizations).post(create_organization),
