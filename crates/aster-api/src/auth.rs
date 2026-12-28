@@ -325,7 +325,7 @@ async fn load_oidc_jwks(
         return Ok(document.clone());
     }
 
-    let document = http.fetch_oidc_json(&metadata.jwks_uri).await?;
+    let document: serde_json::Value = http.fetch_oidc_json(&metadata.jwks_uri).await?;
     entries.insert(
         cache_key,
         (Instant::now() + OIDC_JWKS_CACHE_TTL, document.clone()),
@@ -621,41 +621,37 @@ async fn oidc_callback_inner(
         }
     };
     let now = Utc::now().timestamp();
-    let claims = match verify_oidc_id_token(
-        &tokens.id_token,
-        &settings,
-        &transaction.nonce,
-        &jwks,
-        now,
-    ) {
-        Ok(claims) => claims,
-        Err("no matching ES256 signing key") => {
-            let refreshed = match refresh_oidc_jwks(&metadata, &http).await {
-                Ok(jwks) => jwks,
-                Err(_) => {
-                    tracing::error!("failed to refresh rotated OIDC signing keys");
-                    return StatusCode::BAD_GATEWAY.into_response();
-                }
-            };
-            match verify_oidc_id_token(
-                &tokens.id_token,
-                &settings,
-                &transaction.nonce,
-                &refreshed,
-                now,
-            ) {
-                Ok(claims) => claims,
-                Err(reason) => {
-                    tracing::warn!(reason, "OIDC ID token rejected after JWKS refresh");
-                    return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
+    let claims =
+        match verify_oidc_id_token(&tokens.id_token, &settings, &transaction.nonce, &jwks, now) {
+            Ok(claims) => claims,
+            Err("no matching ES256 signing key") => {
+                let refreshed = match refresh_oidc_jwks(&metadata, &http).await {
+                    Ok(jwks) => jwks,
+                    Err(_) => {
+                        tracing::error!("failed to refresh rotated OIDC signing keys");
+                        return StatusCode::BAD_GATEWAY.into_response();
+                    }
+                };
+                match verify_oidc_id_token(
+                    &tokens.id_token,
+                    &settings,
+                    &transaction.nonce,
+                    &refreshed,
+                    now,
+                ) {
+                    Ok(claims) => claims,
+                    Err(reason) => {
+                        tracing::warn!(reason, "OIDC ID token rejected after JWKS refresh");
+                        return (StatusCode::UNAUTHORIZED, "OIDC authentication failed")
+                            .into_response();
+                    }
                 }
             }
-        }
-        Err(reason) => {
-            tracing::warn!(reason, "OIDC ID token rejected");
-            return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
-        }
-    };
+            Err(reason) => {
+                tracing::warn!(reason, "OIDC ID token rejected");
+                return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
+            }
+        };
 
     let user = match state
         .postgres
