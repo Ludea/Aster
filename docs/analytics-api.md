@@ -269,3 +269,13 @@ timeseries, pages, referrers, events, campaigns, goals, entry/exit pages,
 devices, browsers, operating systems, countries, regions, cities and custom
 properties. Paginated tables include only the rows currently loaded in the
 dashboard.
+
+
+## User journeys
+
+`GET /api/v1/analytics/journeys?pathname=/pricing&direction=forward` shows
+the page paths viewed immediately before or after a selected page in the same
+session. Set `direction=backward` to explore preceding pages; the default is
+`forward`. The optional `depth` parameter accepts 1–3 pages and defaults to 1.
+Results include visits and approximate unique visitors, and accept the standard
+date, device, browser, source, campaign, country and region filters.
