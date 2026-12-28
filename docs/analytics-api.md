@@ -289,3 +289,14 @@ captures this report only when the integrator explicitly configures
 `searchParams` (for example, `searchParams: ["q"]`). Terms are not collected
 by default because search queries can contain personal data. The endpoint
 accepts the standard date range and report filters.
+
+
+## AI assistant referrals
+
+`GET /api/v1/analytics/ai-traffic` reports pageviews and approximate unique
+visitors referred by recognized AI assistant domains, including ChatGPT,
+Claude, Perplexity, Gemini, Copilot, Poe, and others. Subdomains are matched
+against the configured domain suffixes. The endpoint accepts the standard
+date range and report filters. This report relies on browser referrer data;
+direct visits and referrers hidden by browsers or privacy tools are not
+attributed.
