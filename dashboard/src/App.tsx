@@ -1142,6 +1142,7 @@ function AllSitesOverview({
 
   useEffect(() => {
     const controller = new AbortController();
+    setRows([]);
     setLoading(true);
     Promise.all(
       sites.map(async (site): Promise<SiteOverviewRow> => {
