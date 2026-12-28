@@ -525,7 +525,10 @@ impl PostgresStore {
         } else {
             "UPDATE project_alert_settings SET last_drop_notified_at = NULL WHERE project_id = $1"
         };
-        sqlx::query(query).bind(project_id).execute(&self.pool).await?;
+        sqlx::query(query)
+            .bind(project_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
