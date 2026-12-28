@@ -470,23 +470,41 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, occurred_at FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
 
-fn build_funnel_query(step_count: usize) -> String {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FunnelMode {
+    Sequential,
+    Flexible,
+    Strict,
+}
+
+fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
     let mut sql = String::from(FUNNEL_QUERY_PREFIX);
     for index in 0..step_count {
         let current = index + 1;
         if index == 0 {
             sql.push_str(&format!(
-                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at FROM filtered_events WHERE event_name = {{step_{index}:String}} GROUP BY session_id)"
+                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at, min(event_index) AS event_index, min(occurred_at) AS first_occurred_at FROM filtered_events WHERE event_name = {{step_{index}:String}} GROUP BY session_id)"
             ));
-        } else {
-            let previous = current - 1;
-            sql.push_str(&format!(
-                ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND candidate.occurred_at > previous.occurred_at GROUP BY candidate.session_id)"
-            ));
+            continue;
         }
+
+        let previous = if mode == FunnelMode::Flexible && index == step_count - 1 {
+            1
+        } else {
+            current - 1
+        };
+        let order_condition = if mode == FunnelMode::Strict {
+            "candidate.event_index = previous.event_index + 1"
+        } else {
+            "candidate.event_index > previous.event_index"
+        };
+        sql.push_str(&format!(
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND {order_condition} AND toDate(candidate.occurred_at) = toDate(previous.first_occurred_at) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+        ));
     }
+
     for index in 0..step_count {
         if index > 0 {
             sql.push_str(" UNION ALL ");
@@ -704,6 +722,7 @@ pub struct AnalyticsQuery {
     direction: Option<String>,
     depth: Option<u8>,
     steps: Option<String>,
+    mode: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -724,24 +743,30 @@ pub async fn funnel(
         .as_deref()
         .ok_or(AnalyticsError::Invalid("steps is required"))?;
     let steps = raw_steps.split(',').map(str::trim).collect::<Vec<_>>();
-    if !(2..=5).contains(&steps.len())
+    if !(2..=8).contains(&steps.len())
         || steps.iter().any(|step| step.is_empty() || step.len() > 100)
     {
         return Err(AnalyticsError::Invalid(
-            "funnel requires 2 to 5 non-empty event names of at most 100 bytes",
+            "funnel requires 2 to 8 non-empty event names of at most 100 bytes",
         ));
     }
+    let mode = match query.mode.as_deref().unwrap_or("sequential") {
+        "sequential" => FunnelMode::Sequential,
+        "flexible" => FunnelMode::Flexible,
+        "strict" => FunnelMode::Strict,
+        _ => return Err(AnalyticsError::Invalid("funnel mode must be sequential, flexible or strict")),
+    };
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
-    let names = ["step_0", "step_1", "step_2", "step_3", "step_4"];
+    let names = ["step_0", "step_1", "step_2", "step_3", "step_4", "step_5", "step_6", "step_7"];
     for (index, step) in steps.iter().enumerate() {
         parameters.push((names[index], *step));
     }
-    let sql = build_funnel_query(steps.len());
+    let sql = build_funnel_query(steps.len(), mode);
     Ok(Json(state.clickhouse.query_json(&sql, &parameters).await?))
 }
 
@@ -2031,6 +2056,22 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn funnel_modes_build_the_expected_step_constraints() {
+        let sequential = build_funnel_query(3, FunnelMode::Sequential);
+        assert!(sequential.contains("candidate.event_index > previous.event_index"));
+        assert!(sequential.contains("INNER JOIN step_2 AS previous"));
+
+        let strict = build_funnel_query(3, FunnelMode::Strict);
+        assert!(strict.contains("candidate.event_index = previous.event_index + 1"));
+
+        let flexible = build_funnel_query(4, FunnelMode::Flexible);
+        assert!(flexible.contains("INNER JOIN step_1 AS previous"));
+        assert!(flexible.contains("step_4 AS"));
+        assert!(flexible.contains("step_3 AS"));
+        assert!(flexible.contains("candidate.event_index > previous.event_index"));
+    }
 
     #[test]
     fn channels_query_classifies_utm_and_referrer_sources() {
