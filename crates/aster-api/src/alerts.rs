@@ -184,7 +184,6 @@ async fn evaluate_scheduled_reports(
     Ok(())
 }
 
-
 fn weekly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
     if today.weekday() != Weekday::Mon {
         return None;
