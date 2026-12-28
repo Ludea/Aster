@@ -2432,9 +2432,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                     {analytics.timeseries.map((point) => {
                       const height = Math.max(3, (point.pageviews / maxPageviews) * 100);
                       const date = new Date(
-                        chartGranularity === "hour"
-                          ? `${point.date.replace(" ", "T")}Z`
-                          : `${point.date}T00:00:00Z`,
+                        chartGranularity === "hour" ? point.date : `${point.date}T00:00:00Z`,
                       );
                       const label =
                         chartGranularity === "hour"
@@ -2442,7 +2440,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                               month: "short",
                               day: "numeric",
                               hour: "2-digit",
-                              timeZone: "UTC",
+                              timeZone: projectTimezone,
                             })
                           : date.toLocaleDateString(undefined, {
                               month: "short",
