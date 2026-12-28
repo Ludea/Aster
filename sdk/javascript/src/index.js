@@ -178,6 +178,9 @@ export class AsterClient {
     this.contentObserver = null;
     this.contentImpressions = new WeakSet();
     this.pageviewActive = false;
+    this.pageStartedAt = 0;
+    this.activePageContext = null;
+    this.hasPageview = false;
     this.scrollDepths = new Set();
     this.queue = [];
     this.inFlightCount = 0;
@@ -185,11 +188,16 @@ export class AsterClient {
     this.destroyed = false;
 
     this.handlePageHide = () => {
+      this.recordPageDuration();
       this.flush().catch((error) => this.reportError(error));
     };
     this.handleVisibilityChange = () => {
       if (globalThis.document?.visibilityState === "hidden") {
         this.handlePageHide();
+      } else if (this.hasPageview && !this.pageviewActive) {
+        this.pageviewActive = true;
+        this.pageStartedAt = Date.now();
+        this.activePageContext = this.contextProvider() || {};
       }
     };
 
@@ -383,7 +391,7 @@ export class AsterClient {
     for (const block of blocks) this.contentObserver.observe(block);
   }
 
-  track(eventName, properties = {}) {
+  track(eventName, properties = {}, contextOverride = null) {
     if (this.destroyed) {
       throw new Error("Aster client has been destroyed");
     }
@@ -401,7 +409,7 @@ export class AsterClient {
     }
     this.lastActivityAt = now;
 
-    const context = this.contextProvider() || {};
+    const context = contextOverride || this.contextProvider() || {};
     for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
       if (typeof context[key] === "string" && context[key].trim() !== "") {
         this.campaignContext[key] = context[key];
@@ -442,8 +450,26 @@ export class AsterClient {
     }
   }
 
+  recordPageDuration() {
+    if (!this.pageviewActive || !this.activePageContext) return;
+    const durationSeconds = Math.min(86_400, Math.floor((Date.now() - this.pageStartedAt) / 1_000));
+    const pageContext = this.activePageContext;
+    this.pageviewActive = false;
+    this.activePageContext = null;
+    if (durationSeconds < 1) return;
+    try {
+      this.track("Time on Page", { duration_seconds: durationSeconds }, pageContext);
+    } catch (error) {
+      this.reportError(error);
+    }
+  }
+
   pageview(properties = {}) {
+    this.recordPageDuration();
     this.pageviewActive = true;
+    this.pageStartedAt = Date.now();
+    this.activePageContext = this.contextProvider() || {};
+    this.hasPageview = true;
     this.scrollDepths.clear();
     let pageProperties = properties;
     if (this.queryParams.length > 0) {
@@ -460,7 +486,7 @@ export class AsterClient {
         pageProperties = { ...properties, url_query: urlQuery };
       }
     }
-    const eventId = this.track("pageview", pageProperties);
+    const eventId = this.track("pageview", pageProperties, this.activePageContext);
     if (this.autoCapture) this.observeContentBlocks();
     if (this.autoCapture && this.searchParams.length > 0) {
       const search = new URLSearchParams(globalThis.location?.search || "");
@@ -542,6 +568,7 @@ export class AsterClient {
     if (this.destroyed) {
       return;
     }
+    this.recordPageDuration();
     this.destroyed = true;
     if (this.flushTimer !== undefined) {
       globalThis.clearInterval(this.flushTimer);
