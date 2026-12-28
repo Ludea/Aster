@@ -1181,8 +1181,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
         return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
       })();
-    const selectedFrom = new Date(dateRange.from + "T00:00:00Z");
-    const selectedTo = new Date(dateRange.to + "T00:00:00Z");
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
@@ -1580,8 +1578,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       setFunnelError("Enter between 2 and 8 event names (maximum 100 characters each).");
       return;
     }
-    const selectedFrom = new Date(analyticsDateRange.from + "T00:00:00Z");
-    const selectedTo = new Date(analyticsDateRange.to + "T00:00:00Z");
     const comparisonRange = comparisonDateRange(
       analyticsDateRange.from,
       analyticsDateRange.to,
