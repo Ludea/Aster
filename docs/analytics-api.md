@@ -363,10 +363,12 @@ only once. It is stored as a SHA-256 hash, can be listed and revoked through
 the same endpoint family, and grants read-only access to that project until
 expiry or revocation.
 
-The dashboard's **Share dashboard** action creates a 30-day link and copies it
-to the clipboard when browser permissions allow. The token is carried in the
-`share` query parameter and is used only for analytics reads; it cannot ingest
-events or create further share links. Treat the URL as a bearer secret.
+The optional `name` field labels a link in the management list (1–80
+bytes; defaults to `Shared dashboard`). The dashboard lets users choose a
+name and an expiration from 1, 7, 30, 90, 180 or 365 days before creating a
+link. The token is carried in the `share` query parameter and is used only
+for analytics reads; it cannot ingest events or create further share links.
+Treat the URL as a bearer secret.
 
 
 ## Analytics annotations

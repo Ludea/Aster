@@ -668,7 +668,50 @@
   outline: 2px solid #80e0bd;
   outline-offset: 2px;
 }
-.aster-dashboard .share-link-panel {
+.aster-dashboard .share-link-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.aster-dashboard .share-link-options label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted, #777);
+  font-size: 0.8rem;
+}
+
+.aster-dashboard .share-link-options input,
+.aster-dashboard .share-link-options select {
+  min-width: 180px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: inherit;
+  background: var(--surface, transparent);
+  font: inherit;
+}
+
+.aster-dashboard .share-link-options select {
+  min-width: 130px;
+}
+
+@media (max-width: 560px) {
+  .aster-dashboard .share-link-options {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .aster-dashboard .share-link-options input,
+  .aster-dashboard .share-link-options select {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+.share-link-panel {
   display: grid;
   gap: 8px;
   padding: 12px 20px;
