@@ -872,7 +872,6 @@ pub async fn funnel(
     ))
 }
 
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FunnelComparisonQuery {
@@ -949,7 +948,9 @@ pub async fn funnel_comparison(
     ))?;
 
     if current_from > current_to || compare_from > compare_to {
-        return Err(AnalyticsError::Invalid("funnel comparison date ranges are invalid"));
+        return Err(AnalyticsError::Invalid(
+            "funnel comparison date ranges are invalid",
+        ));
     }
 
     let mut current_query = query.analytics_query();
@@ -960,20 +961,12 @@ pub async fn funnel_comparison(
     comparison_query.from = Some(compare_from);
     comparison_query.to = Some(compare_to);
 
-    let current = funnel(
-        State(state.clone()),
-        headers.clone(),
-        Query(current_query),
-    )
-    .await?
-    .0;
-    let comparison = funnel(
-        State(state),
-        headers,
-        Query(comparison_query),
-    )
-    .await?
-    .0;
+    let current = funnel(State(state.clone()), headers.clone(), Query(current_query))
+        .await?
+        .0;
+    let comparison = funnel(State(state), headers, Query(comparison_query))
+        .await?
+        .0;
 
     Ok(Json(FunnelComparison {
         current,
