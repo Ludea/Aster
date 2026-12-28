@@ -23,10 +23,22 @@ use tokio::sync::RwLock;
 use url::Url;
 use uuid::Uuid;
 
-fn origin_is_allowed(origin: &str, allowed_origins: &[String]) -> bool {
-    allowed_origins
-        .iter()
-        .any(|configured| configured.trim_end_matches('/') == origin)
+fn origin_from_url(value: &str) -> Option<String> {
+    let url = Url::parse(value).ok()?;
+    let host = url.host()?;
+    let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
+    Some(format!("{}://{}{}", url.scheme(), host, port))
+}
+
+fn origin_is_allowed(
+    origin: &str,
+    allowed_origins: &[String],
+    api_origin: Option<&str>,
+) -> bool {
+    api_origin == Some(origin)
+        || allowed_origins
+            .iter()
+            .any(|configured| configured.trim_end_matches('/') == origin)
 }
 
 /// Reject cross-origin state-changing requests carrying a browser session
@@ -60,7 +72,11 @@ pub(crate) async fn enforce_session_origin(
     }
 
     if let Some(origin) = request.headers().get(ORIGIN).and_then(|value| value.to_str().ok()) {
-        if !origin_is_allowed(origin, &state.allowed_origins) {
+        let api_origin = state
+            .oidc
+            .as_ref()
+            .and_then(|settings| origin_from_url(&settings.redirect_uri));
+        if !origin_is_allowed(origin, &state.allowed_origins, api_origin.as_deref()) {
             return StatusCode::FORBIDDEN.into_response();
         }
     }
@@ -527,7 +543,11 @@ fn safe_return_path(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
-fn safe_return_url(value: &str, allowed_origins: &[String]) -> bool {
+fn safe_return_url(
+    value: &str,
+    allowed_origins: &[String],
+    api_origin: Option<&str>,
+) -> bool {
     if safe_return_path(value) {
         return true;
     }
@@ -551,9 +571,7 @@ fn safe_return_url(value: &str, allowed_origins: &[String]) -> bool {
         .map(|port| format!(":{port}"))
         .unwrap_or_default();
     let origin = format!("{}://{}{}", url.scheme(), host, port);
-    allowed_origins
-        .iter()
-        .any(|allowed| allowed.trim_end_matches('/') == origin)
+    origin_is_allowed(&origin, allowed_origins, api_origin)
 }
 
 pub(crate) async fn oidc_login(
@@ -595,7 +613,10 @@ pub(crate) async fn oidc_login(
     let return_to = query
         .return_to
         .as_deref()
-        .filter(|value| safe_return_url(value, &state.allowed_origins))
+        .filter(|value| {
+            let api_origin = origin_from_url(&settings.redirect_uri);
+            safe_return_url(value, &state.allowed_origins, api_origin.as_deref())
+        })
         .unwrap_or("/");
     let return_cookie = format!(
         "aster_return_to={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
@@ -1126,10 +1147,23 @@ mod tests {
             "https://dashboard.example.test/".to_owned(),
             "tauri://localhost".to_owned(),
         ];
-        assert!(origin_is_allowed("https://dashboard.example.test", &allowed));
-        assert!(origin_is_allowed("tauri://localhost", &allowed));
-        assert!(!origin_is_allowed("https://dashboard.example.test.evil", &allowed));
-        assert!(!origin_is_allowed("null", &allowed));
+        assert!(origin_is_allowed(
+            "https://dashboard.example.test",
+            &allowed,
+            None
+        ));
+        assert!(origin_is_allowed("tauri://localhost", &allowed, None));
+        assert!(origin_is_allowed(
+            "https://api.example.test",
+            &[],
+            Some("https://api.example.test")
+        ));
+        assert!(!origin_is_allowed(
+            "https://dashboard.example.test.evil",
+            &allowed,
+            None
+        ));
+        assert!(!origin_is_allowed("null", &allowed, None));
     }
 
     #[test]
@@ -1137,16 +1171,23 @@ mod tests {
         let allowed = vec!["https://dashboard.example.test".to_owned()];
         assert!(safe_return_url(
             "https://dashboard.example.test/projects?tab=overview",
-            &allowed
+            &allowed,
+            None
         ));
-        assert!(!safe_return_url("https://evil.example/projects", &allowed));
+        assert!(!safe_return_url(
+            "https://evil.example/projects",
+            &allowed,
+            None
+        ));
         assert!(!safe_return_url(
             "https://user@dashboard.example.test/projects",
-            &allowed
+            &allowed,
+            None
         ));
         assert!(!safe_return_url(
             "https://dashboard.example.test/projects#fragment",
-            &allowed
+            &allowed,
+            None
         ));
     }
 
