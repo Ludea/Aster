@@ -501,7 +501,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND {order_condition} AND toDate(candidate.occurred_at) = toDate(previous.first_occurred_at) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
