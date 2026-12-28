@@ -5,6 +5,7 @@ mod control_plane;
 mod geoip;
 mod ingestion;
 mod mcp;
+mod organizations;
 mod search_console;
 
 use analytics::{
@@ -30,7 +31,7 @@ use axum::{
         HeaderValue, Method,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
@@ -151,6 +152,27 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/auth/me", get(auth::oidc_me))
         .route("/api/v1/auth/oidc/callback", get(auth::oidc_callback))
         .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
+        .route(
+            "/api/v1/organizations/{organization_id}/members",
+            get(organizations::list_members),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/invitations",
+            get(organizations::list_invitations).post(organizations::create_invitation),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/invitations/{invitation_id}",
+            delete(organizations::revoke_invitation),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/members/{user_id}",
+            patch(organizations::update_member_role).delete(organizations::remove_member),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/transfer-ownership",
+            post(organizations::transfer_ownership),
+        )
+        .route("/api/v1/invitations/accept", post(organizations::accept_invitation))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
         .route(
