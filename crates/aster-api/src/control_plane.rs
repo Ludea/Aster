@@ -17,6 +17,8 @@ pub struct UpdateProjectAlertSettings {
     drop_enabled: bool,
     drop_threshold: i32,
     webhook_url: Option<String>,
+    weekly_report_enabled: Option<bool>,
+    monthly_report_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -452,14 +454,21 @@ pub async fn update_project_alert_settings(
         ));
     }
 
+    let existing = state.postgres.project_alert_settings(project_id).await?;
     let webhook_url = input
         .webhook_url
         .as_deref()
         .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if (input.spike_enabled || input.drop_enabled) && webhook_url.is_none() {
+        .filter(|value| !value.is_empty())
+        .or(existing.webhook_url.as_deref());
+    if (input.spike_enabled
+        || input.drop_enabled
+        || input.weekly_report_enabled == Some(true)
+        || input.monthly_report_enabled == Some(true))
+        && webhook_url.is_none()
+    {
         return Err(ControlPlaneError::Invalid(
-            "a Slack incoming webhook URL is required when alerts are enabled",
+            "a Slack incoming webhook URL is required when alerts or scheduled reports are enabled",
         ));
     }
     if let Some(url) = webhook_url
@@ -478,14 +487,16 @@ pub async fn update_project_alert_settings(
     Ok(Json(
         state
             .postgres
-            .update_project_alert_settings(
+            .update_project_alert_settings(aster_storage::ProjectAlertSettingsInput {
                 project_id,
-                input.spike_enabled,
-                input.spike_threshold,
-                input.drop_enabled,
-                input.drop_threshold,
+                spike_enabled: input.spike_enabled,
+                spike_threshold: input.spike_threshold,
+                drop_enabled: input.drop_enabled,
+                drop_threshold: input.drop_threshold,
                 webhook_url,
-            )
+                weekly_report_enabled: input.weekly_report_enabled,
+                monthly_report_enabled: input.monthly_report_enabled,
+            })
             .await?,
     ))
 }

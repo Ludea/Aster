@@ -1,4 +1,5 @@
 use crate::ingestion::AppState;
+use chrono::{Datelike, Duration as ChronoDuration, NaiveDate, Timelike, Utc, Weekday};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -12,6 +13,32 @@ WHERE project_id = {project_id:UUID}
 FORMAT JSONEachRow
 "#;
 
+const REPORT_SUMMARY_QUERY: &str = r#"
+SELECT
+    countIf(event_name = 'pageview') AS pageviews,
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
+    count() AS events
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND occurred_at >= toDateTime({from:String}, 'UTC')
+  AND occurred_at < toDateTime({to:String}, 'UTC')
+FORMAT JSONEachRow
+"#;
+
+const REPORT_TOP_PAGES_QUERY: &str = r#"
+SELECT pathname AS value, count() AS pageviews
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND event_name = 'pageview'
+  AND occurred_at >= toDateTime({from:String}, 'UTC')
+  AND occurred_at < toDateTime({to:String}, 'UTC')
+GROUP BY pathname
+ORDER BY pageviews DESC, value ASC
+LIMIT 5
+FORMAT JSONEachRow
+"#;
 const DROP_QUERY: &str = r#"
 SELECT uniqCombined64(distinct_id) AS visitors
 FROM events
@@ -21,6 +48,19 @@ WHERE project_id = {project_id:UUID}
   AND occurred_at >= now() - INTERVAL 12 HOUR
 FORMAT JSONEachRow
 "#;
+
+#[derive(Debug, Default, Deserialize)]
+struct ReportSummary {
+    pageviews: u64,
+    visitors: u64,
+    events: u64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ReportPage {
+    value: String,
+    pageviews: u64,
+}
 
 #[derive(Debug, Default, Deserialize)]
 struct VisitorCount {
@@ -41,13 +81,139 @@ async fn evaluate_alerts(state: &AppState) -> Result<(), Box<dyn std::error::Err
     let settings = state.postgres.list_enabled_project_alert_settings().await?;
     for alert in settings {
         let project_id = alert.project_id;
-        if let Err(error) = evaluate_project_alerts(state, alert).await {
+        if let Err(error) = evaluate_project_alerts(state, alert.clone()).await {
             tracing::error!(%project_id, %error, "project traffic alert evaluation failed");
+        }
+        if let Err(error) = evaluate_scheduled_reports(state, &alert, Utc::now()).await {
+            tracing::error!(%project_id, %error, "project scheduled report delivery failed");
         }
     }
     Ok(())
 }
 
+async fn evaluate_scheduled_reports(
+    state: &AppState,
+    alert: &aster_storage::ProjectAlertSettings,
+    now: chrono::DateTime<Utc>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if !alert.weekly_report_enabled && !alert.monthly_report_enabled {
+        return Ok(());
+    }
+    let Some(webhook_url) = alert.webhook_url.as_deref() else {
+        return Ok(());
+    };
+    if now.hour() < 9 {
+        return Ok(());
+    }
+
+    let today = now.date_naive();
+    if alert.weekly_report_enabled
+        && let Some((from, to, period)) = weekly_report_range(today)
+    {
+        deliver_scheduled_report(
+            state,
+            alert.project_id,
+            webhook_url,
+            true,
+            &period,
+            from,
+            to,
+        )
+        .await?;
+    }
+
+    if alert.monthly_report_enabled
+        && let Some((from, to, period)) = monthly_report_range(today)
+    {
+        deliver_scheduled_report(
+            state,
+            alert.project_id,
+            webhook_url,
+            false,
+            &period,
+            from,
+            to,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+fn weekly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
+    if today.weekday() != Weekday::Mon {
+        return None;
+    }
+    let from = today - ChronoDuration::days(7);
+    let period = from.format("%Y-%m-%d").to_string();
+    Some((from, today, period))
+}
+
+fn monthly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
+    if today.day() != 1 {
+        return None;
+    }
+    let to = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)?;
+    let previous_month = to - ChronoDuration::days(1);
+    let from = NaiveDate::from_ymd_opt(previous_month.year(), previous_month.month(), 1)?;
+    let period = from.format("%Y-%m").to_string();
+    Some((from, to, period))
+}
+
+async fn deliver_scheduled_report(
+    state: &AppState,
+    project_id: uuid::Uuid,
+    webhook_url: &str,
+    weekly: bool,
+    period: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let project_id_string = project_id.to_string();
+    let from_string = format!("{from} 00:00:00");
+    let to_string = format!("{to} 00:00:00");
+    let parameters = [
+        ("project_id", project_id_string.as_str()),
+        ("from", from_string.as_str()),
+        ("to", to_string.as_str()),
+    ];
+    let mut summaries = state
+        .clickhouse
+        .query_json::<ReportSummary>(REPORT_SUMMARY_QUERY, &parameters)
+        .await?;
+    let summary = summaries.pop().unwrap_or_default();
+    let pages = state
+        .clickhouse
+        .query_json::<ReportPage>(REPORT_TOP_PAGES_QUERY, &parameters)
+        .await?;
+    let label = if weekly { "Weekly" } else { "Monthly" };
+    let top_pages = if pages.is_empty() {
+        "No pageviews recorded.".to_owned()
+    } else {
+        pages
+            .iter()
+            .map(|page| format!("{} — {} pageviews", page.value, page.pageviews))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let payload = serde_json::json!({
+        "text": format!(
+            "*{label} Aster report* ({from} to {to}, end exclusive)\n*Pageviews:* {}  |  *Visitors:* {}  |  *Events:* {}\n*Top pages*\n{top_pages}",
+            summary.pageviews, summary.visitors, summary.events
+        ),
+        "mrkdwn": false
+    });
+    if state
+        .postgres
+        .mark_report_sent(project_id, weekly, period)
+        .await?
+    {
+        state
+            .clickhouse
+            .post_slack_webhook(webhook_url, &payload)
+            .await?;
+    }
+    Ok(())
+}
 async fn evaluate_project_alerts(
     state: &AppState,
     alert: aster_storage::ProjectAlertSettings,
@@ -114,6 +280,26 @@ async fn evaluate_project_alerts(
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn weekly_report_covers_the_previous_monday_to_monday() {
+        let monday = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let (from, to, period) = weekly_report_range(monday).unwrap();
+        assert_eq!(from.to_string(), "2026-12-21");
+        assert_eq!(to.to_string(), "2026-12-28");
+        assert_eq!(period, "2026-12-21");
+        assert!(weekly_report_range(monday + ChronoDuration::days(1)).is_none());
+    }
+
+    #[test]
+    fn monthly_report_handles_year_boundaries() {
+        let first = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let (from, to, period) = monthly_report_range(first).unwrap();
+        assert_eq!(from.to_string(), "2026-12-01");
+        assert_eq!(to.to_string(), "2027-01-01");
+        assert_eq!(period, "2026-12");
+        assert!(monthly_report_range(first + ChronoDuration::days(1)).is_none());
+    }
 
     #[test]
     fn visitor_queries_use_distinct_real_visitors_and_exclude_bots() {
