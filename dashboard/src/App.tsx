@@ -1052,7 +1052,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to, filters]);
+  }, [apiBase, projectApiKey, projectTimezone, rangeDays, customRange?.from, customRange?.to, filters]);
 
   useEffect(() => {
     if (!projectApiKey || !selectedProperty || !analyticsDateRange) {
