@@ -180,7 +180,10 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/organizations/{organization_id}/transfer-ownership",
             post(organizations::transfer_ownership),
         )
-        .route("/api/v1/invitations/accept", post(organizations::accept_invitation))
+        .route(
+            "/api/v1/invitations/accept",
+            post(organizations::accept_invitation),
+        )
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
         .route(
