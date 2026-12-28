@@ -894,11 +894,7 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
   );
 }
 
-export default function Dashboard({
-  apiBaseUrl,
-  analyticsKey,
-  sites,
-}: DashboardProps = {}) {
+export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: DashboardProps = {}) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? "");
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2138,8 +2134,9 @@ export default function Dashboard({
           <div>
             <p className="eyebrow">OVERVIEW</p>
             <h2>Product analytics</h2>
-            {!isSharedView && activeSite && (
-              sites && sites.length > 1 ? (
+            {!isSharedView &&
+              activeSite &&
+              (sites && sites.length > 1 ? (
                 <label className="site-switcher">
                   <span>Website</span>
                   <select
@@ -2155,8 +2152,7 @@ export default function Dashboard({
                 </label>
               ) : (
                 <p className="site-name">{activeSite.name}</p>
-              )
-            )}
+              ))}
           </div>
           <div className="range-picker">
             <div className="range-controls" role="group" aria-label="Analytics date presets">
