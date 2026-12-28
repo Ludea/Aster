@@ -5,9 +5,19 @@ use axum::{
     http::{HeaderMap, StatusCode, header::AUTHORIZATION},
     response::{IntoResponse, Response},
 };
+use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::IpAddr,
+};
 use uuid::Uuid;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateInternalTrafficSettings {
+    excluded_ip_ranges: Vec<String>,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -427,6 +437,83 @@ pub async fn update_project_timezone(
     Ok(Json(project))
 }
 
+pub async fn get_project_internal_traffic_settings(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    if !state.postgres.project_exists(project_id).await? {
+        return Err(ControlPlaneError::NotFound);
+    }
+    let excluded_ip_ranges = state
+        .postgres
+        .project_excluded_ip_ranges(project_id)
+        .await?;
+    Ok(Json(serde_json::json!({
+        "project_id": project_id,
+        "excluded_ip_ranges": excluded_ip_ranges
+    })))
+}
+
+pub async fn update_project_internal_traffic_settings(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(input): Json<UpdateInternalTrafficSettings>,
+) -> Result<Json<serde_json::Value>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    if !state.postgres.project_exists(project_id).await? {
+        return Err(ControlPlaneError::NotFound);
+    }
+    let excluded_ip_ranges = validate_excluded_ip_ranges(&input.excluded_ip_ranges)?;
+    let excluded_ip_ranges = state
+        .postgres
+        .set_project_excluded_ip_ranges(project_id, &excluded_ip_ranges)
+        .await?;
+    Ok(Json(serde_json::json!({
+        "project_id": project_id,
+        "excluded_ip_ranges": excluded_ip_ranges
+    })))
+}
+
+fn validate_excluded_ip_ranges(values: &[String]) -> Result<Vec<String>, ControlPlaneError> {
+    if values.len() > 100 {
+        return Err(ControlPlaneError::Invalid(
+            "excluded_ip_ranges cannot contain more than 100 entries",
+        ));
+    }
+    let mut ranges = Vec::with_capacity(values.len());
+    let mut unique = BTreeSet::new();
+    for value in values {
+        let value = value.trim();
+        if value.is_empty() || value.len() > 64 {
+            return Err(ControlPlaneError::Invalid(
+                "excluded_ip_ranges must contain valid IPv4 or IPv6 addresses or CIDR ranges",
+            ));
+        }
+        let network = match value.parse::<IpNet>() {
+            Ok(network) => network,
+            Err(_) => {
+                let address = value.parse::<IpAddr>().map_err(|_| {
+                    ControlPlaneError::Invalid(
+                        "excluded_ip_ranges must contain valid IPv4 or IPv6 addresses or CIDR ranges",
+                    )
+                })?;
+                IpNet::from(address)
+            }
+        };
+        let normalized = network.to_string();
+        if !unique.insert(normalized.clone()) {
+            return Err(ControlPlaneError::Invalid(
+                "excluded_ip_ranges cannot contain duplicate ranges",
+            ));
+        }
+        ranges.push(normalized);
+    }
+    Ok(ranges)
+}
+
 pub async fn get_project_alert_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -771,6 +858,34 @@ mod tests {
             validate_goal_property_filters(None).unwrap(),
             serde_json::json!({})
         );
+    }
+
+    #[test]
+    fn excluded_ip_ranges_normalize_ipv4_and_ipv6_addresses() {
+        let values = vec![
+            " 192.168.1.10 ".to_owned(),
+            "10.0.0.0/8".to_owned(),
+            "2001:db8::1".to_owned(),
+        ];
+        assert_eq!(
+            validate_excluded_ip_ranges(&values).unwrap(),
+            ["192.168.1.10/32", "10.0.0.0/8", "2001:db8::1/128"]
+        );
+    }
+
+    #[test]
+    fn excluded_ip_ranges_reject_invalid_duplicate_and_excessive_entries() {
+        for values in [
+            vec!["not-an-ip".to_owned()],
+            vec!["192.168.1.1".to_owned(), "192.168.1.1/32".to_owned()],
+            vec!["".to_owned()],
+        ] {
+            assert!(validate_excluded_ip_ranges(&values).is_err());
+        }
+        let too_many = (0..101)
+            .map(|index| format!("192.0.2.{index}/32"))
+            .collect::<Vec<_>>();
+        assert!(validate_excluded_ip_ranges(&too_many).is_err());
     }
 
     #[test]

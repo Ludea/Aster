@@ -34,8 +34,9 @@ use axum::{
 };
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
-    list_api_keys, list_goals, list_organizations, list_projects, revoke_api_key,
-    revoke_project_api_key, rotate_api_key, set_project_domain, update_project_alert_settings,
+    get_project_internal_traffic_settings, list_api_keys, list_goals, list_organizations,
+    list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key, set_project_domain,
+    update_project_alert_settings, update_project_internal_traffic_settings,
     update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
@@ -256,6 +257,11 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/projects/{project_id}/alerts",
             get(get_project_alert_settings).put(update_project_alert_settings),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/internal-traffic",
+            get(get_project_internal_traffic_settings)
+                .put(update_project_internal_traffic_settings),
         )
         .route(
             "/api/v1/admin/projects/{project_id}/timezone",

@@ -440,6 +440,33 @@ impl PostgresStore {
         )
     }
 
+    pub async fn project_excluded_ip_ranges(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Vec<String>, StorageError> {
+        Ok(sqlx::query_scalar::<_, Vec<String>>(
+            "SELECT excluded_ip_ranges FROM project_internal_traffic_settings WHERE project_id = $1",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .unwrap_or_default())
+    }
+
+    pub async fn set_project_excluded_ip_ranges(
+        &self,
+        project_id: Uuid,
+        ranges: &[String],
+    ) -> Result<Vec<String>, StorageError> {
+        Ok(sqlx::query_scalar::<_, Vec<String>>(
+            "INSERT INTO project_internal_traffic_settings (project_id, excluded_ip_ranges) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET excluded_ip_ranges = EXCLUDED.excluded_ip_ranges, updated_at = now() RETURNING excluded_ip_ranges",
+        )
+        .bind(project_id)
+        .bind(ranges)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub async fn project_search_console_site_url(
         &self,
         project_id: Uuid,
