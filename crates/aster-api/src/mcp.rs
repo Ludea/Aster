@@ -6,7 +6,10 @@ use crate::{
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header::{ACCEPT, ORIGIN}},
+    http::{
+        HeaderMap, StatusCode,
+        header::{ACCEPT, ORIGIN},
+    },
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
@@ -31,7 +34,12 @@ pub async fn handle(
         .and_then(Value::as_str)
         .unwrap_or_default();
     if message.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_empty() {
-        return rpc_error(StatusCode::BAD_REQUEST, id, -32600, "Invalid JSON-RPC request");
+        return rpc_error(
+            StatusCode::BAD_REQUEST,
+            id,
+            -32600,
+            "Invalid JSON-RPC request",
+        );
     }
 
     let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -66,7 +74,10 @@ pub async fn handle(
             }),
         ),
         "tools/list" => {
-            if analytics::authenticate_project(&state, &headers).await.is_err() {
+            if analytics::authenticate_project(&state, &headers)
+                .await
+                .is_err()
+            {
                 return rpc_error(
                     StatusCode::UNAUTHORIZED,
                     id,
@@ -85,7 +96,10 @@ pub async fn handle(
                     "A valid project read key is required",
                 );
             }
-            let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+            let name = params
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let arguments = params
                 .get("arguments")
                 .cloned()
@@ -202,12 +216,7 @@ fn rpc_result(id: Option<Value>, result: Value) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
 }
 
-fn rpc_error(
-    status: StatusCode,
-    id: Option<Value>,
-    code: i32,
-    message: &str,
-) -> Response {
+fn rpc_error(status: StatusCode, id: Option<Value>, code: i32, message: &str) -> Response {
     (
         status,
         Json(json!({
@@ -261,12 +270,30 @@ fn tools() -> Vec<Value> {
     });
 
     let definitions = [
-        ("summary", "Get pageviews, unique visitors, sessions, bounce rate and average visit duration."),
-        ("timeseries", "Get daily or hourly pageview and visitor trends."),
-        ("realtime", "Get current active visitors, pageviews, top pages and top sources for the last five minutes."),
-        ("top_pages", "Get the most viewed pages with visitors, visits and pageview share."),
-        ("top_referrers", "Get the leading referrers with visitors, visits and pageview share."),
-        ("top_events", "Get the most frequent event names and unique visitors."),
+        (
+            "summary",
+            "Get pageviews, unique visitors, sessions, bounce rate and average visit duration.",
+        ),
+        (
+            "timeseries",
+            "Get daily or hourly pageview and visitor trends.",
+        ),
+        (
+            "realtime",
+            "Get current active visitors, pageviews, top pages and top sources for the last five minutes.",
+        ),
+        (
+            "top_pages",
+            "Get the most viewed pages with visitors, visits and pageview share.",
+        ),
+        (
+            "top_referrers",
+            "Get the leading referrers with visitors, visits and pageview share.",
+        ),
+        (
+            "top_events",
+            "Get the most frequent event names and unique visitors.",
+        ),
         ("campaigns", "Get UTM campaign performance."),
         ("channels", "Get acquisition channel performance."),
         ("goals", "Get configured goal conversions and revenue attribution."),
@@ -278,9 +305,18 @@ fn tools() -> Vec<Value> {
         ("cities", "Get pageviews and visitors by city."),
         ("devices", "Get pageviews and visitors by device type."),
         ("browsers", "Get pageviews and visitors by browser."),
-        ("operating_systems", "Get pageviews and visitors by operating system."),
-        ("scroll_depth", "Get visitor engagement at 25%, 50%, 75% and 100% scroll milestones."),
-        ("time_on_page", "Get total and average visible time on page by pathname."),
+        (
+            "operating_systems",
+            "Get pageviews and visitors by operating system.",
+        ),
+        (
+            "scroll_depth",
+            "Get visitor engagement at 25%, 50%, 75% and 100% scroll milestones.",
+        ),
+        (
+            "time_on_page",
+            "Get total and average visible time on page by pathname.",
+        ),
         ("ai_traffic", "Get traffic referrals from AI assistants."),
         ("properties", "Get custom event property breakdowns."),
         ("site_search", "Get on-site search terms and visitor counts."),
@@ -290,8 +326,14 @@ fn tools() -> Vec<Value> {
         ("outbound_links", "Get outbound link click reports."),
         ("file_downloads", "Get file download reports."),
         ("form_submissions", "Get form submission reports."),
-        ("content_performance", "Get content impressions, clicks and click-through rates."),
-        ("search_console", "Get Google Search Console queries, pages, countries or devices with clicks, impressions, CTR and average position."),
+        (
+            "content_performance",
+            "Get content impressions, clicks and click-through rates.",
+        ),
+        (
+            "search_console",
+            "Get Google Search Console queries, pages, countries or devices with clicks, impressions, CTR and average position.",
+        ),
     ];
 
     definitions
@@ -333,13 +375,10 @@ async fn execute_tool(
         ($endpoint:ident) => {{
             let query: AnalyticsQuery =
                 serde_json::from_value(arguments.clone()).map_err(|error| error.to_string())?;
-            let response = analytics::$endpoint(
-                State(state.clone()),
-                headers.clone(),
-                Query(query),
-            )
-            .await
-            .map_err(|_| "Analytics query failed".to_owned())?;
+            let response =
+                analytics::$endpoint(State(state.clone()), headers.clone(), Query(query))
+                    .await
+                    .map_err(|_| "Analytics query failed".to_owned())?;
             serde_json::to_value(response.0).map_err(|error| error.to_string())
         }};
     }
@@ -377,13 +416,9 @@ async fn execute_tool(
         "search_console" => {
             let query: SearchConsoleQuery =
                 serde_json::from_value(arguments).map_err(|error| error.to_string())?;
-            let response = search_console::report(
-                State(state),
-                headers,
-                Query(query),
-            )
-            .await
-            .map_err(|_| "Google Search Console query failed".to_owned())?;
+            let response = search_console::report(State(state), headers, Query(query))
+                .await
+                .map_err(|_| "Google Search Console query failed".to_owned())?;
             serde_json::to_value(response.0).map_err(|error| error.to_string())
         }
         "realtime" => {
@@ -403,20 +438,39 @@ mod tests {
     #[test]
     fn tools_are_read_only_and_expose_core_analytics_reports() {
         let definitions = tools();
-        for expected in ["summary", "timeseries", "realtime", "goals", "funnel", "raw_events"] {
+        for expected in [
+            "summary",
+            "timeseries",
+            "realtime",
+            "goals",
+            "funnel",
+            "raw_events",
+        ] {
             assert!(definitions.iter().any(|tool| tool["name"] == expected));
         }
-        assert!(definitions.iter().all(|tool| tool["name"].as_str().is_some_and(|name| {
-            !name.starts_with("create_") && !name.starts_with("delete_") && !name.starts_with("update_")
-        })));
+        assert!(
+            definitions
+                .iter()
+                .all(|tool| tool["name"].as_str().is_some_and(|name| {
+                    !name.starts_with("create_")
+                        && !name.starts_with("delete_")
+                        && !name.starts_with("update_")
+                }))
+        );
     }
 
     #[test]
     fn current_protocol_requires_matching_metadata_and_method_headers() {
         let mut headers = HeaderMap::new();
-        headers.insert("MCP-Protocol-Version", CURRENT_PROTOCOL_VERSION.parse().unwrap());
+        headers.insert(
+            "MCP-Protocol-Version",
+            CURRENT_PROTOCOL_VERSION.parse().unwrap(),
+        );
         headers.insert("Mcp-Method", "tools/list".parse().unwrap());
-        headers.insert(ACCEPT, "application/json, text/event-stream".parse().unwrap());
+        headers.insert(
+            ACCEPT,
+            "application/json, text/event-stream".parse().unwrap(),
+        );
         let params = json!({
             "_meta": {
                 "io.modelcontextprotocol/protocolVersion": CURRENT_PROTOCOL_VERSION,
