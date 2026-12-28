@@ -315,3 +315,14 @@ The dashboard's **Share dashboard** action creates a 30-day link and copies it
 to the clipboard when browser permissions allow. The token is carried in the
 `share` query parameter and is used only for analytics reads; it cannot ingest
 events or create further share links. Treat the URL as a bearer secret.
+
+
+## Analytics annotations
+
+`GET /api/v1/analytics/annotations` lists project annotations within the
+selected date range. Create one with
+`POST /api/v1/analytics/annotations` and a JSON body containing an ISO date
+and a label (1–160 bytes). Delete an annotation with
+`DELETE /api/v1/analytics/annotations/{annotation_id}`. Annotations are
+project-scoped, stored in PostgreSQL and shown as markers on the daily
+pageviews chart.
