@@ -4,7 +4,7 @@ use axum::{
     extract::{Query, State},
     http::{
         HeaderMap, HeaderValue, StatusCode,
-        header::{AUTHORIZATION, SET_COOKIE},
+        header::{AUTHORIZATION, COOKIE, ORIGIN, SET_COOKIE},
     },
     middleware::Next,
     response::{IntoResponse, Redirect, Response},
@@ -22,6 +22,52 @@ use std::{
 use tokio::sync::RwLock;
 use url::Url;
 use uuid::Uuid;
+
+/// Reject cross-origin state-changing requests carrying a browser session
+/// unless their Origin is explicitly configured. This complements SameSite=None
+/// cookies for dashboards hosted on a separate allowed origin.
+pub(crate) async fn enforce_session_origin(
+    State(state): State<crate::ingestion::AppState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    let method = request.method();
+    let unsafe_method = !matches!(
+        *method,
+        axum::http::Method::GET
+            | axum::http::Method::HEAD
+            | axum::http::Method::OPTIONS
+    );
+    if !unsafe_method {
+        return next.run(request).await;
+    }
+
+    let has_session_cookie = request
+        .headers()
+        .get(COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|cookies| {
+            cookies.split(';').any(|cookie| {
+                cookie.trim().split_once('=').is_some_and(|(name, value)| {
+                    name == "aster_session" && !value.is_empty()
+                })
+            })
+        });
+    if !has_session_cookie {
+        return next.run(request).await;
+    }
+
+    if let Some(origin) = request.headers().get(ORIGIN).and_then(|value| value.to_str().ok()) {
+        let allowed = state
+            .allowed_origins
+            .iter()
+            .any(|configured| configured.trim_end_matches('/') == origin);
+        if !allowed {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    next.run(request).await
+}
 
 /// Preserve the original request target for handlers whose legacy API-key
 /// contract selects a project from query parameters. This header is always
