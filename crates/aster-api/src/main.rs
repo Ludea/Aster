@@ -12,8 +12,8 @@ use analytics::{
     funnel, funnel_comparison, goal_definitions, goals, journeys, list_share_links,
     operating_systems, outbound_links, properties, property_values, realtime, regions,
     revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
-    timeseries, top_events, top_pages, top_referrers, update_goal_definition,
-    update_saved_funnel, update_saved_segment, url_query_parameters,
+    timeseries, top_events, top_pages, top_referrers, update_goal_definition, update_saved_funnel,
+    update_saved_segment, url_query_parameters,
 };
 use anyhow::Context;
 use aster_config::Settings;
