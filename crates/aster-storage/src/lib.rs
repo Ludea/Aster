@@ -204,6 +204,8 @@ pub enum StorageError {
     UnsafeGoogleSiteUrl,
     #[error("Google API rejected the request ({status}): {body}")]
     GoogleApiRejected { status: StatusCode, body: String },
+    #[error("Email API rejected the request ({status}): {body}")]
+    EmailApiRejected { status: StatusCode, body: String },
     #[error("invalid ClickHouse HTTP request: {0}")]
     HttpRequest(#[from] hyper::http::Error),
     #[error("event serialization failed: {0}")]
@@ -1233,6 +1235,39 @@ impl ClickHouseStore {
         let body = response.into_body().collect().await?.to_bytes();
         if !status.is_success() {
             return Err(StorageError::ClickHouseQueryRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Send an email through the Resend HTTPS API using the shared TLS transport.
+    pub async fn send_email(
+        &self,
+        api_key: &str,
+        from: &str,
+        recipients: &[String],
+        subject: &str,
+        html: &str,
+        text: &str,
+    ) -> Result<(), StorageError> {
+        let payload = serde_json::json!({
+            "from": from,
+            "to": recipients,
+            "subject": subject,
+            "html": html,
+            "text": text,
+        });
+        let request = Request::post("https://api.resend.com/emails")
+            .header(AUTHORIZATION, format!("Bearer {api_key}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(serde_json::to_vec(&payload)?)))?;
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::EmailApiRejected {
                 status,
                 body: String::from_utf8_lossy(&body).into_owned(),
             });
