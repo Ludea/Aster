@@ -1567,6 +1567,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn oauth_basic_credentials_use_form_url_encoding() {
+        assert_eq!(encode_form_component("client:id"), "client%3Aid");
+        assert_eq!(encode_form_component("secret value+%"), "secret+value%2B%25");
+    }
+
+    #[test]
     fn api_key_hash_is_stable_and_not_the_raw_key() {
         let first = hash_api_key("ast_live_example_secret");
         let second = hash_api_key("ast_live_example_secret");
