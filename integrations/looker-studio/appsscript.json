@@ -1,0 +1,20 @@
+{
+  "timeZone": "Etc/UTC",
+  "dependencies": {
+    "libraries": []
+  },
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "dataStudio": {
+    "name": "Aster Analytics",
+    "company": "Aster",
+    "companyUrl": "https://github.com/Ludea/Aster",
+    "addonUrl": "https://github.com/Ludea/Aster/tree/main/integrations/looker-studio",
+    "supportUrl": "https://github.com/Ludea/Aster/issues",
+    "description": "Connect Looker Studio to Aster website analytics.",
+    "sources": ["Aster"]
+  }
+}

@@ -27,6 +27,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Authenticated historical event imports and paginated raw-event exports for project data portability.
 - Configurable traffic spike/drop alerts and weekly/monthly scheduled reports delivered independently through Slack and email.
 - Read-only Model Context Protocol server exposing analytics reports to AI assistants through authenticated Streamable HTTP.
+- Google Looker Studio Community Connector for overview, time series, pages, referrers, campaigns, countries, devices and goals.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
@@ -91,6 +92,10 @@ The dependency-free browser SDK is available in `sdk/javascript`. See [the SDK g
 ## React integration
 
 The React adapter is available in `sdk/react`, with `AsterProvider`, `usePageview`, `useTrack` and `useAster`. See [the React integration guide](docs/react-sdk.md).
+
+## External reporting
+
+A Google Looker Studio Community Connector is available in [`integrations/looker-studio`](integrations/looker-studio/README.md). It uses per-user project read keys and the Aster analytics API.
 
 ## AI assistant integration
 
