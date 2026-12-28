@@ -547,7 +547,7 @@ impl PostgresStore {
         &self,
     ) -> Result<Vec<ProjectAlertSettings>, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at FROM project_alert_settings WHERE spike_enabled OR drop_enabled OR weekly_report_enabled OR monthly_report_enabled",
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at FROM project_alert_settings WHERE spike_enabled OR drop_enabled OR weekly_report_enabled OR monthly_report_enabled OR weekly_email_report_enabled OR monthly_email_report_enabled",
         )
         .fetch_all(&self.pool)
         .await?)
