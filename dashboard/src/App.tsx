@@ -619,8 +619,10 @@ function SessionPageList({
                 {item.value}
               </span>
               <span className="top-count">
-                {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors ·{" "}
-                {formatRate(item.bounce_rate)} bounce · {formatDuration(item.visit_duration)} avg. duration
+                {formatCount(item.visits)} visits ·
+                {formatCount(item.visitors)} visitors ·
+                {formatRate(item.bounce_rate)} bounce ·
+                {formatDuration(item.visit_duration)} avg. duration
               </span>
             </li>
           ))}
