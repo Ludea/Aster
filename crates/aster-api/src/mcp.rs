@@ -88,7 +88,10 @@ pub async fn handle(
             rpc_result(id, json!({ "tools": tools() }))
         }
         "tools/call" => {
-            if analytics::authenticate_project(&state, &headers).await.is_err() {
+            if analytics::authenticate_project(&state, &headers)
+                .await
+                .is_err()
+            {
                 return rpc_error(
                     StatusCode::UNAUTHORIZED,
                     id,
