@@ -25,6 +25,9 @@ pub struct AppState {
     pub domain_verifier: DomainVerifier,
     pub geoip: Option<GeoIpResolver>,
     pub trusted_proxies: Vec<IpNet>,
+    pub google_oauth_client_id: Option<String>,
+    pub google_oauth_client_secret: Option<String>,
+    pub google_oauth_refresh_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
