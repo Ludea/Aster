@@ -110,6 +110,10 @@ fn is_excluded_ip(client_ip: IpAddr, excluded_ranges: &[String]) -> bool {
 
 fn is_excluded_hostname(hostname: &str, excluded_hostnames: &[String]) -> bool {
     let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+    let hostname = hostname
+        .parse::<IpAddr>()
+        .map(|address| address.to_string())
+        .unwrap_or(hostname);
     excluded_hostnames.iter().any(|excluded| {
         if let Some(suffix) = excluded.strip_prefix('*') {
             hostname.len() > suffix.len() && hostname.ends_with(suffix)
@@ -729,6 +733,7 @@ mod tests {
         let excluded = vec![
             "internal.example.com".to_owned(),
             "*.preview.example.com".to_owned(),
+            "2001:db8::1".to_owned(),
         ];
         assert!(is_excluded_hostname("internal.example.com", &excluded));
         assert!(is_excluded_hostname("INTERNAL.EXAMPLE.COM.", &excluded));
@@ -738,6 +743,7 @@ mod tests {
         ));
         assert!(!is_excluded_hostname("preview.example.com", &excluded));
         assert!(!is_excluded_hostname("www.example.com", &excluded));
+        assert!(is_excluded_hostname("2001:0db8:0:0:0:0:0:1", &excluded));
     }
 
     #[test]
