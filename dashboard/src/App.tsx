@@ -178,6 +178,7 @@ type AnalyticsData = {
   topEvents: TopEvent[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
+  channels: DimensionMetric[];
   entryPages: SessionPageMetric[];
   exitPages: SessionPageMetric[];
   devices: DimensionMetric[];
@@ -897,6 +898,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
+      getJson<DimensionMetric[]>(`channels${query}`),
       getJson<SessionPageMetric[]>(`entry-pages${query}`),
       getJson<SessionPageMetric[]>(`exit-pages${query}`),
       getJson<DimensionMetric[]>(`devices${query}`),
@@ -921,6 +923,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           goals,
           campaigns,
+          channels,
           entryPages,
           exitPages,
           devices,
@@ -944,6 +947,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             topEvents,
             goals,
             campaigns,
+            channels,
             entryPages,
             exitPages,
             devices,
@@ -2070,6 +2074,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 onPropertyChange={setSelectedProperty}
                 values={propertyValues}
                 error={propertyValuesError}
+              />
+              <DimensionList
+                title="Channels"
+                items={analytics.channels}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
               />
               <CampaignList
                 items={analytics.campaigns}
