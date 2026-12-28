@@ -779,7 +779,7 @@ mod tests {
             assert!(build_oidc_authorization_request(&settings, &endpoint).is_err());
         }
     }
- 
+
     #[test]
     fn verifies_kanidm_style_es256_id_token_and_rejects_tampering() {
         use ring::rand::SystemRandom;
