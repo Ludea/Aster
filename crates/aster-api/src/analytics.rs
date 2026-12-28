@@ -739,7 +739,7 @@ LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AnalyticsQuery {
     from: Option<NaiveDate>,
@@ -870,6 +870,74 @@ pub async fn funnel(
     Ok(Json(
         state.clickhouse.query_json(&sql, &parameter_refs).await?,
     ))
+}
+
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FunnelComparisonQuery {
+    #[serde(flatten)]
+    base: AnalyticsQuery,
+    compare_from: Option<NaiveDate>,
+    compare_to: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FunnelComparison {
+    pub current: Vec<FunnelStepMetric>,
+    pub comparison: Vec<FunnelStepMetric>,
+}
+
+/// Evaluate the same funnel and filters over two explicitly selected periods.
+pub async fn funnel_comparison(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<FunnelComparisonQuery>,
+) -> Result<Json<FunnelComparison>, AnalyticsError> {
+    let current_from = query.base.from.ok_or(AnalyticsError::Invalid(
+        "from and to are required for funnel comparison",
+    ))?;
+    let current_to = query.base.to.ok_or(AnalyticsError::Invalid(
+        "from and to are required for funnel comparison",
+    ))?;
+    let compare_from = query.compare_from.ok_or(AnalyticsError::Invalid(
+        "compare_from and compare_to are required for funnel comparison",
+    ))?;
+    let compare_to = query.compare_to.ok_or(AnalyticsError::Invalid(
+        "compare_from and compare_to are required for funnel comparison",
+    ))?;
+
+    if current_from > current_to || compare_from > compare_to {
+        return Err(AnalyticsError::Invalid("funnel comparison date ranges are invalid"));
+    }
+
+    let mut current_query = query.base.clone();
+    current_query.from = Some(current_from);
+    current_query.to = Some(current_to);
+
+    let mut comparison_query = query.base;
+    comparison_query.from = Some(compare_from);
+    comparison_query.to = Some(compare_to);
+
+    let current = funnel(
+        State(state.clone()),
+        headers.clone(),
+        Query(current_query),
+    )
+    .await?
+    .0;
+    let comparison = funnel(
+        State(state),
+        headers,
+        Query(comparison_query),
+    )
+    .await?
+    .0;
+
+    Ok(Json(FunnelComparison {
+        current,
+        comparison,
+    }))
 }
 
 #[derive(Debug, Serialize)]
