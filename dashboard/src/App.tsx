@@ -2295,6 +2295,61 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     {funnelLoading ? "Loading…" : "Run funnel"}
                   </button>
                 </div>
+                {!isSharedView && (
+                  <div className="saved-funnel-controls">
+                    <label>
+                      Saved funnel
+                      <select
+                        value={selectedSavedFunnelId}
+                        onChange={(event) => applySavedFunnel(event.target.value)}
+                      >
+                        <option value="">Choose a saved funnel</option>
+                        {savedFunnels.map((saved) => (
+                          <option key={saved.id} value={saved.id}>
+                            {saved.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Funnel name
+                      <input
+                        value={savedFunnelName}
+                        maxLength={80}
+                        placeholder="Checkout conversion"
+                        onChange={(event) => setSavedFunnelName(event.target.value)}
+                      />
+                    </label>
+                    <div className="saved-funnel-actions">
+                      <button
+                        type="button"
+                        onClick={() => void saveFunnel()}
+                        disabled={savedFunnelLoading || !savedFunnelName.trim()}
+                      >
+                        Save as new
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void updateFunnel()}
+                        disabled={savedFunnelLoading || !selectedSavedFunnelId || !savedFunnelName.trim()}
+                      >
+                        Update
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteFunnel()}
+                        disabled={savedFunnelLoading || !selectedSavedFunnelId}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {savedFunnelError && (
+                  <p className="analytics-error" role="alert">
+                    {savedFunnelError}
+                  </p>
+                )}
                 {funnelError && (
                   <p className="analytics-error" role="alert">
                     {funnelError}
