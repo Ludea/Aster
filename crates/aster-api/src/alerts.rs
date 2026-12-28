@@ -96,48 +96,91 @@ async fn evaluate_scheduled_reports(
     alert: &aster_storage::ProjectAlertSettings,
     now: chrono::DateTime<Utc>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if !alert.weekly_report_enabled && !alert.monthly_report_enabled {
+    let slack_enabled = alert.weekly_report_enabled || alert.monthly_report_enabled;
+    let email_enabled =
+        alert.weekly_email_report_enabled || alert.monthly_email_report_enabled;
+    if !slack_enabled && !email_enabled {
         return Ok(());
     }
-    let Some(webhook_url) = alert.webhook_url.as_deref() else {
-        return Ok(());
-    };
     if now.hour() < 9 {
         return Ok(());
     }
 
     let today = now.date_naive();
-    if alert.weekly_report_enabled
-        && let Some((from, to, period)) = weekly_report_range(today)
-    {
-        deliver_scheduled_report(
-            state,
-            alert.project_id,
-            webhook_url,
-            true,
-            &period,
-            from,
-            to,
-        )
-        .await?;
+    if let Some(webhook_url) = alert.webhook_url.as_deref() {
+        if alert.weekly_report_enabled
+            && let Some((from, to, period)) = weekly_report_range(today)
+        {
+            deliver_scheduled_report(
+                state,
+                alert.project_id,
+                webhook_url,
+                true,
+                &period,
+                from,
+                to,
+            )
+            .await?;
+        }
+
+        if alert.monthly_report_enabled
+            && let Some((from, to, period)) = monthly_report_range(today)
+        {
+            deliver_scheduled_report(
+                state,
+                alert.project_id,
+                webhook_url,
+                false,
+                &period,
+                from,
+                to,
+            )
+            .await?;
+        }
     }
 
-    if alert.monthly_report_enabled
-        && let Some((from, to, period)) = monthly_report_range(today)
-    {
-        deliver_scheduled_report(
-            state,
-            alert.project_id,
-            webhook_url,
-            false,
-            &period,
-            from,
-            to,
-        )
-        .await?;
+    if email_enabled {
+        let api_key = state.email_api_key.as_deref().ok_or(
+            "scheduled email reports are enabled but ASTER_EMAIL_API_KEY is not configured",
+        )?;
+        let from_address = state.email_from.as_deref().ok_or(
+            "scheduled email reports are enabled but ASTER_EMAIL_FROM is not configured",
+        )?;
+        if alert.weekly_email_report_enabled
+            && let Some((from, to, period)) = weekly_report_range(today)
+        {
+            deliver_scheduled_email_report(
+                state,
+                alert,
+                api_key,
+                from_address,
+                true,
+                &period,
+                from,
+                to,
+            )
+            .await?;
+        }
+
+        if alert.monthly_email_report_enabled
+            && let Some((from, to, period)) = monthly_report_range(today)
+        {
+            deliver_scheduled_email_report(
+                state,
+                alert,
+                api_key,
+                from_address,
+                false,
+                &period,
+                from,
+                to,
+            )
+            .await?;
+        }
     }
     Ok(())
 }
+
 
 fn weekly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
     if today.weekday() != Weekday::Mon {
@@ -157,6 +200,115 @@ fn monthly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, Strin
     let from = NaiveDate::from_ymd_opt(previous_month.year(), previous_month.month(), 1)?;
     let period = from.format("%Y-%m").to_string();
     Some((from, to, period))
+}
+
+async fn deliver_scheduled_email_report(
+    state: &AppState,
+    alert: &aster_storage::ProjectAlertSettings,
+    api_key: &str,
+    from_address: &str,
+    weekly: bool,
+    period: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if !state
+        .postgres
+        .claim_email_report_delivery(alert.project_id, weekly, period)
+        .await?
+    {
+        return Ok(());
+    }
+
+    let delivery: Result<(), Box<dyn std::error::Error + Send + Sync>> = async {
+        let project_id_string = alert.project_id.to_string();
+        let from_string = format!("{from} 00:00:00");
+        let to_string = format!("{to} 00:00:00");
+        let parameters = [
+            ("project_id", project_id_string.as_str()),
+            ("from", from_string.as_str()),
+            ("to", to_string.as_str()),
+        ];
+        let mut summaries = state
+            .clickhouse
+            .query_json::<ReportSummary>(REPORT_SUMMARY_QUERY, &parameters)
+            .await?;
+        let summary = summaries.pop().unwrap_or_default();
+        let pages = state
+            .clickhouse
+            .query_json::<ReportPage>(REPORT_TOP_PAGES_QUERY, &parameters)
+            .await?;
+        let label = if weekly { "Weekly" } else { "Monthly" };
+        let subject = format!("Aster {label} analytics report — {from} to {to}");
+        let top_pages_text = if pages.is_empty() {
+            "No pageviews recorded.".to_owned()
+        } else {
+            pages
+                .iter()
+                .map(|page| format!("{} — {} pageviews", page.value, page.pageviews))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let top_pages_html = if pages.is_empty() {
+            "<li>No pageviews recorded.</li>".to_owned()
+        } else {
+            pages
+                .iter()
+                .map(|page| {
+                    format!(
+                        "<li><code>{}</code> — {} pageviews</li>",
+                        escape_html(&page.value),
+                        page.pageviews
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let text = format!(
+            "{label} Aster analytics report\nPeriod: {from} to {to} (end exclusive)\nPageviews: {}\nUnique visitors: {}\nEvents: {}\n\nTop pages\n{top_pages_text}",
+            summary.pageviews, summary.visitors, summary.events
+        );
+        let html = format!(
+            "<h1>{label} Aster analytics report</h1><p>Period: {from} to {to} (end exclusive)</p><ul><li>Pageviews: {}</li><li>Unique visitors: {}</li><li>Events: {}</li></ul><h2>Top pages</h2><ol>{top_pages_html}</ol>",
+            summary.pageviews, summary.visitors, summary.events
+        );
+        state
+            .clickhouse
+            .send_email(
+                api_key,
+                from_address,
+                &alert.email_recipients,
+                &subject,
+                &html,
+                &text,
+            )
+            .await?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = delivery {
+        state
+            .postgres
+            .release_email_report_delivery_claim(alert.project_id, weekly, period)
+            .await?;
+        return Err(error);
+    }
+
+    state
+        .postgres
+        .mark_email_report_sent(alert.project_id, weekly, period)
+        .await?;
+    Ok(())
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 async fn deliver_scheduled_report(
