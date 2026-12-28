@@ -160,6 +160,8 @@ type SessionPageMetric = {
   value: string;
   visits: number;
   visitors: number;
+  bounce_rate: number;
+  visit_duration: number;
 };
 
 type TopItem = {
@@ -616,7 +618,10 @@ function SessionPageList({
               <span className="top-value" title={item.value}>
                 {item.value}
               </span>
-              <span className="top-count">{formatCount(item.visits)}</span>
+              <span className="top-count">
+                {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors ·{" "}
+                {formatRate(item.bounce_rate)} bounce · {formatDuration(item.visit_duration)} avg. duration
+              </span>
             </li>
           ))}
         </ol>
