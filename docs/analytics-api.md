@@ -440,3 +440,15 @@ Example request:
 
 The dashboard can load, save, update and delete funnel definitions. Shared
 read-only dashboards cannot mutate saved funnels.
+
+
+## URL query parameters
+
+`GET /api/v1/analytics/query-params` reports pageview query parameter
+key/value pairs captured by the JavaScript SDK. The SDK records only explicitly
+allowlisted names configured through `queryParams`; up to 10 names are
+accepted, values are capped at 256 bytes, and common authentication or personal
+data parameter names (tokens, passwords, email, phone and session identifiers)
+are rejected. The endpoint accepts the standard date and dashboard filters,
+including pathname, device, campaign, country and region. Results are included
+in the dashboard and CSV export.
