@@ -73,5 +73,9 @@ Automatic capture is enabled by default and can be disabled with `autoCapture: f
 - Links with a `download` attribute or a recognized file extension emit `File Download`.
 - Form submissions emit `Form: Submission` with form ID, name, method and action URL only. Field values are never read.
 - After `pageview()`, scroll depth emits `Scroll Depth` once at 25%, 50%, 75% and 100% for that pageview.
+- `mailto:` and `tel:` links emit `Email Link: Click` and `Phone Link: Click`. Link targets are excluded by default; `captureContactLinkTargets: true` opts into sending them.
+- Elements marked with `data-content-name` emit `Content: Impression` when at least 50% visible and `Content: Click` when clicked. Each block emits at most one impression per pageview.
+- Links marked with `data-aster-pretty-url` emit `Pretty URL: Click`.
+- Call `analytics.notFound()` from a not-found page template to emit the `404` event.
 
-Query strings and fragments are stripped from captured URLs to avoid collecting tokens or personal data. Add `data-aster-ignore` to a link or form to exclude it from automatic capture. Pageviews remain explicit: call `pageview()` on initial load and after SPA navigation.
+Query strings and fragments are stripped from captured HTTP(S) URLs to avoid collecting tokens or personal data. Content names are sent as the `content` property; do not put personal data in `data-content-name`. Add `data-aster-ignore` to a link or form to exclude it from automatic capture. Pageviews remain explicit: call `pageview()` on initial load and after SPA navigation.
