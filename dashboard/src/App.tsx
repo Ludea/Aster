@@ -2094,7 +2094,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <section className="analytics-card">
                 <div className="card-heading">
                   <h3>Conversion funnel</h3>
-                  <span>Ordered events within the same visit</span>
+                  <span>Sequential, flexible or strict conversion paths</span>
                 </div>
                 <div className="filter-fields">
                   <label>
