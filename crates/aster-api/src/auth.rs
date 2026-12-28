@@ -456,8 +456,8 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
 #[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
-    Query(query): Query<OidcCallbackQuery>,
     cookies: CookieJar,
+    Query(query): Query<OidcCallbackQuery>,
 ) -> Response {
     let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
