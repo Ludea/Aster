@@ -359,7 +359,9 @@ pub(crate) fn verify_oidc_id_token(
     }
     if claims.exp <= now_unix
         || claims.iat > now_unix + 60
-        || claims.nbf.is_some_and(|not_before| not_before > now_unix + 60)
+        || claims
+            .nbf
+            .is_some_and(|not_before| not_before > now_unix + 60)
     {
         return Err("ID token is expired or issued in the future");
     }
@@ -411,7 +413,10 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     } else {
         ""
     };
-    let cookie = format!("aster_oidc_state={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}", request.state);
+    let cookie = format!(
+        "aster_oidc_state={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
+        request.state
+    );
     let mut response = Redirect::temporary(request.authorization_url.as_str()).into_response();
     match HeaderValue::from_str(&cookie) {
         Ok(value) => {
@@ -552,7 +557,9 @@ pub(crate) async fn oidc_callback(
             } else {
                 "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
             };
-            response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_state));
+            response
+                .headers_mut()
+                .append(SET_COOKIE, HeaderValue::from_static(clear_state));
             response
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -580,7 +587,9 @@ pub(crate) async fn oidc_logout(
     } else {
         "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
     };
-    response.headers_mut().insert(SET_COOKIE, HeaderValue::from_static(clear_cookie));
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, HeaderValue::from_static(clear_cookie));
     response
 }
 
@@ -770,16 +779,14 @@ mod tests {
             assert!(build_oidc_authorization_request(&settings, &endpoint).is_err());
         }
     }
-
-
+ 
     #[test]
     fn verifies_kanidm_style_es256_id_token_and_rejects_tampering() {
         use ring::rand::SystemRandom;
-        use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING, KeyPair};
+        use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 
         let rng = SystemRandom::new();
-        let pkcs8 =
-            EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
         let key_pair =
             EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
                 .unwrap();
@@ -788,8 +795,10 @@ mod tests {
         let x = URL_SAFE_NO_PAD.encode(&public_key[1..33]);
         let y = URL_SAFE_NO_PAD.encode(&public_key[33..65]);
         let header = URL_SAFE_NO_PAD.encode(
-            serde_json::to_vec(&serde_json::json!({"alg":"ES256","kid":"kanidm-key-1","typ":"JWT"}))
-                .unwrap(),
+            serde_json::to_vec(
+                &serde_json::json!({"alg":"ES256","kid":"kanidm-key-1","typ":"JWT"}),
+            )
+            .unwrap(),
         );
         let claims = URL_SAFE_NO_PAD.encode(
             serde_json::to_vec(&serde_json::json!({
@@ -829,18 +838,11 @@ mod tests {
 
         let tampered = format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode([0_u8; 64]));
         assert!(
-            verify_oidc_id_token(
-                &tampered,
-                &settings,
-                "expected-nonce",
-                &jwks,
-                2_000_000_050
-            )
-            .is_err()
+            verify_oidc_id_token(&tampered, &settings, "expected-nonce", &jwks, 2_000_000_050)
+                .is_err()
         );
         assert!(
-            verify_oidc_id_token(&token, &settings, "wrong-nonce", &jwks, 2_000_000_050)
-                .is_err()
+            verify_oidc_id_token(&token, &settings, "wrong-nonce", &jwks, 2_000_000_050).is_err()
         );
     }
 
