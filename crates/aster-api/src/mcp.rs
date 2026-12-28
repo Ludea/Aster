@@ -1,6 +1,7 @@
 use crate::{
     analytics::{self, AnalyticsQuery},
     ingestion::AppState,
+    search_console::{self, SearchConsoleQuery},
 };
 use axum::{
     Json,
@@ -260,7 +261,8 @@ fn tools() -> Vec<Value> {
         ("outbound_links", "Get outbound link click reports."),
         ("file_downloads", "Get file download reports."),
         ("form_submissions", "Get form submission reports."),
-        ("content_performance", "Get content impressions, clicks and click-through rates.")
+        ("content_performance", "Get content impressions, clicks and click-through rates."),
+        ("search_console", "Get Google Search Console queries, pages, countries or devices with clicks, impressions, CTR and average position.")
     ];
 
     definitions
@@ -291,7 +293,7 @@ async fn execute_tool(
                 Query(query),
             )
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|_| "Analytics query failed".to_owned())?;
             serde_json::to_value(response.0).map_err(|error| error.to_string())
         }};
     }
@@ -326,6 +328,18 @@ async fn execute_tool(
         "file_downloads" => query_tool!(file_downloads),
         "form_submissions" => query_tool!(form_submissions),
         "content_performance" => query_tool!(content_performance),
+        "search_console" => {
+            let query: SearchConsoleQuery =
+                serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+            let response = search_console::report(
+                State(state),
+                headers,
+                Query(query),
+            )
+            .await
+            .map_err(|_| "Google Search Console query failed".to_owned())?;
+            serde_json::to_value(response.0).map_err(|error| error.to_string())
+        }
         "realtime" => {
             let response = analytics::realtime(State(state), headers)
                 .await
