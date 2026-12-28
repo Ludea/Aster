@@ -189,6 +189,7 @@ type CampaignMetric = {
   term: string;
   pageviews: number;
   visitors: number;
+  visits: number;
   events: number;
 };
 
@@ -823,7 +824,11 @@ function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLab
                   {[item.source, item.medium, item.content, item.term].filter(Boolean).join(" · ")}
                 </small>
               </span>
-              <span className="top-count">{formatCount(item.visitors)}</span>
+              <span className="top-count">{formatCount(item.visitors)} visitors</span>
+              <small className="goal-event">
+                {formatCount(item.visits)} visits · {formatCount(item.pageviews)} pageviews ·{" "}
+                {formatCount(item.events)} events
+              </small>
             </li>
           ))}
         </ol>
