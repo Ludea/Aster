@@ -109,6 +109,8 @@ async fn main() -> anyhow::Result<()> {
         email_api_key: settings.email_api_key.clone(),
         email_from: settings.email_from.clone(),
         allowed_origins: settings.cors_origins.clone(),
+        oidc: settings.oidc.clone(),
+        oidc_metadata,
     };
 
     let alert_state = state.clone();
@@ -144,6 +146,9 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/mcp", post(mcp_handler))
         .route("/health", get(health))
+        .route("/api/v1/auth/oidc/login", get(auth::oidc_login))
+        .route("/api/v1/auth/oidc/callback", get(auth::oidc_callback))
+        .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
         .route(
