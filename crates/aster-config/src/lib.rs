@@ -1,6 +1,29 @@
 //! Runtime configuration loaded from environment variables.
 
 use std::{env, error::Error, fmt};
+use url::Url;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct OidcSettings {
+    pub issuer: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: String,
+    pub session_secret: String,
+}
+
+impl fmt::Debug for OidcSettings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OidcSettings")
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"[REDACTED]")
+            .field("redirect_uri", &self.redirect_uri)
+            .field("session_secret", &"[REDACTED]")
+            .finish()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -19,6 +42,7 @@ pub struct Settings {
     pub google_oauth_refresh_token: Option<String>,
     pub email_api_key: Option<String>,
     pub email_from: Option<String>,
+    pub oidc: Option<OidcSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +85,7 @@ impl Settings {
             google_oauth_refresh_token: optional_value("ASTER_GOOGLE_OAUTH_REFRESH_TOKEN"),
             email_api_key: optional_value("ASTER_EMAIL_API_KEY"),
             email_from: optional_value("ASTER_EMAIL_FROM"),
+            oidc: oidc_settings()?,
         };
 
         for (variable, setting) in [
@@ -101,6 +126,78 @@ impl Settings {
     }
 }
 
+fn oidc_settings() -> Result<Option<OidcSettings>, ConfigError> {
+    let issuer = optional_value("ASTER_OIDC_ISSUER");
+    let client_id = optional_value("ASTER_OIDC_CLIENT_ID");
+    let client_secret = optional_value("ASTER_OIDC_CLIENT_SECRET");
+    let redirect_uri = optional_value("ASTER_OIDC_REDIRECT_URI");
+    let session_secret = optional_value("ASTER_SESSION_SECRET");
+
+    let values = [
+        issuer.is_some(),
+        client_id.is_some(),
+        client_secret.is_some(),
+        redirect_uri.is_some(),
+        session_secret.is_some(),
+    ];
+    if values.iter().all(|configured| !configured) {
+        return Ok(None);
+    }
+    if !values.iter().all(|configured| *configured) {
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_ISSUER, ASTER_OIDC_CLIENT_ID, ASTER_OIDC_CLIENT_SECRET, ASTER_OIDC_REDIRECT_URI and ASTER_SESSION_SECRET must be configured together",
+        });
+    }
+    let issuer = issuer.expect("checked above");
+    let client_id = client_id.expect("checked above");
+    let client_secret = client_secret.expect("checked above");
+    let redirect_uri = redirect_uri.expect("checked above");
+    let session_secret = session_secret.expect("checked above");
+    let issuer_url = Url::parse(&issuer).map_err(|_| ConfigError {
+        variable: "ASTER_OIDC_ISSUER",
+    })?;
+    if issuer_url.scheme() != "https"
+        || issuer_url.host_str().is_none()
+        || issuer_url.query().is_some()
+        || issuer_url.fragment().is_some()
+        || !issuer_url.username().is_empty()
+        || issuer_url.password().is_some()
+    {
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_ISSUER",
+        });
+    }
+    let redirect = Url::parse(&redirect_uri).map_err(|_| ConfigError {
+        variable: "ASTER_OIDC_REDIRECT_URI",
+    })?;
+    let loopback_http = redirect.scheme() == "http"
+        && matches!(
+            redirect.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]")
+        );
+    if !(redirect.scheme() == "https" || loopback_http)
+        || redirect.host_str().is_none()
+        || redirect.fragment().is_some()
+        || !redirect.username().is_empty()
+        || redirect.password().is_some()
+    {
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_REDIRECT_URI",
+        });
+    }
+    if session_secret.len() < 32 {
+        return Err(ConfigError {
+            variable: "ASTER_SESSION_SECRET (must contain at least 32 bytes)",
+        });
+    }
+    Ok(Some(OidcSettings {
+        issuer,
+        client_id,
+        client_secret,
+        redirect_uri,
+        session_secret,
+    }))
+}
 fn optional_value(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.trim().is_empty())
 }

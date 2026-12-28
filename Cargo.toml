@@ -11,6 +11,7 @@ rust-version = "1.94"
 [workspace.dependencies]
 anyhow = "1"
 axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
 base64 = "0.23"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -21,6 +22,7 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "tokio"] }
 pin-project-lite = "0.2"
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -33,7 +35,7 @@ tower-http = { version = "0.7", features = ["cors"] }
 tower-service = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-url = "2"
+url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 webpki-roots = "1"
 

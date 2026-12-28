@@ -1,5 +1,12 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import "./styles.css";
+
+function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return globalThis.fetch(input, {
+    ...init,
+    credentials: init?.credentials ?? "include",
+  });
+}
 
 type AnalyticsFilters = {
   device: string;
@@ -65,15 +72,21 @@ type DashboardSite = {
   id: string;
   name: string;
   apiBaseUrl?: string;
-  /** Read-scoped project key for this site. Never pass an administrator token. */
-  analyticsKey: string;
+  /** Project-scoped key for this site; set analyticsKeyScope to "manage" for configuration writes. */
+  analyticsKey?: string;
+  analyticsKeyScope?: "read" | "manage";
+  role?: "owner" | "admin" | "editor" | "viewer";
+  organizationId?: string;
 };
 
 type DashboardProps = {
   apiBaseUrl?: string;
-  /** Read-scoped project key; never pass the administrator token here. */
+  /** Project-scoped key; use analyticsKeyScope="manage" only for trusted configuration clients. */
   analyticsKey?: string;
-  /** Optional sites supplied by the authenticated host; each site needs its own read key. */
+  analyticsKeyScope?: "read" | "manage";
+  /** Project ID for a single-site dashboard authenticated by its browser session. */
+  projectId?: string;
+  /** Optional sites supplied by the host; each site may use a read or manage-scoped project key. */
   sites?: DashboardSite[];
 };
 
@@ -533,11 +546,13 @@ function ContentPerformanceReport({
 function SearchConsoleReport({
   apiBase,
   apiKey,
+  projectId,
   from,
   to,
 }: {
   apiBase: string;
   apiKey: string;
+  projectId: string;
   from: string;
   to: string;
 }) {
@@ -556,8 +571,11 @@ function SearchConsoleReport({
         dimension,
         limit: "100",
       });
-      const response = await fetch(`${apiBase}/api/v1/analytics/search-console?${params}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
+      const response = await apiFetch(`${apiBase}/api/v1/analytics/search-console?${params}`, {
+        headers: {
+          "X-Aster-Project-Id": projectId,
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
       });
       const body = (await response.json()) as SearchConsoleResponse | { error?: string };
       if (!response.ok) {
@@ -589,7 +607,11 @@ function SearchConsoleReport({
             <option value="searchAppearance">Search appearance</option>
           </select>
         </label>
-        <button type="button" onClick={() => void loadReport()} disabled={loading || !apiKey}>
+        <button
+          type="button"
+          onClick={() => void loadReport()}
+          disabled={loading || (!apiKey && !projectId)}
+        >
           {loading ? "Loading…" : "Load Search Console"}
         </button>
       </div>
@@ -1152,17 +1174,20 @@ function AllSitesOverview({
           import.meta.env.VITE_ASTER_API_BASE_URL ??
           ""
         ).replace(/\/+$/, "");
-        if (!base || !site.analyticsKey) {
+        if (!base) {
           return {
             site,
             summary: null,
-            error: "Missing API URL or project read key",
+            error: "Missing API URL",
           };
         }
         try {
           const params = new URLSearchParams({ from, to });
-          const response = await fetch(`${base}/api/v1/analytics/summary?${params.toString()}`, {
-            headers: { Authorization: `Bearer ${site.analyticsKey}` },
+          const response = await apiFetch(`${base}/api/v1/analytics/summary?${params.toString()}`, {
+            headers: {
+              "X-Aster-Project-Id": site.id,
+              ...(site.analyticsKey ? { Authorization: `Bearer ${site.analyticsKey}` } : {}),
+            },
             signal: controller.signal,
           });
           const body = (await response.json()) as AnalyticsSummary | { error?: string };
@@ -1268,8 +1293,412 @@ function AllSitesOverview({
   );
 }
 
-export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: DashboardProps = {}) {
-  const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? "");
+type OrganizationMember = {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: "owner" | "admin" | "editor" | "viewer";
+};
+
+type OrganizationInvitation = {
+  id: string;
+  email: string;
+  role: "admin" | "editor" | "viewer";
+  expires_at: string;
+};
+
+function OrganizationAccessPanel({
+  apiBase,
+  organizationId,
+  role,
+}: {
+  apiBase: string;
+  organizationId: string;
+  role: "owner" | "admin";
+}) {
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [email, setEmail] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "editor" | "viewer">("editor");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [memberResponse, invitationResponse] = await Promise.all([
+      apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/members`),
+      apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/invitations`),
+    ]);
+    if (!memberResponse.ok || !invitationResponse.ok) {
+      throw new Error("Unable to load organization access settings");
+    }
+    setMembers((await memberResponse.json()) as OrganizationMember[]);
+    setInvitations((await invitationResponse.json()) as OrganizationInvitation[]);
+  }, [apiBase, organizationId]);
+
+  useEffect(() => {
+    void load().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Unable to load members");
+    });
+  }, [load]);
+
+  async function perform(
+    path: string,
+    init: RequestInit,
+    successMessage: string,
+  ): Promise<boolean> {
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const response = await apiFetch(`${apiBase}${path}`, init);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? `Organization API returned HTTP ${response.status}`);
+      }
+      setMessage(successMessage);
+      await load();
+      if (path.endsWith("/transfer-ownership")) {
+        globalThis.location.assign(globalThis.location.pathname);
+      }
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Organization update failed");
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Organization access</h3>
+        <span>Members, invitations and roles</span>
+      </div>
+      <form
+        className="filter-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(
+            `/api/v1/organizations/${organizationId}/invitations`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: email.trim(), role: inviteRole }),
+            },
+            "Invitation sent",
+          ).then((sent) => {
+            if (sent) setEmail("");
+          });
+        }}
+      >
+        <label>
+          Invite by email
+          <input
+            type="email"
+            required
+            maxLength={320}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="person@example.com"
+          />
+        </label>
+        <label>
+          Role
+          <select
+            value={inviteRole}
+            onChange={(event) => setInviteRole(event.target.value as typeof inviteRole)}
+          >
+            {role === "owner" && <option value="admin">Admin</option>}
+            <option value="editor">Editor</option>
+            <option value="viewer">Viewer</option>
+          </select>
+        </label>
+        <button type="submit" disabled={loading || !email.trim()}>
+          Send invitation
+        </button>
+      </form>
+      <form
+        className="filter-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(
+            `/api/v1/organizations/${organizationId}/projects`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
+            },
+            "Project created",
+          ).then((created) => {
+            if (created) globalThis.location.assign(globalThis.location.pathname);
+          });
+        }}
+      >
+        <label>
+          New project
+          <input
+            value={projectName}
+            required
+            maxLength={120}
+            onChange={(event) => setProjectName(event.target.value)}
+            placeholder="example.com"
+          />
+        </label>
+        <button type="submit" disabled={loading || !projectName.trim()}>
+          Create project
+        </button>
+      </form>
+      {error && (
+        <p className="analytics-error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="empty-state" role="status">
+          {message}
+        </p>
+      )}
+      <h4>Members</h4>
+      <ol className="top-list">
+        {members.map((member) => (
+          <li key={member.user_id}>
+            <span className="top-value">
+              {member.display_name || member.email}
+              <small className="goal-event">{member.email}</small>
+            </span>
+            {member.role === "owner" ? (
+              <span className="top-count">Owner</span>
+            ) : (
+              <div className="filter-fields">
+                <select
+                  aria-label={`Role for ${member.email}`}
+                  value={member.role}
+                  disabled={loading || (role === "admin" && member.role === "admin")}
+                  onChange={(event) =>
+                    void perform(
+                      `/api/v1/organizations/${organizationId}/members/${member.user_id}`,
+                      {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ role: event.target.value }),
+                      },
+                      "Member role updated",
+                    )
+                  }
+                >
+                  {role === "owner" && <option value="admin">Admin</option>}
+                  <option value="editor">Editor</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                {!(role === "admin" && member.role === "admin") && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      void perform(
+                        `/api/v1/organizations/${organizationId}/members/${member.user_id}`,
+                        { method: "DELETE" },
+                        "Member removed",
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
+                {role === "owner" && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      void perform(
+                        `/api/v1/organizations/${organizationId}/transfer-ownership`,
+                        {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ new_owner_id: member.user_id }),
+                        },
+                        "Ownership transferred",
+                      )
+                    }
+                  >
+                    Transfer ownership
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <h4>Pending invitations</h4>
+      <ol className="top-list">
+        {invitations.map((invitation) => (
+          <li key={invitation.id}>
+            <span className="top-value">
+              {invitation.email}
+              <small className="goal-event">
+                {invitation.role} · expires {new Date(invitation.expires_at).toLocaleDateString()}
+              </small>
+            </span>
+            {!(role === "admin" && invitation.role === "admin") && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  void perform(
+                    `/api/v1/organizations/${organizationId}/invitations/${invitation.id}`,
+                    { method: "DELETE" },
+                    "Invitation revoked",
+                  )
+                }
+              >
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+        {invitations.length === 0 && (
+          <li>
+            <span className="empty-state">No pending invitations.</span>
+          </li>
+        )}
+      </ol>
+    </section>
+  );
+}
+
+function OrganizationOnboarding({
+  apiBase,
+  onCreated,
+}: {
+  apiBase: string;
+  onCreated: () => void;
+}) {
+  const [organizationName, setOrganizationName] = useState("");
+  const [organizationSlug, setOrganizationSlug] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [createdOrganizationId, setCreatedOrganizationId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      let organizationId = createdOrganizationId;
+      if (!organizationId) {
+        const organizationResponse = await apiFetch(`${apiBase}/api/v1/organizations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: organizationName.trim(), slug: organizationSlug.trim() }),
+        });
+        const organization = (await organizationResponse.json()) as { id?: string; error?: string };
+        if (!organizationResponse.ok || !organization.id) {
+          throw new Error(organization.error ?? "Unable to create organization");
+        }
+        organizationId = organization.id;
+        setCreatedOrganizationId(organizationId);
+      }
+      const projectResponse = await apiFetch(
+        `${apiBase}/api/v1/organizations/${organizationId}/projects`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
+        },
+      );
+      const project = (await projectResponse.json()) as { error?: string };
+      if (!projectResponse.ok) {
+        throw new Error(project.error ?? "Organization created, but project creation failed");
+      }
+      onCreated();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create your organization");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Create your Aster workspace</h3>
+        <span>Your account is signed in, but no project is available yet.</span>
+      </div>
+      <form className="filter-fields" onSubmit={(event) => void submit(event)}>
+        <label>
+          Organization name
+          <input
+            value={organizationName}
+            required
+            maxLength={120}
+            onChange={(event) => {
+              const value = event.target.value;
+              setOrganizationName(value);
+              setOrganizationSlug(
+                value
+                  .toLowerCase()
+                  .trim()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-|-$/g, "")
+                  .slice(0, 63),
+              );
+            }}
+          />
+        </label>
+        <label>
+          Organization slug
+          <input
+            value={organizationSlug}
+            required
+            maxLength={63}
+            onChange={(event) => setOrganizationSlug(event.target.value)}
+          />
+        </label>
+        <label>
+          First project name
+          <input
+            value={projectName}
+            required
+            maxLength={120}
+            onChange={(event) => setProjectName(event.target.value)}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={
+            loading || !organizationName.trim() || !organizationSlug.trim() || !projectName.trim()
+          }
+        >
+          {loading ? "Creating…" : "Create organization and project"}
+        </button>
+      </form>
+      {error && (
+        <p className="analytics-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function Dashboard({
+  apiBaseUrl,
+  analyticsKey,
+  analyticsKeyScope,
+  projectId,
+  sites,
+}: DashboardProps = {}) {
+  const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? projectId ?? "");
+  const [sessionSites, setSessionSites] = useState<DashboardSite[]>([]);
+  const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
+  const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
+    /\/+$/,
+    "",
+  );
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -1361,13 +1790,20 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   });
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
+  const invitationAttempted = useRef(false);
+  const [invitationStatus, setInvitationStatus] = useState<string | null>(null);
   const searchParams = new URLSearchParams(globalThis.location?.search || "");
   const shareToken = searchParams.get("share");
   const shareSiteId = searchParams.get("site");
   const isSharedView = Boolean(shareToken);
+  const invitationId = searchParams.get("invitation_id");
+  const invitationToken = searchParams.get("invitation_token");
+  const availableSites = sites?.length ? sites : sessionSites;
   const activeSite = isSharedView
-    ? sites?.find((site) => site.id === shareSiteId)
-    : (sites?.find((site) => site.id === selectedSiteId) ?? sites?.[0]);
+    ? availableSites.find((site) => site.id === shareSiteId)
+    : (availableSites.find((site) => site.id === selectedSiteId) ??
+      availableSites[0] ??
+      (projectId ? { id: projectId, name: "Selected project", analyticsKey: "" } : undefined));
   const apiBase = (
     activeSite?.apiBaseUrl ??
     apiBaseUrl ??
@@ -1376,26 +1812,135 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   ).replace(/\/+$/, "");
   const projectApiKey =
     shareToken ||
-    (activeSite
-      ? activeSite.analyticsKey
-      : (analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? ""));
+    activeSite?.analyticsKey ||
+    analyticsKey ||
+    import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ||
+    "";
+  const hasProjectAccess = Boolean(projectApiKey) || Boolean(activeSite?.id);
+  const projectApiKeyScope =
+    activeSite?.analyticsKey ? activeSite.analyticsKeyScope ?? "read" : analyticsKeyScope ?? "read";
+  const canEditProject =
+    (Boolean(projectApiKey) && projectApiKeyScope === "manage") ||
+    (activeSite?.role !== undefined && ["owner", "admin", "editor"].includes(activeSite.role));
+  const projectRequestHeaders = {
+    "X-Aster-Project-Id": activeSite?.id ?? projectId ?? "",
+    ...(projectApiKey ? { Authorization: `Bearer ${projectApiKey}` } : {}),
+  };
 
   useEffect(() => {
-    if (!sites?.length) {
-      setSelectedSiteId("");
+    if (!availableSites.length) {
+      if (projectId) setSelectedSiteId(projectId);
       return;
     }
-    if (!sites.some((site) => site.id === selectedSiteId)) {
-      setSelectedSiteId(sites[0].id);
+    if (!availableSites.some((site) => site.id === selectedSiteId)) {
+      setSelectedSiteId(availableSites[0].id);
     }
-  }, [sites, selectedSiteId]);
+  }, [availableSites, selectedSiteId, projectId]);
+
+  useEffect(() => {
+    if (!sites?.length || projectApiKey || !rootApiBase) return;
+    const controller = new AbortController();
+    void apiFetch(`${rootApiBase}/api/v1/auth/me`, { signal: controller.signal })
+      .then((response) => {
+        if (response.ok && !controller.signal.aborted) setSessionAuthenticated(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [sites, projectApiKey, rootApiBase]);
+
+  useEffect(() => {
+    if (sites?.length || !rootApiBase) return;
+    const controller = new AbortController();
+    void apiFetch(`${rootApiBase}/api/v1/auth/me`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Sign in to load your Aster projects");
+        setSessionAuthenticated(true);
+        return (await response.json()) as {
+          organizations: Array<{
+            organization_id: string;
+            role: "owner" | "admin" | "editor" | "viewer";
+          }>;
+        };
+      })
+      .then(async (identity) => {
+        const projects = await Promise.all(
+          identity.organizations.map(async (organization) => {
+            const response = await apiFetch(
+              `${rootApiBase}/api/v1/organizations/${organization.organization_id}/projects`,
+              { signal: controller.signal },
+            );
+            if (!response.ok) return [];
+            return (await response.json()) as Array<{
+              id: string;
+              name: string;
+              organization_id: string;
+            }>;
+          }),
+        );
+        if (!controller.signal.aborted) {
+          setSessionSites(
+            projects.flat().map((project) => ({
+              id: project.id,
+              name: project.name,
+              apiBaseUrl: rootApiBase,
+              analyticsKey: "",
+              organizationId: project.organization_id,
+              role: identity.organizations.find(
+                (organization) => organization.organization_id === project.organization_id,
+              )?.role,
+            })),
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setError(cause instanceof Error ? cause.message : "Unable to load Aster projects");
+      });
+    return () => controller.abort();
+  }, [sites, rootApiBase]);
+
+  useEffect(() => {
+    if (!invitationId || !invitationToken || !apiBase || invitationAttempted.current) return;
+    invitationAttempted.current = true;
+    void apiFetch(`${apiBase}/api/v1/auth/me`)
+      .then(async (response) => {
+        if (response.status === 401) {
+          setInvitationStatus("Sign in to accept this organization invitation.");
+          return false;
+        }
+        if (!response.ok) throw new Error("Unable to verify your Aster session");
+        return true;
+      })
+      .then(async (authenticated) => {
+        if (!authenticated) return;
+        const response = await apiFetch(`${apiBase}/api/v1/invitations/accept`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invitation_id: invitationId,
+            token: invitationToken,
+          }),
+        });
+        if (!response.ok) {
+          const body = (await response.json()) as { error?: string };
+          throw new Error(body.error ?? `Invitation acceptance failed (HTTP ${response.status})`);
+        }
+        setInvitationStatus("Invitation accepted. Loading your organization…");
+        globalThis.location.assign(globalThis.location.pathname);
+      })
+      .catch((cause: unknown) => {
+        setInvitationStatus(
+          cause instanceof Error ? cause.message : "Invitation acceptance failed",
+        );
+      });
+  }, [apiBase, invitationId, invitationToken]);
 
   useEffect(() => {
     setProjectTimezone("UTC");
-    if (!projectApiKey) return;
+    if (!hasProjectAccess) return;
     const controller = new AbortController();
-    fetch(`${apiBase}/api/v1/analytics/settings`, {
-      headers: { Authorization: `Bearer ${projectApiKey}` },
+    apiFetch(`${apiBase}/api/v1/analytics/settings`, {
+      headers: projectRequestHeaders,
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -1420,7 +1965,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${apiBase}/health`, { signal: controller.signal })
+    apiFetch(`${apiBase}/health`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`API returned HTTP ${response.status}`);
         return response.json() as Promise<Health>;
@@ -1434,7 +1979,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   }, [apiBase]);
 
   useEffect(() => {
-    if (!projectApiKey) {
+    if (!hasProjectAccess) {
       setRealtime(null);
       setRealtimeError(null);
       return;
@@ -1446,8 +1991,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       if (inFlight) return;
       inFlight = true;
       try {
-        const response = await fetch(`${apiBase}/api/v1/analytics/realtime`, {
-          headers: { Authorization: "Bearer " + projectApiKey },
+        const response = await apiFetch(`${apiBase}/api/v1/analytics/realtime`, {
+          headers: projectRequestHeaders,
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -1476,7 +2021,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
 
   useEffect(() => {
     ++analyticsRequestId.current;
-    if (!projectApiKey) {
+    if (!hasProjectAccess) {
       setAnalytics(null);
       setAnalyticsError(null);
       setAnalyticsLoading(false);
@@ -1511,9 +2056,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       ...activeFilters,
       timezone: projectTimezone,
     }).toString();
-    const headers = { Authorization: `Bearer ${projectApiKey}` };
+    const headers = projectRequestHeaders;
     const getJson = async <T,>(path: string): Promise<T> => {
-      const response = await fetch(`${apiBase}/api/v1/analytics/${path}`, {
+      const response = await apiFetch(`${apiBase}/api/v1/analytics/${path}`, {
         headers,
         signal: controller.signal,
       });
@@ -1661,7 +2206,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   ]);
 
   useEffect(() => {
-    if (!projectApiKey || !selectedProperty || !analyticsDateRange) {
+    if (!hasProjectAccess || !selectedProperty || !analyticsDateRange) {
       setPropertyValues([]);
       setPropertyValuesError(null);
       return;
@@ -1678,8 +2223,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     });
     setPropertyValues([]);
     setPropertyValuesError(null);
-    void fetch(apiBase + "/api/v1/analytics/property-values?" + params.toString(), {
-      headers: { Authorization: "Bearer " + projectApiKey },
+    void apiFetch(apiBase + "/api/v1/analytics/property-values?" + params.toString(), {
+      headers: projectRequestHeaders,
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -1728,8 +2273,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setPaginationLoading((current) => ({ ...current, [kind]: true }));
     setPaginationError(null);
     try {
-      const response = await fetch(`${apiBase}/api/v1/analytics/${endpoint}?${params}`, {
-        headers: { Authorization: `Bearer ${projectApiKey}` },
+      const response = await apiFetch(`${apiBase}/api/v1/analytics/${endpoint}?${params}`, {
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error(`Analytics API returned HTTP ${response.status}`);
       if (kind === "events") {
@@ -1770,7 +2315,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   );
 
   const runJourney = async () => {
-    if (!projectApiKey || !analyticsDateRange) return;
+    if (!hasProjectAccess || !analyticsDateRange) return;
     if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
       setJourneyError("Enter an absolute page path starting with /.");
       return;
@@ -1787,8 +2332,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setJourneyLoading(true);
     setJourneyError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
-        headers: { Authorization: "Bearer " + projectApiKey },
+      const response = await apiFetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Journey API returned HTTP " + response.status);
       setJourneyResults((await response.json()) as JourneyMetric[]);
@@ -1800,7 +2345,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const exportRawEvents = async () => {
-    if (!projectApiKey || !analyticsDateRange || rawExportLoading) return;
+    if (!hasProjectAccess || !analyticsDateRange || rawExportLoading) return;
     setRawExportLoading(true);
     setRawExportError(null);
     try {
@@ -1814,9 +2359,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       const events: Record<string, unknown>[] = [];
       for (let offset = 0; offset <= 100_000; offset += 1000) {
         params.set("export_offset", String(offset));
-        const response = await fetch(
+        const response = await apiFetch(
           apiBase + "/api/v1/analytics/raw-events?" + params.toString(),
-          { headers: { Authorization: "Bearer " + projectApiKey } },
+          { headers: projectRequestHeaders },
         );
         if (!response.ok) {
           throw new Error("Raw event export returned HTTP " + response.status);
@@ -1967,7 +2512,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const runFunnel = async () => {
-    if (!projectApiKey || !analyticsDateRange) return;
+    if (!hasProjectAccess || !analyticsDateRange) return;
     const steps = funnelStepsInput
       .split(",")
       .map((step) => step.trim())
@@ -1993,9 +2538,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setFunnelLoading(true);
     setFunnelError(null);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         apiBase + "/api/v1/analytics/funnel/compare?" + params.toString(),
-        { headers: { Authorization: "Bearer " + projectApiKey } },
+        { headers: projectRequestHeaders },
       );
       if (!response.ok) throw new Error("Funnel comparison API returned HTTP " + response.status);
       const result = (await response.json()) as FunnelComparisonResult;
@@ -2027,7 +2572,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       .filter(Boolean);
 
   const saveFunnel = async () => {
-    if (!projectApiKey || isSharedView || !savedFunnelName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !savedFunnelName.trim()) return;
     const steps = currentFunnelSteps();
     if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
       setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
@@ -2036,9 +2581,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/funnels", {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/funnels", {
         method: "POST",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
       });
       if (!response.ok) throw new Error("Save funnel API returned HTTP " + response.status);
@@ -2056,7 +2601,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const updateFunnel = async () => {
-    if (!projectApiKey || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim())
+      return;
     const steps = currentFunnelSteps();
     if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
       setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
@@ -2065,11 +2611,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
-        method: "PUT",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
-      });
+      const response = await apiFetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "PUT",
+          headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
+        },
+      );
       if (!response.ok) throw new Error("Update funnel API returned HTTP " + response.status);
       const saved = (await response.json()) as SavedFunnel;
       setSavedFunnels((current) => current.map((item) => (item.id === saved.id ? saved : item)));
@@ -2081,14 +2630,17 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const deleteFunnel = async () => {
-    if (!projectApiKey || isSharedView || !selectedSavedFunnelId) return;
+    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId) return;
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer " + projectApiKey },
-      });
+      const response = await apiFetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "DELETE",
+          headers: projectRequestHeaders,
+        },
+      );
       if (!response.ok) throw new Error("Delete funnel API returned HTTP " + response.status);
       setSavedFunnels((current) => current.filter((item) => item.id !== selectedSavedFunnelId));
       setSelectedSavedFunnelId("");
@@ -2101,10 +2653,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   useEffect(() => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     let active = true;
-    fetch(apiBase + "/api/v1/analytics/segments", {
-      headers: { Authorization: "Bearer " + projectApiKey },
+    apiFetch(apiBase + "/api/v1/analytics/segments", {
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
@@ -2126,10 +2678,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   }, [apiBase, projectApiKey, isSharedView]);
 
   useEffect(() => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     let active = true;
-    fetch(apiBase + "/api/v1/analytics/funnels", {
-      headers: { Authorization: "Bearer " + projectApiKey },
+    apiFetch(apiBase + "/api/v1/analytics/funnels", {
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Saved funnels API returned HTTP " + response.status);
@@ -2153,10 +2705,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   }, [apiBase, projectApiKey, isSharedView]);
 
   useEffect(() => {
-    if (!projectApiKey) return;
+    if (!hasProjectAccess) return;
     let active = true;
-    fetch(apiBase + "/api/v1/analytics/goal-definitions", {
-      headers: { Authorization: "Bearer " + projectApiKey },
+    apiFetch(apiBase + "/api/v1/analytics/goal-definitions", {
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Goal definitions API returned HTTP " + response.status);
@@ -2206,7 +2758,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const saveGoalDefinition = async () => {
-    if (!projectApiKey || isSharedView || !goalName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !goalName.trim()) return;
     let propertyFilters: Record<string, string | number | boolean>;
     try {
       const parsed = JSON.parse(goalPropertyFilters || "{}") as unknown;
@@ -2234,11 +2786,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setGoalManagementError(null);
     try {
       const editing = Boolean(selectedGoalId);
-      const response = await fetch(
+      const response = await apiFetch(
         apiBase + "/api/v1/analytics/goal-definitions" + (editing ? "/" + selectedGoalId : ""),
         {
           method: editing ? "PUT" : "POST",
-          headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+          headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
       );
@@ -2255,15 +2807,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const deleteGoalDefinition = async () => {
-    if (!projectApiKey || isSharedView || !selectedGoalId) return;
+    if (!hasProjectAccess || isSharedView || !selectedGoalId) return;
     setGoalManagementLoading(true);
     setGoalManagementError(null);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         apiBase + "/api/v1/analytics/goal-definitions/" + selectedGoalId,
         {
           method: "DELETE",
-          headers: { Authorization: "Bearer " + projectApiKey },
+          headers: projectRequestHeaders,
         },
       );
       if (!response.ok) throw new Error("Delete goal API returned HTTP " + response.status);
@@ -2288,13 +2840,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const saveSegment = async () => {
-    if (!projectApiKey || isSharedView || !segmentName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !segmentName.trim()) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/segments", {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/segments", {
         method: "POST",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
       });
       if (!response.ok) throw new Error("Save segment API returned HTTP " + response.status);
@@ -2312,13 +2864,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const updateSegment = async () => {
-    if (!projectApiKey || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
         method: "PUT",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
       });
       if (!response.ok) throw new Error("Update segment API returned HTTP " + response.status);
@@ -2334,13 +2886,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const deleteSegment = async () => {
-    if (!projectApiKey || isSharedView || !selectedSegmentId) return;
+    if (!hasProjectAccess || isSharedView || !selectedSegmentId) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
         method: "DELETE",
-        headers: { Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Delete segment API returned HTTP " + response.status);
       setSavedSegments((current) => current.filter((item) => item.id !== selectedSegmentId));
@@ -2355,13 +2907,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
 
   const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!projectApiKey || isSharedView || !annotationLabel.trim()) return;
+    if (!hasProjectAccess || isSharedView || !annotationLabel.trim()) return;
     setAnnotationLoading(true);
     setAnnotationError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/annotations", {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/annotations", {
         method: "POST",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ date: annotationDate, label: annotationLabel.trim() }),
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
@@ -2385,12 +2937,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const removeAnnotation = async (id: string) => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     setAnnotationError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/annotations/" + id, {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/annotations/" + id, {
         method: "DELETE",
-        headers: { Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
       setAnalytics((current) =>
@@ -2404,9 +2956,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const refreshShareLinks = async () => {
-    if (!projectApiKey || isSharedView) return;
-    const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
-      headers: { Authorization: "Bearer " + projectApiKey },
+    if (!canEditProject || isSharedView) return;
+    const response = await apiFetch(apiBase + "/api/v1/analytics/share-links", {
+      headers: projectRequestHeaders,
     });
     if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
     setShareLinks((await response.json()) as ShareLink[]);
@@ -2414,9 +2966,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
 
   useEffect(() => {
     let active = true;
-    if (projectApiKey && !isSharedView) {
-      fetch(apiBase + "/api/v1/analytics/share-links", {
-        headers: { Authorization: "Bearer " + projectApiKey },
+    if (canEditProject && !isSharedView) {
+      apiFetch(apiBase + "/api/v1/analytics/share-links", {
+        headers: projectRequestHeaders,
       })
         .then(async (response) => {
           if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
@@ -2441,13 +2993,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   }, [apiBase, projectApiKey, isSharedView]);
 
   const revokeShareLink = async (id: string) => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     setShareLinkActionId(id);
     setShareLinksError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/share-links/" + id, {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/share-links/" + id, {
         method: "DELETE",
-        headers: { Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Share link revoke API returned HTTP " + response.status);
       await refreshShareLinks();
@@ -2459,7 +3011,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   };
 
   const createShareLink = async () => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     const normalizedName = shareName.trim() || "Shared dashboard";
     if (new TextEncoder().encode(normalizedName).length > 80) {
       setShareError("Share link names must not exceed 80 UTF-8 bytes.");
@@ -2469,9 +3021,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     setShareError(null);
     setShareMessage(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
+      const response = await apiFetch(apiBase + "/api/v1/analytics/share-links", {
         method: "POST",
-        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({
           name: normalizedName,
           expires_in_days: shareExpiryDays,
@@ -2514,12 +3066,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           <span>aster</span>
         </div>
         <div className="topbar-actions">
-          {!isSharedView && (
+          {!isSharedView && canEditProject && (
             <button
               className="share-button"
               type="button"
               onClick={() => void createShareLink()}
-              disabled={shareLoading || !projectApiKey}
+              disabled={shareLoading || !hasProjectAccess}
             >
               {shareLoading ? "Creating…" : "Share dashboard"}
             </button>
@@ -2531,13 +3083,26 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
             className="export-button"
             type="button"
             onClick={() => void exportRawEvents()}
-            disabled={rawExportLoading || !projectApiKey || !analyticsDateRange}
+            disabled={rawExportLoading || !hasProjectAccess || !analyticsDateRange}
           >
             {rawExportLoading ? "Exporting events…" : "Export events"}
           </button>
           <span className="timezone-label" title="All report dates use this project timezone">
             {projectTimezone}
           </span>
+          {sessionAuthenticated && (
+            <button
+              className="export-button"
+              type="button"
+              onClick={() => {
+                void apiFetch(`${apiBase}/api/v1/auth/oidc/logout`, { method: "POST" }).then(() => {
+                  globalThis.location.assign(globalThis.location.pathname);
+                });
+              }}
+            >
+              Sign out
+            </button>
+          )}
           <span className="environment">
             {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
           </span>
@@ -2555,7 +3120,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         shareLinksError ||
         shareLinks.length > 0) && (
         <section className="share-link-panel" aria-live="polite">
-          {!isSharedView && (
+          {!isSharedView && canEditProject && (
             <div className="share-link-options">
               <label>
                 Link name
@@ -2641,14 +3206,29 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         <span className={`status-dot ${health ? "online" : error ? "offline" : "pending"}`} />
       </section>
 
-      {sites && sites.length > 1 && (
+      {availableSites.length > 1 && (
         <AllSitesOverview
-          sites={sites}
+          sites={availableSites}
           apiBaseUrl={apiBaseUrl}
           from={customRange?.from ?? analyticsDateRange?.from ?? draftFrom}
           to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
         />
       )}
+      {sessionAuthenticated && sessionSites.length === 0 && !hasProjectAccess && (
+        <OrganizationOnboarding
+          apiBase={rootApiBase}
+          onCreated={() => globalThis.location.assign(globalThis.location.pathname)}
+        />
+      )}
+      {sessionAuthenticated &&
+        activeSite?.organizationId &&
+        (activeSite.role === "owner" || activeSite.role === "admin") && (
+          <OrganizationAccessPanel
+            apiBase={apiBase}
+            organizationId={activeSite.organizationId}
+            role={activeSite.role}
+          />
+        )}
       <section className="analytics-section">
         <div className="section-heading">
           <div>
@@ -2656,14 +3236,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
             <h2>Product analytics</h2>
             {!isSharedView &&
               activeSite &&
-              (sites && sites.length > 1 ? (
+              (availableSites.length > 1 ? (
                 <label className="site-switcher">
                   <span>Website</span>
                   <select
                     value={activeSite.id}
                     onChange={(event) => setSelectedSiteId(event.target.value)}
                   >
-                    {sites.map((site) => (
+                    {availableSites.map((site) => (
                       <option key={site.id} value={site.id}>
                         {site.name}
                       </option>
@@ -2750,15 +3330,44 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           </div>
         </div>
 
-        {!projectApiKey ? (
+        {invitationStatus && (
+          <div className="analytics-notice" role="status">
+            {invitationStatus}
+            {!invitationStatus.startsWith("Invitation accepted") && (
+              <p>
+                <a
+                  href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
+                    globalThis.location.origin +
+                      globalThis.location.pathname +
+                      globalThis.location.search,
+                  )}`}
+                >
+                  Sign in with your identity provider
+                </a>
+              </p>
+            )}
+          </div>
+        )}
+        {!hasProjectAccess && !sessionAuthenticated ? (
           <div className="analytics-notice">
-            <strong>Connect a project</strong>
+            <strong>Sign in to Aster</strong>
             <p>
-              Pass a read-scoped project key through the <code>analyticsKey</code> prop to load
-              analytics. Never use the administrator token in a browser.
+              <a
+                href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
+                  globalThis.location.origin +
+                      globalThis.location.pathname +
+                      globalThis.location.search,
+                )}`}
+              >
+                Sign in with your identity provider
+              </a>
+            </p>
+            <p>
+              Project access is granted through organization membership. Project API keys remain
+              available for integrations.
             </p>
           </div>
-        ) : analyticsLoading && !analytics ? (
+        ) : !hasProjectAccess ? null : analyticsLoading && !analytics ? (
           <p className="empty-state">Loading analytics…</p>
         ) : analyticsError ? (
           <p className="analytics-error" role="alert">
@@ -2771,7 +3380,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                 <h3>Filters</h3>
                 <span>Combine dimensions to segment your traffic</span>
               </div>
-              {!isSharedView && (
+              {!isSharedView && canEditProject && (
                 <div className="saved-segment-controls">
                   <label>
                     Saved segment
@@ -3015,7 +3624,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                   <h3>Annotations</h3>
                   <span>Mark important changes on your timeline</span>
                 </div>
-                {!isSharedView && (
+                {!isSharedView && canEditProject && (
                   <form
                     className="annotation-form"
                     onSubmit={(event) => void createAnnotation(event)}
@@ -3055,7 +3664,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                       <li key={annotation.id}>
                         <span className="annotation-date">{annotation.annotation_date}</span>
                         <span className="annotation-label">{annotation.label}</span>
-                        {!isSharedView && (
+                        {!isSharedView && canEditProject && (
                           <button
                             type="button"
                             aria-label={"Delete annotation " + annotation.label}
@@ -3142,6 +3751,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
               <SearchConsoleReport
                 apiBase={apiBase}
                 apiKey={projectApiKey}
+                projectId={activeSite?.id ?? projectId ?? ""}
                 from={customRange?.from ?? analyticsDateRange?.from ?? draftFrom}
                 to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
               />
@@ -3369,7 +3979,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                     {funnelLoading ? "Loading…" : "Run funnel"}
                   </button>
                 </div>
-                {!isSharedView && (
+                {!isSharedView && canEditProject && (
                   <div className="saved-funnel-controls">
                     <label>
                       Saved funnel
@@ -3463,7 +4073,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                 }
               />
             </div>
-            {!isSharedView && (
+            {!isSharedView && canEditProject && (
               <section className="analytics-card goal-management">
                 <div className="card-heading">
                   <h3>Goal settings</h3>

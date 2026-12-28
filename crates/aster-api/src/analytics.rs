@@ -1478,45 +1478,100 @@ impl IntoResponse for AnalyticsError {
     }
 }
 
-async fn authenticate_read_api_key(
+async fn authenticate_manage_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
-    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-    let api_key = state
-        .postgres
-        .authenticate_api_key(token)
+    if let Some(token) = bearer_token(headers) {
+        let api_key = state
+            .postgres
+            .authenticate_api_key(token)
+            .await?
+            .ok_or(AnalyticsError::Unauthorized)?;
+        if api_key.scope != "manage" {
+            return Err(AnalyticsError::Forbidden);
+        }
+        return Ok(api_key.project_id);
+    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
         .await?
         .ok_or(AnalyticsError::Unauthorized)?;
-    if api_key.scope != "read" {
+    let project_id = project_id_from_query(headers)?;
+    let role = state
+        .postgres
+        .project_member_role(project_id, user_id)
+        .await?
+        .ok_or(AnalyticsError::Forbidden)?;
+    if !matches!(role.as_str(), "owner" | "admin" | "editor") {
         return Err(AnalyticsError::Forbidden);
     }
-    Ok(api_key.project_id)
+    Ok(project_id)
 }
 
 pub(crate) async fn authenticate_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
-    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-    if token.starts_with("ast_share_") {
+    if let Some(token) = bearer_token(headers) {
+        if token.starts_with("ast_share_") {
+            return state
+                .postgres
+                .authenticate_share_link(token)
+                .await?
+                .ok_or(AnalyticsError::Unauthorized);
+        }
+        if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
+            if !matches!(api_key.scope.as_str(), "read" | "manage") {
+                return Err(AnalyticsError::Forbidden);
+            }
+            return Ok(api_key.project_id);
+        }
         return state
             .postgres
             .authenticate_share_link(token)
             .await?
             .ok_or(AnalyticsError::Unauthorized);
     }
-    if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
-        if api_key.scope != "read" {
-            return Err(AnalyticsError::Forbidden);
-        }
-        return Ok(api_key.project_id);
-    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
+        .await?
+        .ok_or(AnalyticsError::Unauthorized)?;
+    let project_id = project_id_from_query(headers)?;
     state
         .postgres
-        .authenticate_share_link(token)
+        .project_member_role(project_id, user_id)
         .await?
-        .ok_or(AnalyticsError::Unauthorized)
+        .ok_or(AnalyticsError::Forbidden)?;
+    Ok(project_id)
+}
+
+fn project_id_from_query(headers: &HeaderMap) -> Result<Uuid, AnalyticsError> {
+    if let Some(project_id) = headers
+        .get("x-aster-project-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<Uuid>().ok())
+    {
+        return Ok(project_id);
+    }
+
+    let uri = headers
+        .get("x-aster-request-uri")
+        .and_then(|value| value.to_str().ok())
+        .ok_or(AnalyticsError::Unauthorized)?;
+    let query = uri
+        .split_once('?')
+        .map(|(_, query)| query)
+        .unwrap_or_default();
+    url::form_urlencoded::parse(query.as_bytes())
+        .find_map(|(key, value)| {
+            (key == "project_id")
+                .then(|| value.parse::<Uuid>().ok())
+                .flatten()
+        })
+        .ok_or(AnalyticsError::Invalid(
+            "project_id is required for browser sessions",
+        ))
 }
 
 fn resolve_timezone(query: &AnalyticsQuery) -> Result<Tz, AnalyticsError> {
@@ -1706,7 +1761,7 @@ pub async fn create_share_link(
     headers: HeaderMap,
     Json(input): Json<CreateShareLinkRequest>,
 ) -> Result<(StatusCode, Json<CreatedShareLink>), AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let expires_in_days = input.expires_in_days.unwrap_or(30);
     if !(1..=365).contains(&expires_in_days) {
         return Err(AnalyticsError::Invalid(
@@ -1742,7 +1797,7 @@ pub async fn list_share_links(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<aster_storage::ShareLink>>, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     Ok(Json(state.postgres.list_share_links(project_id).await?))
 }
 
@@ -1751,7 +1806,7 @@ pub async fn revoke_share_link(
     headers: HeaderMap,
     Path(link_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     if !state
         .postgres
         .revoke_share_link(project_id, link_id)
@@ -1789,7 +1844,7 @@ pub async fn create_annotation(
     headers: HeaderMap,
     Json(input): Json<CreateAnnotationRequest>,
 ) -> Result<(StatusCode, Json<aster_storage::AnalyticsAnnotation>), AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let label = input.label.trim();
     if label.is_empty() || label.len() > 160 {
         return Err(AnalyticsError::Invalid("label must contain 1 to 160 bytes"));
@@ -1806,7 +1861,7 @@ pub async fn delete_annotation(
     headers: HeaderMap,
     Path(annotation_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     if !state
         .postgres
         .delete_annotation(project_id, annotation_id)
@@ -2074,7 +2129,7 @@ pub async fn create_saved_segment(
     headers: HeaderMap,
     Json(input): Json<SavedSegmentRequest>,
 ) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
     let filters = segment_filters_json(input.filters);
     let segment = state
@@ -2089,7 +2144,7 @@ pub async fn update_saved_segment(
     Path(segment_id): Path<Uuid>,
     Json(input): Json<SavedSegmentRequest>,
 ) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
     let filters = segment_filters_json(input.filters);
     let segment = state
@@ -2104,7 +2159,7 @@ pub async fn delete_saved_segment(
     headers: HeaderMap,
     Path(segment_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     if !state
         .postgres
         .delete_saved_segment(project_id, segment_id)
@@ -2128,7 +2183,7 @@ pub async fn create_goal_definition(
     headers: HeaderMap,
     Json(input): Json<GoalDefinitionRequest>,
 ) -> Result<(StatusCode, Json<aster_storage::Goal>), AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let goal = validate_goal_definition(input)?;
     let created = state
         .postgres
@@ -2152,7 +2207,7 @@ pub async fn update_goal_definition(
     Path(goal_id): Path<Uuid>,
     Json(input): Json<GoalDefinitionRequest>,
 ) -> Result<Json<aster_storage::Goal>, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let goal = validate_goal_definition(input)?;
     let updated = state
         .postgres
@@ -2180,7 +2235,7 @@ pub async fn delete_goal_definition(
     headers: HeaderMap,
     Path(goal_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     if state
         .postgres
         .goal_used_by_saved_funnel(project_id, goal_id)
@@ -2209,7 +2264,7 @@ pub async fn create_saved_funnel(
     headers: HeaderMap,
     Json(input): Json<SavedFunnelRequest>,
 ) -> Result<(StatusCode, Json<aster_storage::SavedFunnel>), AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_saved_funnel_name(&input.name)?;
     validate_saved_funnel_steps(&input.steps)?;
     validate_saved_funnel_goals(&state, project_id, &input.steps).await?;
@@ -2229,7 +2284,7 @@ pub async fn update_saved_funnel(
     Path(funnel_id): Path<Uuid>,
     Json(input): Json<SavedFunnelRequest>,
 ) -> Result<Json<aster_storage::SavedFunnel>, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_saved_funnel_name(&input.name)?;
     validate_saved_funnel_steps(&input.steps)?;
     validate_saved_funnel_goals(&state, project_id, &input.steps).await?;
@@ -2249,7 +2304,7 @@ pub async fn delete_saved_funnel(
     headers: HeaderMap,
     Path(funnel_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
-    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let project_id = authenticate_manage_project(&state, &headers).await?;
     if !state
         .postgres
         .delete_saved_funnel(project_id, funnel_id)

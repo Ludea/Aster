@@ -1,5 +1,10 @@
 //! PostgreSQL and ClickHouse storage adapters.
 
+mod organization_access;
+pub use organization_access::{
+    OidcLoginTransaction, OidcUser, OrganizationInvitation, OrganizationMembership, UserSession,
+};
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -190,6 +195,8 @@ pub enum StorageError {
     Postgres(#[from] sqlx::Error),
     #[error("PostgreSQL migration failed: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("organization access operation rejected: {0}")]
+    OrganizationAccess(&'static str),
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
@@ -218,6 +225,14 @@ pub enum StorageError {
     DnsResolverRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS query timed out")]
     DnsResolverTimeout,
+    #[error("OIDC provider rejected the request ({status}): {body}")]
+    OidcProviderRejected { status: StatusCode, body: String },
+    #[error("OIDC provider request timed out")]
+    OidcProviderTimeout,
+    #[error("OIDC provider response exceeded the size limit")]
+    OidcProviderResponseTooLarge,
+    #[error("unsafe OIDC provider endpoint")]
+    UnsafeOidcEndpoint,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -368,7 +383,7 @@ pub struct SavedFunnel {
 
 #[derive(Clone)]
 pub struct PostgresStore {
-    pool: PgPool,
+    pub(crate) pool: PgPool,
 }
 
 impl PostgresStore {
@@ -1142,6 +1157,16 @@ impl PostgresStore {
     }
 }
 
+fn encode_form_component(value: &str) -> String {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    serializer.append_pair("v", value);
+    serializer
+        .finish()
+        .strip_prefix("v=")
+        .unwrap_or_default()
+        .to_owned()
+}
+
 #[derive(Clone)]
 pub struct DomainVerifier {
     client: ClickHouseHttpClient,
@@ -1159,6 +1184,108 @@ impl DomainVerifier {
             tls: TlsConnector::from(Arc::new(tls_config)),
         });
         Ok(Self { client })
+    }
+
+    /// Fetch bounded JSON metadata from a validated HTTPS OIDC endpoint.
+    pub async fn fetch_oidc_json<T: DeserializeOwned>(
+        &self,
+        endpoint: &Url,
+    ) -> Result<T, StorageError> {
+        if endpoint.scheme() != "https"
+            || endpoint.host_str().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err(StorageError::UnsafeOidcEndpoint);
+        }
+
+        let request = Request::get(endpoint.as_str())
+            .header("accept", "application/json")
+            .body(Full::new(Bytes::new()))?;
+        let (status, body) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let response = self.client.request(request).await?;
+            let status = response.status();
+            let mut response_body = response.into_body();
+            let mut body = Vec::new();
+
+            while let Some(frame) = response_body.frame().await {
+                let frame = frame?;
+                if let Ok(data) = frame.into_data() {
+                    if body.len() + data.len() > 1024 * 1024 {
+                        return Err(StorageError::OidcProviderResponseTooLarge);
+                    }
+                    body.extend_from_slice(&data);
+                }
+            }
+
+            Ok::<_, StorageError>((status, body))
+        })
+        .await
+        .map_err(|_| StorageError::OidcProviderTimeout)??;
+        if !status.is_success() {
+            return Err(StorageError::OidcProviderRejected {
+                status,
+                body: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
+            });
+        }
+
+        Ok(serde_json::from_slice(&body)?)
+    }
+
+    /// Exchange an authorization code using confidential-client HTTP Basic auth.
+    /// Responses are bounded and the entire request is subject to a timeout.
+    pub async fn post_oidc_form<T: DeserializeOwned>(
+        &self,
+        endpoint: &Url,
+        client_id: &str,
+        client_secret: &str,
+        form: &str,
+    ) -> Result<T, StorageError> {
+        if endpoint.scheme() != "https"
+            || endpoint.host_str().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err(StorageError::UnsafeOidcEndpoint);
+        }
+
+        let credentials = STANDARD.encode(format!(
+            "{}:{}",
+            encode_form_component(client_id),
+            encode_form_component(client_secret)
+        ));
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Basic {credentials}"))
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("accept", "application/json")
+            .body(Full::new(Bytes::from(form.to_owned())))?;
+        let (status, body) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let response = self.client.request(request).await?;
+            let status = response.status();
+            let mut response_body = response.into_body();
+            let mut body = Vec::new();
+            while let Some(frame) = response_body.frame().await {
+                let frame = frame?;
+                if let Ok(data) = frame.into_data() {
+                    if body.len() + data.len() > 1024 * 1024 {
+                        return Err(StorageError::OidcProviderResponseTooLarge);
+                    }
+                    body.extend_from_slice(&data);
+                }
+            }
+            Ok::<_, StorageError>((status, body))
+        })
+        .await
+        .map_err(|_| StorageError::OidcProviderTimeout)??;
+        if !status.is_success() {
+            return Err(StorageError::OidcProviderRejected {
+                status,
+                body: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
+            });
+        }
+        Ok(serde_json::from_slice(&body)?)
     }
 
     /// Check a TXT record through Cloudflare's DNS-over-HTTPS JSON endpoint.
@@ -1437,6 +1564,15 @@ pub fn hash_api_key(raw_key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oauth_basic_credentials_use_form_url_encoding() {
+        assert_eq!(encode_form_component("client:id"), "client%3Aid");
+        assert_eq!(
+            encode_form_component("secret value+%"),
+            "secret+value%2B%25"
+        );
+    }
 
     #[test]
     fn api_key_hash_is_stable_and_not_the_raw_key() {

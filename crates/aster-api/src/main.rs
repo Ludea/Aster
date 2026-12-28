@@ -5,6 +5,7 @@ mod control_plane;
 mod geoip;
 mod ingestion;
 mod mcp;
+mod organizations;
 mod search_console;
 
 use analytics::{
@@ -30,13 +31,13 @@ use axum::{
         HeaderValue, Method,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use control_plane::{
-    create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
-    get_project_internal_traffic_settings, list_api_keys, list_goals, list_organizations,
-    list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key, set_project_domain,
-    update_project_alert_settings, update_project_internal_traffic_settings,
+    bootstrap_organization_owner, create_api_key, create_goal, create_organization, create_project,
+    get_project_alert_settings, get_project_internal_traffic_settings, list_api_keys, list_goals,
+    list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
+    set_project_domain, update_project_alert_settings, update_project_internal_traffic_settings,
     update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
@@ -82,11 +83,25 @@ async fn main() -> anyhow::Result<()> {
         .transpose()
         .context("could not open MaxMind GeoIP database")?;
 
+    let domain_verifier = DomainVerifier::new().context("could not initialize DNS TXT verifier")?;
+    let oidc_metadata = if let Some(oidc) = settings.oidc.as_ref() {
+        Some(
+            auth::discover_oidc_provider(oidc, &domain_verifier)
+                .await
+                .context("could not discover or validate the configured OIDC provider")?,
+        )
+    } else {
+        None
+    };
+    if let Some(metadata) = &oidc_metadata {
+        tracing::info!(issuer = %metadata.issuer, "OIDC provider discovery validated");
+    }
+
     let state = AppState {
         postgres,
         clickhouse,
         admin_token: settings.admin_token.clone(),
-        domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
+        domain_verifier,
         geoip,
         trusted_proxies,
         google_oauth_client_id: settings.google_oauth_client_id.clone(),
@@ -95,6 +110,8 @@ async fn main() -> anyhow::Result<()> {
         email_api_key: settings.email_api_key.clone(),
         email_from: settings.email_from.clone(),
         allowed_origins: settings.cors_origins.clone(),
+        oidc: settings.oidc.clone(),
+        oidc_metadata,
     };
 
     let alert_state = state.clone();
@@ -117,19 +134,65 @@ async fn main() -> anyhow::Result<()> {
     } else {
         CorsLayer::new()
             .allow_origin(AllowOrigin::list(allowed_origins))
+            .allow_credentials(true)
             .allow_methods([
                 Method::GET,
                 Method::POST,
                 Method::PUT,
+                Method::PATCH,
                 Method::DELETE,
                 Method::OPTIONS,
             ])
-            .allow_headers([AUTHORIZATION, CONTENT_TYPE])
+            .allow_headers([
+                AUTHORIZATION,
+                CONTENT_TYPE,
+                axum::http::HeaderName::from_static("x-aster-project-id"),
+            ])
     };
 
     let app = Router::new()
         .route("/mcp", post(mcp_handler))
         .route("/health", get(health))
+        .route("/api/v1/auth/oidc/login", get(auth::oidc_login))
+        .route("/api/v1/auth/me", get(auth::oidc_me))
+        .route("/api/v1/auth/oidc/callback", get(auth::oidc_callback))
+        .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
+        .route(
+            "/api/v1/organizations",
+            post(organizations::create_organization),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/projects",
+            get(organizations::list_projects).post(organizations::create_project),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/timezone",
+            put(organizations::update_project_timezone),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/members",
+            get(organizations::list_members),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/invitations",
+            get(organizations::list_invitations).post(organizations::create_invitation),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/invitations/{invitation_id}",
+            delete(organizations::revoke_invitation),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/members/{user_id}",
+            patch(organizations::update_member_role).delete(organizations::remove_member),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/transfer-ownership",
+            post(organizations::transfer_ownership),
+        )
+        .route(
+            "/api/v1/invitations/accept",
+            post(organizations::accept_invitation),
+        )
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
         .route(
@@ -230,6 +293,10 @@ async fn main() -> anyhow::Result<()> {
             get(list_organizations).post(create_organization),
         )
         .route(
+            "/api/v1/admin/organizations/{organization_id}/bootstrap-owner",
+            post(bootstrap_organization_owner),
+        )
+        .route(
             "/api/v1/admin/organizations/{organization_id}/projects",
             get(list_projects).post(create_project),
         )
@@ -277,6 +344,11 @@ async fn main() -> anyhow::Result<()> {
         )
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
+        .layer(axum::middleware::from_fn(auth::attach_request_uri))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::enforce_session_origin,
+        ))
         .with_state(state);
 
     let address: SocketAddr = settings
