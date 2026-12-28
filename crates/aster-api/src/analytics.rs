@@ -1349,7 +1349,7 @@ fn validate_saved_funnel_steps(steps: &[String]) -> Result<(), AnalyticsError> {
     if !(2..=8).contains(&steps.len())
         || steps
             .iter()
-            .any(|step| step.trim().is_empty() || step.len() > 100)
+            .any(|step| step.trim().is_empty() || step.trim() != step || step.len() > 100)
     {
         return Err(AnalyticsError::Invalid(
             "saved funnel requires 2 to 8 non-empty steps of at most 100 bytes",
