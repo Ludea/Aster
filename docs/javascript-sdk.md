@@ -76,3 +76,13 @@ For content measurement, add `data-content-name` to the small set of banners or 
 Mark cloaked affiliate links with `data-aster-pretty-url` to record `Pretty URL: Click` without exposing query strings. On a not-found page template, call `analytics.notFound()` after initializing the client to record the `404` event. The API treats these as ordinary custom events, so configure matching goals if you want conversion reporting.
 
 Use `autoCapture: false` to disable automatic listeners or add `data-aster-ignore` to an individual link/form. Pageviews remain explicit and should be sent on initial load and SPA route changes.
+
+## URL query parameter capture
+
+The SDK can also capture selected URL query parameters on pageviews. Configure
+an explicit `queryParams` allowlist (up to 10 names); only listed parameters
+are recorded under the pageview's `url_query` property, and values longer than
+256 bytes are ignored. Authentication, token, password, email, phone and
+session parameter names are rejected. This is separate from `searchParams`,
+which emits a `Site Search` event.
+

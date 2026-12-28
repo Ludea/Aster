@@ -11,6 +11,7 @@ use analytics::{
     journeys, list_share_links, operating_systems, properties, property_values, realtime, regions,
     revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
     timeseries, top_events, top_pages, top_referrers, update_saved_funnel, update_saved_segment,
+    url_query_parameters,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -127,6 +128,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
         .route("/api/v1/analytics/site-search", get(site_search))
+        .route("/api/v1/analytics/query-params", get(url_query_parameters))
         .route("/api/v1/analytics/ai-traffic", get(ai_traffic))
         .route(
             "/api/v1/analytics/share-links",

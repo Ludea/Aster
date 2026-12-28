@@ -1,4 +1,20 @@
 const MAX_BATCH_SIZE = 100;
+const SENSITIVE_QUERY_PARAMETER_NAMES = new Set([
+  "access_token",
+  "api_key",
+  "auth",
+  "authorization",
+  "code",
+  "email",
+  "password",
+  "phone",
+  "refresh_token",
+  "secret",
+  "session",
+  "session_id",
+  "sid",
+  "token",
+]);
 const MAX_BATCH_BYTES = 240 * 1024;
 const MAX_QUEUE_SIZE = 1_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1_000;
@@ -83,6 +99,7 @@ export class AsterClient {
     onError = () => {},
     autoCapture = true,
     searchParams = [],
+    queryParams = [],
     captureContactLinkTargets = false,
   } = {}) {
     if (typeof apiKey !== "string" || apiKey.trim() === "") {
@@ -118,6 +135,21 @@ export class AsterClient {
     ) {
       throw new TypeError("searchParams must contain at most 10 non-empty parameter names of 64 bytes or fewer");
     }
+    if (
+      !Array.isArray(queryParams) ||
+      queryParams.length > 10 ||
+      queryParams.some(
+        (parameter) =>
+          typeof parameter !== "string" ||
+          parameter.trim() === "" ||
+          utf8Length(parameter) > 64 ||
+          SENSITIVE_QUERY_PARAMETER_NAMES.has(parameter.trim().toLowerCase()),
+      )
+    ) {
+      throw new TypeError(
+        "queryParams must contain at most 10 non-sensitive parameter names of 64 bytes or fewer",
+      );
+    }
     if (typeof onError !== "function") {
       throw new TypeError("onError must be a function");
     }
@@ -141,6 +173,7 @@ export class AsterClient {
     this.onError = onError;
     this.autoCapture = autoCapture;
     this.searchParams = [...new Set(searchParams.map((parameter) => parameter.trim()))];
+    this.queryParams = [...new Set(queryParams.map((parameter) => parameter.trim()))];
     this.captureContactLinkTargets = captureContactLinkTargets;
     this.contentObserver = null;
     this.contentImpressions = new WeakSet();
@@ -412,7 +445,22 @@ export class AsterClient {
   pageview(properties = {}) {
     this.pageviewActive = true;
     this.scrollDepths.clear();
-    const eventId = this.track("pageview", properties);
+    let pageProperties = properties;
+    if (this.queryParams.length > 0) {
+      const search = new URLSearchParams(globalThis.location?.search || "");
+      const urlQuery = {};
+      for (const parameter of this.queryParams) {
+        const value = search.get(parameter);
+        if (typeof value !== "string" || value.length === 0 || utf8Length(value) > 256) {
+          continue;
+        }
+        urlQuery[parameter] = value;
+      }
+      if (Object.keys(urlQuery).length > 0) {
+        pageProperties = { ...properties, url_query: urlQuery };
+      }
+    }
+    const eventId = this.track("pageview", pageProperties);
     if (this.autoCapture) this.observeContentBlocks();
     if (this.autoCapture && this.searchParams.length > 0) {
       const search = new URLSearchParams(globalThis.location?.search || "");
