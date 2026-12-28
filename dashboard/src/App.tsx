@@ -72,7 +72,7 @@ type DashboardSite = {
   id: string;
   name: string;
   apiBaseUrl?: string;
-  /** Read-scoped project key for this site. Never pass an administrator token. */
+  /** Project-scoped key for this site; set analyticsKeyScope to "manage" for configuration writes. */
   analyticsKey?: string;
   analyticsKeyScope?: "read" | "manage";
   role?: "owner" | "admin" | "editor" | "viewer";
@@ -81,12 +81,12 @@ type DashboardSite = {
 
 type DashboardProps = {
   apiBaseUrl?: string;
-  /** Read-scoped project key; never pass the administrator token here. */
+  /** Project-scoped key; use analyticsKeyScope="manage" only for trusted configuration clients. */
   analyticsKey?: string;
   analyticsKeyScope?: "read" | "manage";
   /** Project ID for a single-site dashboard authenticated by its browser session. */
   projectId?: string;
-  /** Optional sites supplied by the authenticated host; each site needs its own read key. */
+  /** Optional sites supplied by the host; each site may use a read or manage-scoped project key. */
   sites?: DashboardSite[];
 };
 
