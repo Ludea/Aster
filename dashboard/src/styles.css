@@ -668,7 +668,7 @@
   outline: 2px solid #80e0bd;
   outline-offset: 2px;
 }
-.aster-dashboard .aster-dashboard .share-link-options {
+.aster-dashboard .share-link-options {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
