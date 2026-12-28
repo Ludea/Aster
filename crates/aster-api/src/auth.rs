@@ -488,7 +488,10 @@ pub(crate) async fn oidc_login(
         URL_SAFE_NO_PAD.encode(return_to.as_bytes())
     );
     let mut response = Redirect::temporary(request.authorization_url.as_str()).into_response();
-    match (HeaderValue::from_str(&cookie), HeaderValue::from_str(&return_cookie)) {
+    match (
+        HeaderValue::from_str(&cookie),
+        HeaderValue::from_str(&return_cookie),
+    ) {
         (Ok(state_cookie), Ok(return_cookie)) => {
             response.headers_mut().append(SET_COOKIE, state_cookie);
             response.headers_mut().append(SET_COOKIE, return_cookie);
