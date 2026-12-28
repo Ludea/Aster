@@ -1289,6 +1289,7 @@ function AllSitesOverview({
 export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }: DashboardProps = {}) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? projectId ?? "");
   const [sessionSites, setSessionSites] = useState<DashboardSite[]>([]);
+  const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
   const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1425,11 +1426,23 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   }, [availableSites, selectedSiteId, projectId]);
 
   useEffect(() => {
+    if (!sites?.length || projectApiKey || !rootApiBase) return;
+    const controller = new AbortController();
+    void apiFetch(`${rootApiBase}/api/v1/auth/me`, { signal: controller.signal })
+      .then((response) => {
+        if (response.ok && !controller.signal.aborted) setSessionAuthenticated(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [sites, projectApiKey, rootApiBase]);
+
+  useEffect(() => {
     if (sites?.length || !rootApiBase) return;
     const controller = new AbortController();
     void apiFetch(`${rootApiBase}/api/v1/auth/me`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Sign in to load your Aster projects");
+        setSessionAuthenticated(true);
         return (await response.json()) as {
           organizations: Array<{ organization_id: string; role: "owner" | "admin" | "editor" | "viewer" }>;
         };
@@ -2648,6 +2661,19 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
           <span className="timezone-label" title="All report dates use this project timezone">
             {projectTimezone}
           </span>
+          {sessionAuthenticated && (
+            <button
+              className="export-button"
+              type="button"
+              onClick={() => {
+                void apiFetch(`${apiBase}/api/v1/auth/oidc/logout`, { method: "POST" }).then(() => {
+                  globalThis.location.assign(globalThis.location.pathname);
+                });
+              }}
+            >
+              Sign out
+            </button>
+          )}
           <span className="environment">
             {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
           </span>
