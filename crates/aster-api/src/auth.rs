@@ -754,6 +754,14 @@ mod tests {
         };
         assert!(validate_oidc_provider_metadata(&settings, &metadata).is_ok());
 
+        let mut no_s256 = metadata.clone();
+        no_s256.code_challenge_methods_supported = vec!["plain".into()];
+        assert!(validate_oidc_provider_metadata(&settings, &no_s256).is_err());
+
+        let mut no_es256 = metadata.clone();
+        no_es256.id_token_signing_alg_values_supported = vec!["RS256".into()];
+        assert!(validate_oidc_provider_metadata(&settings, &no_es256).is_err());
+
         let mut wrong_issuer = metadata.clone();
         wrong_issuer.issuer = "https://attacker.example.test".into();
         assert!(validate_oidc_provider_metadata(&settings, &wrong_issuer).is_err());
