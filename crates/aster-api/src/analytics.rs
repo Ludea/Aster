@@ -153,7 +153,7 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
-  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+  AND occurred_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
 GROUP BY toStartOfHour(occurred_at, 'UTC')
 ORDER BY toStartOfHour(occurred_at, 'UTC')
 FORMAT JSONEachRow
@@ -3214,8 +3214,21 @@ mod tests {
     #[test]
     fn hourly_timeseries_keeps_both_fall_back_hours() {
         let date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let first_repeated_hour = Utc.with_ymd_and_hms(2026, 10, 25, 0, 0, 0).unwrap();
+        let second_repeated_hour = Utc.with_ymd_and_hms(2026, 10, 25, 1, 0, 0).unwrap();
         let points = fill_hourly_timeseries(
-            Vec::new(),
+            vec![
+                TimeSeriesPoint {
+                    date: first_repeated_hour.timestamp().to_string(),
+                    pageviews: 3,
+                    visitors: 2,
+                },
+                TimeSeriesPoint {
+                    date: second_repeated_hour.timestamp().to_string(),
+                    pageviews: 5,
+                    visitors: 4,
+                },
+            ],
             date,
             date,
             chrono_tz::Europe::Paris,
@@ -3223,7 +3236,9 @@ mod tests {
 
         assert_eq!(points.len(), 25);
         assert_eq!(points[2].date, "2026-10-25T02:00:00+02:00");
+        assert_eq!(points[2].pageviews, 3);
         assert_eq!(points[3].date, "2026-10-25T02:00:00+01:00");
+        assert_eq!(points[3].pageviews, 5);
         assert_eq!(points[24].date, "2026-10-25T23:00:00+01:00");
     }
 
