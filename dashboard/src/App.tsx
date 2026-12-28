@@ -984,10 +984,12 @@ export default function Dashboard({
   });
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
-  const shareToken = new URLSearchParams(globalThis.location?.search || "").get("share");
+  const searchParams = new URLSearchParams(globalThis.location?.search || "");
+  const shareToken = searchParams.get("share");
+  const shareSiteId = searchParams.get("site");
   const isSharedView = Boolean(shareToken);
   const activeSite = isSharedView
-    ? undefined
+    ? sites?.find((site) => site.id === shareSiteId)
     : (sites?.find((site) => site.id === selectedSiteId) ?? sites?.[0]);
   const apiBase = (
     activeSite?.apiBaseUrl ??
@@ -2018,6 +2020,7 @@ export default function Dashboard({
       const result = (await response.json()) as { token: string; expires_at: string };
       const url = new URL(globalThis.location?.href || "http://localhost");
       url.searchParams.set("share", result.token);
+      if (activeSite) url.searchParams.set("site", activeSite.id);
       setShareUrl(url.toString());
       try {
         await refreshShareLinks();
