@@ -1481,6 +1481,31 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     };
   }, [apiBase, projectApiKey, isSharedView]);
 
+  useEffect(() => {
+    if (!projectApiKey) return;
+    let active = true;
+    fetch(apiBase + "/api/v1/analytics/goal-definitions", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Goal definitions API returned HTTP " + response.status);
+        return (await response.json()) as GoalDefinition[];
+      })
+      .then((definitions) => {
+        if (active) {
+          setGoalDefinitions(definitions);
+          setGoalManagementError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active)
+          setGoalManagementError(cause instanceof Error ? cause.message : "Could not load goal definitions");
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, projectApiKey, goalRevision]);
+
   const applySavedSegment = (id: string) => {
     setSelectedSegmentId(id);
     const segment = savedSegments.find((item) => item.id === id);
