@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -138,7 +138,7 @@ FORMAT JSONEachRow
 
 const TIMESERIES_HOURLY_QUERY: &str = r#"
 SELECT
-    toString(toStartOfHour(occurred_at, {timezone:String})) AS date,
+    toString(toUnixTimestamp(toStartOfHour(occurred_at, 'UTC'))) AS date,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
 FROM events
@@ -153,9 +153,9 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
-  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
-GROUP BY toStartOfHour(occurred_at, {timezone:String})
-ORDER BY toStartOfHour(occurred_at, {timezone:String})
+  AND occurred_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
+GROUP BY toStartOfHour(occurred_at, 'UTC')
+ORDER BY toStartOfHour(occurred_at, 'UTC')
 FORMAT JSONEachRow
 "#;
 
@@ -1564,32 +1564,54 @@ fn fill_timeseries(
     filled
 }
 
+fn local_midnight_utc(date: NaiveDate, timezone: Tz) -> DateTime<Utc> {
+    let mut local = date.and_hms_opt(0, 0, 0).expect("midnight is valid");
+    for _ in 0..=24 * 60 {
+        if let Some(value) = timezone.from_local_datetime(&local).earliest() {
+            return value.with_timezone(&Utc);
+        }
+        local += Duration::minutes(1);
+    }
+    unreachable!("timezone has no valid local time within a day")
+}
+
 fn fill_hourly_timeseries(
     points: Vec<TimeSeriesPoint>,
     from: NaiveDate,
     to: NaiveDate,
+    timezone: Tz,
 ) -> Vec<TimeSeriesPoint> {
     let mut points_by_hour = points
         .into_iter()
-        .map(|point| (point.date.clone(), point))
+        .filter_map(|point| {
+            let timestamp = point.date.parse::<i64>().ok()?;
+            Some((timestamp, point))
+        })
         .collect::<HashMap<_, _>>();
-    let start = from.and_hms_opt(0, 0, 0).expect("midnight is valid");
-    let end = to.and_hms_opt(23, 0, 0).expect("23:00 is valid");
-    let mut filled = Vec::with_capacity(((to - from).num_days() as usize + 1) * 24);
+    let start = local_midnight_utc(from, timezone);
+    let end = local_midnight_utc(
+        to.succ_opt().expect("end date must be representable"),
+        timezone,
+    );
+    let mut filled = Vec::with_capacity((end - start).num_hours().max(0) as usize);
     let mut hour = start;
 
-    loop {
-        let key = hour.format("%Y-%m-%d %H:%M:%S").to_string();
-        filled.push(points_by_hour.remove(&key).unwrap_or(TimeSeriesPoint {
-            date: key,
+    while hour < end {
+        let key = hour.timestamp();
+        let date = hour
+            .with_timezone(&timezone)
+            .format("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string();
+        let mut point = points_by_hour.remove(&key).unwrap_or(TimeSeriesPoint {
+            date: date.clone(),
             pageviews: 0,
             visitors: 0,
-        }));
-        if hour == end {
-            break;
-        }
+        });
+        point.date = date;
+        filled.push(point);
         hour += Duration::hours(1);
     }
+
     filled
 }
 
@@ -2256,7 +2278,12 @@ pub async fn timeseries(
                 .clickhouse
                 .query_json(TIMESERIES_HOURLY_QUERY, &parameters)
                 .await?;
-            Ok(Json(fill_hourly_timeseries(points, from_date, to_date)))
+            Ok(Json(fill_hourly_timeseries(
+                points,
+                from_date,
+                to_date,
+                resolve_timezone(&query)?,
+            )))
         }
         _ => Err(AnalyticsError::Invalid("granularity must be day or hour")),
     }
@@ -3168,24 +3195,72 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hourly_timeseries_skips_nonexistent_spring_forward_hour() {
+        let date = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+        let points = fill_hourly_timeseries(Vec::new(), date, date, chrono_tz::Europe::Paris);
+
+        assert_eq!(points.len(), 23);
+        assert_eq!(points[0].date, "2026-03-29T00:00:00+01:00");
+        assert_eq!(points[1].date, "2026-03-29T01:00:00+01:00");
+        assert_eq!(points[2].date, "2026-03-29T03:00:00+02:00");
+        assert_eq!(points[22].date, "2026-03-29T23:00:00+02:00");
+    }
+
+    #[test]
+    fn hourly_timeseries_keeps_both_fall_back_hours() {
+        let date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let first_repeated_hour = Utc.with_ymd_and_hms(2026, 10, 25, 0, 0, 0).unwrap();
+        let second_repeated_hour = Utc.with_ymd_and_hms(2026, 10, 25, 1, 0, 0).unwrap();
+        let points = fill_hourly_timeseries(
+            vec![
+                TimeSeriesPoint {
+                    date: first_repeated_hour.timestamp().to_string(),
+                    pageviews: 3,
+                    visitors: 2,
+                },
+                TimeSeriesPoint {
+                    date: second_repeated_hour.timestamp().to_string(),
+                    pageviews: 5,
+                    visitors: 4,
+                },
+            ],
+            date,
+            date,
+            chrono_tz::Europe::Paris,
+        );
+
+        assert_eq!(points.len(), 25);
+        assert_eq!(points[2].date, "2026-10-25T02:00:00+02:00");
+        assert_eq!(points[2].pageviews, 3);
+        assert_eq!(points[3].date, "2026-10-25T02:00:00+01:00");
+        assert_eq!(points[3].pageviews, 5);
+        assert_eq!(points[24].date, "2026-10-25T23:00:00+01:00");
+    }
+
+    #[test]
     fn hourly_timeseries_fills_missing_hours_across_midnight() {
         let from = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
         let to = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
         let points = fill_hourly_timeseries(
             vec![TimeSeriesPoint {
-                date: "2026-12-28 01:00:00".to_owned(),
+                date: Utc
+                    .with_ymd_and_hms(2026, 12, 28, 1, 0, 0)
+                    .unwrap()
+                    .timestamp()
+                    .to_string(),
                 pageviews: 3,
                 visitors: 2,
             }],
             from,
             to,
+            chrono_tz::UTC,
         );
         assert_eq!(points.len(), 48);
-        assert_eq!(points[0].date, "2026-12-27 00:00:00");
-        assert_eq!(points[25].date, "2026-12-28 01:00:00");
+        assert_eq!(points[0].date, "2026-12-27T00:00:00+00:00");
+        assert_eq!(points[25].date, "2026-12-28T01:00:00+00:00");
         assert_eq!(points[25].pageviews, 3);
         assert_eq!(points[24].pageviews, 0);
-        assert_eq!(points[47].date, "2026-12-28 23:00:00");
+        assert_eq!(points[47].date, "2026-12-28T23:00:00+00:00");
     }
 
     #[test]

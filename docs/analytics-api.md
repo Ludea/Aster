@@ -539,4 +539,4 @@ Both endpoints accept the standard analytics date range, dimensions and paginati
 
 ## Timeseries granularity
 
-`GET /api/v1/analytics/timeseries` accepts `granularity=day` (the default) or `granularity=hour`. Hourly mode returns every hour in the selected date range, including zero-value buckets, using the project's requested timezone. Hourly ranges are limited to 31 calendar days; longer ranges return HTTP 400. The dashboard exposes this choice alongside the pageview chart.
+`GET /api/v1/analytics/timeseries` accepts `granularity=day` (the default) or `granularity=hour`. Hourly mode returns every actual hour in the selected date range, including zero-value buckets. Hour timestamps are ISO 8601 strings with an explicit UTC offset, so repeated hours during the autumn clock change remain distinct and nonexistent spring-forward hours are omitted. Hourly ranges are limited to 31 calendar days; longer ranges return HTTP 400. The dashboard exposes this choice alongside the pageview chart.
