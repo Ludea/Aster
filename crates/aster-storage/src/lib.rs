@@ -457,6 +457,20 @@ impl PostgresStore {
         .await?)
     }
 
+    pub async fn goal_used_by_saved_funnel(
+        &self,
+        project_id: Uuid,
+        goal_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM saved_funnels WHERE project_id = $1 AND steps @> jsonb_build_array($2))",
+        )
+        .bind(project_id)
+        .bind(format!("goal:{goal_id}"))
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub async fn delete_goal(
         &self,
         project_id: Uuid,
