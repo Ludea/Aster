@@ -385,10 +385,10 @@ struct OidcCallbackQuery {
 }
 
 pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) -> Response {
-    let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
+    let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return (StatusCode::NOT_FOUND, "OIDC login is not configured").into_response();
     };
-    let request = match build_oidc_authorization_request(settings, &metadata.authorization_endpoint)
+    let request = match build_oidc_authorization_request(&settings, &metadata.authorization_endpoint)
     {
         Ok(request) => request,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
