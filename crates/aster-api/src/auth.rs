@@ -26,15 +26,14 @@ use uuid::Uuid;
 fn origin_from_url(value: &str) -> Option<String> {
     let url = Url::parse(value).ok()?;
     let host = url.host()?;
-    let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
+    let port = url
+        .port()
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
     Some(format!("{}://{}{}", url.scheme(), host, port))
 }
 
-fn origin_is_allowed(
-    origin: &str,
-    allowed_origins: &[String],
-    api_origin: Option<&str>,
-) -> bool {
+fn origin_is_allowed(origin: &str, allowed_origins: &[String], api_origin: Option<&str>) -> bool {
     api_origin == Some(origin)
         || allowed_origins
             .iter()
@@ -548,11 +547,7 @@ fn safe_return_path(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
-fn safe_return_url(
-    value: &str,
-    allowed_origins: &[String],
-    api_origin: Option<&str>,
-) -> bool {
+fn safe_return_url(value: &str, allowed_origins: &[String], api_origin: Option<&str>) -> bool {
     if safe_return_path(value) {
         return true;
     }
