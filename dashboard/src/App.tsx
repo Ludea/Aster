@@ -1370,6 +1370,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     addRows("pages", analytics.topPages);
     addRows("referrers", analytics.topReferrers);
     addRows("events", analytics.topEvents);
+    addRows("outbound_links", analytics.outboundLinks);
+    addRows("file_downloads", analytics.fileDownloads);
+    addRows("form_submissions", analytics.formSubmissions);
+    addRows("not_found_pages", analytics.notFoundPages);
+    addRows("contact_links", analytics.contactLinks);
+    addRows("content_performance", analytics.contentPerformance);
+    addRows("scroll_depth", analytics.scrollDepth);
     addRows("campaigns", analytics.campaigns);
     addRows("channels", analytics.channels);
     addRows("site_search", analytics.siteSearch);
