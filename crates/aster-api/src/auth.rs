@@ -2,11 +2,11 @@ use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::{
     extract::{Query, State},
-    middleware::Next,
     http::{
         HeaderMap, HeaderValue, StatusCode,
         header::{AUTHORIZATION, SET_COOKIE},
     },
+    middleware::Next,
     response::{IntoResponse, Redirect, Response},
 };
 use axum_extra::extract::CookieJar;
@@ -663,10 +663,8 @@ pub(crate) async fn authenticated_user_id(
     state: &crate::ingestion::AppState,
     headers: &HeaderMap,
 ) -> Result<Option<Uuid>, StorageError> {
-    let (Some(token), Some(settings)) = (
-        session_token_from_headers(headers),
-        state.oidc.as_ref(),
-    ) else {
+    let (Some(token), Some(settings)) = (session_token_from_headers(headers), state.oidc.as_ref())
+    else {
         return Ok(None);
     };
     let digest = session_token_digest(token, &settings.session_secret);
