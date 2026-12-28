@@ -338,8 +338,11 @@ function getFieldValue(reportType, record, fieldId) {
   else if (fieldId === 'goal') value = record.goal || record.name;
   else value = record[fieldId];
 
-  if (fieldId === 'share' || fieldId === 'bounce_rate') {
+  if (fieldId === 'share') {
     return value == null ? 0 : Number(value) / 100;
+  }
+  if (fieldId === 'bounce_rate') {
+    return value == null ? 0 : Number(value);
   }
   if (value == null) {
     return '';
