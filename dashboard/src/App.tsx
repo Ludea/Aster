@@ -556,9 +556,10 @@ function SearchConsoleReport({
         dimension,
         limit: "100",
       });
-      const response = await fetch(`${apiBase}/api/v1/analytics/search-console?${params}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      });
+      const response = await fetch(
+        `${apiBase}/api/v1/analytics/search-console?${params}`,
+        { headers: { Authorization: `Bearer ${apiKey}` } },
+      );
       const body = (await response.json()) as SearchConsoleResponse | { error?: string };
       if (!response.ok) {
         throw new Error("error" in body && body.error ? body.error : `HTTP ${response.status}`);
@@ -593,10 +594,16 @@ function SearchConsoleReport({
           {loading ? "Loading…" : "Load Search Console"}
         </button>
       </div>
-      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {error && (
+        <p className="analytics-error" role="alert">
+          {error}
+        </p>
+      )}
       {report && (
         <>
-          <p className="empty-state">{report.site_url} · {report.from} – {report.to} · top {report.row_count} rows</p>
+          <p className="empty-state">
+            {report.site_url} · {report.from} – {report.to} · top {report.row_count} rows
+          </p>
           {report.rows.length > 0 ? (
             <ol className="top-list">
               {report.rows.map((row, index) => (
@@ -617,7 +624,9 @@ function SearchConsoleReport({
           )}
         </>
       )}
-      {!report && !error && <p className="empty-state">Load Search Console data for this date range.</p>}
+      {!report && !error && (
+        <p className="empty-state">Load Search Console data for this date range.</p>
+      )}
     </section>
   );
 }
