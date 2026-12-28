@@ -944,6 +944,35 @@ mod tests {
     }
 
     #[test]
+    fn excluded_hostnames_are_normalized_and_support_wildcards() {
+        let values = vec![
+            " Example.COM. ".to_owned(),
+            "*.Preview.Example.com".to_owned(),
+            "192.0.2.10".to_owned(),
+        ];
+        assert_eq!(
+            validate_excluded_hostnames(&values).unwrap(),
+            ["example.com", "*.preview.example.com", "192.0.2.10"]
+        );
+    }
+
+    #[test]
+    fn excluded_hostnames_reject_invalid_duplicate_and_excessive_entries() {
+        for values in [
+            vec!["https://example.com".to_owned()],
+            vec!["bad..example.com".to_owned()],
+            vec!["*.192.0.2.10".to_owned()],
+            vec!["example.com".to_owned(), "EXAMPLE.COM.".to_owned()],
+        ] {
+            assert!(validate_excluded_hostnames(&values).is_err());
+        }
+        let too_many = (0..101)
+            .map(|index| format!("site{index}.example.com"))
+            .collect::<Vec<_>>();
+        assert!(validate_excluded_hostnames(&too_many).is_err());
+    }
+
+    #[test]
     fn excluded_ip_ranges_normalize_ipv4_and_ipv6_addresses() {
         let values = vec![
             " 192.168.1.10 ".to_owned(),
