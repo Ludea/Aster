@@ -171,11 +171,17 @@ function getData(request) {
     }
 
     var requestedFields = allFields.forIds(fieldIds);
+    var requestedFieldIds = requestedFields.asArray().map(function(field) {
+      return field.getId();
+    });
+    if (requestedFieldIds.length !== fieldIds.length) {
+      throw new Error('The request contains a field that is not available in the selected report.');
+    }
     var response = fetchReport(config, report, request.dateRange);
     var records = normalizeRecords(config.reportType, response);
     var rows = records.map(function(record) {
       return {
-        values: fieldIds.map(function(fieldId) {
+        values: requestedFieldIds.map(function(fieldId) {
           return getFieldValue(config.reportType, record, fieldId);
         })
       };
