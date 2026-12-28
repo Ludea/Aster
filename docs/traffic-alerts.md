@@ -29,7 +29,10 @@ Content-Type: application/json
   "drop_threshold": 1,
   "webhook_url": "https://hooks.slack.com/services/...",
   "weekly_report_enabled": true,
-  "monthly_report_enabled": false
+  "monthly_report_enabled": false,
+  "email_recipients": ["analytics@example.com"],
+  "weekly_email_report_enabled": true,
+  "monthly_email_report_enabled": false
 }
 ```
 
@@ -57,3 +60,31 @@ The same Slack incoming webhook is used for reports and traffic alerts.
 Delivery periods are recorded per project, so repeated worker runs and
 multiple API replicas do not send the same report twice. The reporting
 window's end date is exclusive.
+
+## Scheduled email reports
+
+Aster can deliver the same weekly and monthly analytics summaries by email
+through the Resend API. Configure both environment variables on the API
+service:
+
+- `ASTER_EMAIL_API_KEY`: Resend API key.
+- `ASTER_EMAIL_FROM`: verified sender address, optionally with a display name
+  (for example, `Aster <analytics@example.com>`).
+
+Both variables must be set together. The API key is never stored in PostgreSQL;
+only the project recipient addresses and delivery preferences are persisted.
+The API sends over HTTPS to the fixed Resend endpoint.
+
+Set `email_recipients` to up to 20 addresses and enable
+`weekly_email_report_enabled` and/or `monthly_email_report_enabled`.
+Email reports are sent on the same schedule and contain the same metrics as
+Slack reports. Email delivery has independent per-project period claims, so
+enabling both channels sends one report to each channel. Failed provider
+requests release the claim for retry; abandoned claims expire after five
+minutes. The Resend API must accept the request for the period to be marked
+as delivered.
+
+Email report settings can be managed with the same admin endpoint as Slack
+settings. Omitting `email_recipients` or either email-enabled flag preserves
+the existing value; pass an empty recipient array to clear the list when
+email reports are disabled.
