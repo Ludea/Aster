@@ -404,7 +404,7 @@ fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 #[derive(Deserialize)]
-pub(crate) pub(crate) struct OidcCallbackQuery {
+pub(crate) struct OidcCallbackQuery {
     code: Option<String>,
     state: Option<String>,
     error: Option<String>,
@@ -453,7 +453,6 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     }
 }
 
-#[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
     Query(query): Query<OidcCallbackQuery>,
