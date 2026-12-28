@@ -2316,6 +2316,40 @@ mod tests {
     }
 
     #[test]
+    fn saved_funnel_validation_accepts_goal_steps_and_all_modes() {
+        let steps = vec![
+            "pageview".to_owned(),
+            "goal:00000000-0000-0000-0000-000000000001".to_owned(),
+        ];
+        assert!(validate_saved_funnel_name("Checkout").is_ok());
+        assert!(validate_saved_funnel_steps(&steps).is_ok());
+        assert_eq!(validate_saved_funnel_mode(None).unwrap(), "sequential");
+        assert_eq!(
+            validate_saved_funnel_mode(Some("flexible")).unwrap(),
+            "flexible"
+        );
+        assert_eq!(
+            validate_saved_funnel_mode(Some("strict")).unwrap(),
+            "strict"
+        );
+    }
+
+    #[test]
+    fn saved_funnel_validation_rejects_invalid_names_steps_and_modes() {
+        assert!(validate_saved_funnel_name(" ").is_err());
+        assert!(validate_saved_funnel_name(&"x".repeat(81)).is_err());
+        assert!(validate_saved_funnel_steps(&["pageview".to_owned()]).is_err());
+        assert!(
+            validate_saved_funnel_steps(&[
+                "pageview".to_owned(),
+                "goal:not-a-uuid".to_owned()
+            ])
+            .is_err()
+        );
+        assert!(validate_saved_funnel_mode(Some("unordered")).is_err());
+    }
+
+    #[test]
     fn funnel_modes_build_the_expected_step_constraints() {
         let sequential = build_funnel_query(3, FunnelMode::Sequential);
         assert!(sequential.contains("candidate.event_index > previous.event_index"));
