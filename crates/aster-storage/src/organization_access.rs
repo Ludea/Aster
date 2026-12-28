@@ -159,10 +159,7 @@ impl PostgresStore {
     }
 
     /// Revoke a session idempotently; unknown tokens are not disclosed.
-    pub async fn revoke_user_session(
-        &self,
-        token_digest: &[u8],
-    ) -> Result<(), StorageError> {
+    pub async fn revoke_user_session(&self, token_digest: &[u8]) -> Result<(), StorageError> {
         if token_digest.len() != 32 {
             return Err(StorageError::OrganizationAccess("invalid session token"));
         }
