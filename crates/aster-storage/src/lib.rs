@@ -1196,15 +1196,23 @@ impl DomainVerifier {
         let (status, body) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             let response = self.client.request(request).await?;
             let status = response.status();
-            let body = response.into_body().collect().await?.to_bytes();
+            let mut response_body = response.into_body();
+            let mut body = Vec::new();
+
+            while let Some(frame) = response_body.frame().await {
+                let frame = frame?;
+                if let Ok(data) = frame.into_data() {
+                    if body.len() + data.len() > 1024 * 1024 {
+                        return Err(StorageError::OidcProviderResponseTooLarge);
+                    }
+                    body.extend_from_slice(&data);
+                }
+            }
+
             Ok::<_, StorageError>((status, body))
         })
         .await
         .map_err(|_| StorageError::OidcProviderTimeout)??;
-
-        if body.len() > 1024 * 1024 {
-            return Err(StorageError::OidcProviderResponseTooLarge);
-        }
         if !status.is_success() {
             return Err(StorageError::OidcProviderRejected {
                 status,
