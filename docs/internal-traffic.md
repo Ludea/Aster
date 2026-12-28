@@ -24,6 +24,10 @@ Content-Type: application/json
     "192.168.10.25",
     "10.20.0.0/16",
     "2001:db8:1234::/48"
+  ],
+  "excluded_hostnames": [
+    "staging.example.com",
+    "*.preview.example.com"
   ]
 }
 ```
@@ -47,3 +51,21 @@ persisted as an event field.
 
 Treat this setting as a data collection filter, not an access-control boundary:
 use project API key scopes and the admin control-plane token for authorization.
+
+## Hostname exclusions
+
+The same endpoint can also block unwanted hostnames. Include
+`excluded_hostnames` in the PUT body:
+
+- Exact entries such as `staging.example.com` match that hostname only.
+- Wildcards such as `*.preview.example.com` match subdomains, but not the
+  apex hostname itself.
+- Matching is case-insensitive; a trailing dot is removed.
+- Hostnames must be DNS names or IP addresses, without a scheme, port, path or
+  query string. A maximum of 100 entries is accepted.
+
+`excluded_hostnames` is optional in the PUT body to preserve existing
+settings. Send an empty array to clear the list. Events are filtered
+individually by their reported hostname, so allowed events in the same batch
+are still ingested. If every event in a batch is excluded, the API responds
+with HTTP 202 and `accepted: 0`.
