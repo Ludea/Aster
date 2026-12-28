@@ -161,3 +161,6 @@ The CORS allowlist must contain the exact cross-origin browser dashboard origins
 
 
 For HTTPS deployments with a dashboard on a separate allowed origin, the session cookie uses `SameSite=None; Secure` so credentialed dashboard requests can carry it. Aster also checks the `Origin` header on state-changing requests that contain a session cookie and rejects origins outside `ASTER_CORS_ORIGINS`. The OIDC state and return-path cookies remain `SameSite=Lax`.
+
+
+Project API keys have three explicit scopes after migration `0020`: `ingest` for event ingestion, `read` for analytics/report reads, and `manage` for trusted integrations that also change analytics configuration. Owner/Admin can create, list, rotate, and revoke keys. A `read` key cannot create or modify analytics configuration. The dashboard host may pass `analyticsKeyScope="manage"` only when it intentionally supplies a manage-scoped project key; otherwise the dashboard treats keys as read-only.
