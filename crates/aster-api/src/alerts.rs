@@ -232,23 +232,29 @@ async fn evaluate_project_alerts(
             .query_json::<VisitorCount>(SPIKE_QUERY, &parameters)
             .await?;
         let visitors = rows.pop().unwrap_or_default().visitors;
-        if visitors >= alert.spike_threshold as u64 {
+        if visitors >= alert.spike_threshold as u64
+            && state
+                .postgres
+                .mark_alert_notified(alert.project_id, true)
+                .await?
+        {
             let payload = serde_json::json!({
                 "text": format!(
                     ":chart_with_upwards_trend: Aster traffic spike for project {project_id}: {visitors} unique visitors in the last 5 minutes (threshold: {}).",
                     alert.spike_threshold
                 )
             });
-            // Keep the cooldown untouched when delivery fails so a later worker
-            // tick can retry. This favors at-least-once delivery over lost alerts.
-            state
+            if let Err(error) = state
                 .clickhouse
                 .post_slack_webhook(webhook_url, &payload)
-                .await?;
-            state
-                .postgres
-                .mark_alert_notified(alert.project_id, true)
-                .await?;
+                .await
+            {
+                state
+                    .postgres
+                    .release_alert_notification(alert.project_id, true)
+                    .await?;
+                return Err(Box::new(error));
+            }
         }
     }
 
@@ -258,23 +264,29 @@ async fn evaluate_project_alerts(
             .query_json::<VisitorCount>(DROP_QUERY, &parameters)
             .await?;
         let visitors = rows.pop().unwrap_or_default().visitors;
-        if visitors <= alert.drop_threshold as u64 {
+        if visitors <= alert.drop_threshold as u64
+            && state
+                .postgres
+                .mark_alert_notified(alert.project_id, false)
+                .await?
+        {
             let payload = serde_json::json!({
                 "text": format!(
                     ":chart_with_downwards_trend: Aster traffic drop for project {project_id}: {visitors} unique visitors in the last 12 hours (threshold: {}).",
                     alert.drop_threshold
                 )
             });
-            // As with spike alerts, only start the cooldown after Slack accepts
-            // the notification; transient webhook failures remain retryable.
-            state
+            if let Err(error) = state
                 .clickhouse
                 .post_slack_webhook(webhook_url, &payload)
-                .await?;
-            state
-                .postgres
-                .mark_alert_notified(alert.project_id, false)
-                .await?;
+                .await
+            {
+                state
+                    .postgres
+                    .release_alert_notification(alert.project_id, false)
+                    .await?;
+                return Err(Box::new(error));
+            }
         }
     }
     Ok(())
