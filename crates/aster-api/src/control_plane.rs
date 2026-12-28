@@ -527,6 +527,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn goal_property_filters_accept_up_to_three_scalar_values() {
+        let filters = BTreeMap::from([
+            ("plan".to_owned(), serde_json::json!("pro")),
+            ("cycle".to_owned(), serde_json::json!("annual")),
+            ("trial".to_owned(), serde_json::json!(true)),
+        ]);
+        let validated = validate_goal_property_filters(Some(filters)).unwrap();
+        assert_eq!(
+            validated,
+            serde_json::json!({
+                "plan": "pro",
+                "cycle": "annual",
+                "trial": true
+            })
+        );
+    }
+
+    #[test]
+    fn goal_property_filters_reject_too_many_or_complex_values() {
+        let too_many = BTreeMap::from([
+            ("one".to_owned(), serde_json::json!("1")),
+            ("two".to_owned(), serde_json::json!("2")),
+            ("three".to_owned(), serde_json::json!("3")),
+            ("four".to_owned(), serde_json::json!("4")),
+        ]);
+        assert!(validate_goal_property_filters(Some(too_many)).is_err());
+
+        let complex = BTreeMap::from([("plan".to_owned(), serde_json::json!({"tier": "pro"}))]);
+        assert!(validate_goal_property_filters(Some(complex)).is_err());
+
+        let empty = BTreeMap::from([("plan".to_owned(), serde_json::json!(""))]);
+        assert!(validate_goal_property_filters(Some(empty)).is_err());
+
+        assert_eq!(
+            validate_goal_property_filters(None).unwrap(),
+            serde_json::json!({})
+        );
+    }
+
+    #[test]
     fn generated_api_keys_have_expected_prefix_and_entropy_length() {
         let key = generate_api_key();
         assert!(key.starts_with("ast_live_"));
