@@ -30,6 +30,7 @@ pub struct AppState {
     pub google_oauth_refresh_token: Option<String>,
     pub email_api_key: Option<String>,
     pub email_from: Option<String>,
+    pub allowed_origins: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
