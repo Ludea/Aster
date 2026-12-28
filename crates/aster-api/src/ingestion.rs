@@ -236,16 +236,28 @@ pub(crate) async fn ingest_events(
         .postgres
         .project_excluded_hostnames(project_id)
         .await?;
+    let events: Vec<_> = batch
+        .events
+        .into_iter()
+        .filter(|event| !is_excluded_hostname(&event.hostname, &excluded_hostnames))
+        .collect();
+    if events.is_empty() {
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(IngestResponse {
+                accepted: 0,
+                event_ids: Vec::new(),
+            }),
+        ));
+    }
     let geo_location = state
         .geoip
         .as_ref()
         .and_then(|resolver| resolver.lookup(client_ip))
         .unwrap_or_default();
 
-    let records: Vec<EventRecord> = batch
-        .events
+    let records: Vec<EventRecord> = events
         .into_iter()
-        .filter(|event| !is_excluded_hostname(&event.hostname, &excluded_hostnames))
         .map(|event| {
             let event_id = event.event_id.unwrap_or_else(Uuid::new_v4);
             let occurred_at = event
