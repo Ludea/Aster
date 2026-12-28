@@ -734,6 +734,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [journeyError, setJourneyError] = useState<string | null>(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
+  const [funnelMode, setFunnelMode] = useState<"sequential" | "flexible" | "strict">("sequential");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
   const [funnelLoading, setFunnelLoading] = useState(false);
@@ -1195,14 +1196,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       .split(",")
       .map((step) => step.trim())
       .filter(Boolean);
-    if (steps.length < 2 || steps.length > 5 || steps.some((step) => step.length > 100)) {
-      setFunnelError("Enter between 2 and 5 event names (maximum 100 characters each).");
+    if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
+      setFunnelError("Enter between 2 and 8 event names (maximum 100 characters each).");
       return;
     }
     const params = new URLSearchParams({
       ...analyticsDateRange,
       ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
       steps: steps.join(","),
+      mode: funnelMode,
     });
     setFunnelLoading(true);
     setFunnelError(null);
@@ -2096,12 +2098,20 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 </div>
                 <div className="filter-fields">
                   <label>
-                    Event steps (comma-separated)
+                    Event steps (comma-separated, 2–8)
                     <input
                       value={funnelStepsInput}
                       placeholder="pageview,signup,purchase"
                       onChange={(event) => setFunnelStepsInput(event.target.value)}
                     />
+                  </label>
+                  <label>
+                    Funnel type
+                    <select value={funnelMode} onChange={(event) => setFunnelMode(event.target.value as typeof funnelMode)}>
+                      <option value="sequential">Sequential — all steps, other activity allowed</option>
+                      <option value="flexible">Flexible — only first and last required</option>
+                      <option value="strict">Strict — steps must be consecutive</option>
+                    </select>
                   </label>
                   <button type="button" onClick={() => void runFunnel()} disabled={funnelLoading}>
                     {funnelLoading ? "Loading…" : "Run funnel"}
