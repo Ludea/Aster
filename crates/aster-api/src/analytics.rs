@@ -793,10 +793,7 @@ pub async fn funnel(
                     goal.pathname.clone().unwrap_or_default(),
                 )
             } else {
-                (
-                    goal.event_name.clone().unwrap_or_default(),
-                    String::new(),
-                )
+                (goal.event_name.clone().unwrap_or_default(), String::new())
             };
             steps.push(FunnelStep {
                 label: goal.name.clone(),
@@ -843,10 +840,7 @@ pub async fn funnel(
         .collect::<Vec<_>>();
     let sql = build_funnel_query(steps.len(), mode);
     Ok(Json(
-        state
-            .clickhouse
-            .query_json(&sql, &parameter_refs)
-            .await?,
+        state.clickhouse.query_json(&sql, &parameter_refs).await?,
     ))
 }
 
@@ -977,8 +971,7 @@ pub struct GoalRevenue {
     pub amount: f64,
 }
 
-const GOAL_PROPERTY_FILTER_PREDICATE: &str =
-    "arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3))";
+const GOAL_PROPERTY_FILTER_PREDICATE: &str = "arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3))";
 
 #[derive(Debug, Deserialize)]
 struct GoalCountRow {
@@ -1580,7 +1573,10 @@ pub async fn goals(
                 format!("event_{index}"),
                 goal.event_name.clone().unwrap_or_default(),
             ));
-            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
+            parameters.push((
+                format!("filters_{index}"),
+                goal.property_filters.to_string(),
+            ));
         }
         let parameter_refs = parameters
             .iter()
@@ -1628,7 +1624,10 @@ pub async fn goals(
                 format!("path_{index}"),
                 goal.pathname.clone().unwrap_or_default(),
             ));
-            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
+            parameters.push((
+                format!("filters_{index}"),
+                goal.property_filters.to_string(),
+            ));
         }
         let parameter_refs = parameters
             .iter()
@@ -1687,7 +1686,10 @@ pub async fn goals(
                 format!("currency_{index}"),
                 goal.currency_property.clone().unwrap_or_default(),
             ));
-            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
+            parameters.push((
+                format!("filters_{index}"),
+                goal.property_filters.to_string(),
+            ));
         }
         let parameter_refs = parameters
             .iter()

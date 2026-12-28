@@ -1202,7 +1202,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const appendFunnelGoal = () => {
     if (!selectedFunnelGoalId) return;
     setFunnelStepsInput((current) =>
-      current.trim() ? `${current.trim()},goal:${selectedFunnelGoalId}` : `goal:${selectedFunnelGoalId}`,
+      current.trim()
+        ? `${current.trim()},goal:${selectedFunnelGoalId}`
+        : `goal:${selectedFunnelGoalId}`,
     );
   };
 
