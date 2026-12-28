@@ -22,6 +22,34 @@ Keep administrator operations on a trusted server.
 For browser applications, use the [JavaScript SDK](javascript-sdk.md), which
 generates in-memory pseudonymous identifiers and batches events automatically.
 
+## Historical imports
+
+Trusted migration jobs can import events for a specific project with the
+server-side administrator credential. This endpoint is not intended for
+browsers or public SDKs:
+
+```http
+POST /api/v1/admin/projects/{project_id}/import-events
+Authorization: Bearer $ASTER_ADMIN_TOKEN
+Content-Type: application/json
+```
+
+The request uses the same `events` batch shape and validation rules as normal
+ingestion (1–100 events per request). Every imported event must include an
+RFC 3339 `occurred_at` timestamp; the timestamp is preserved rather than
+replaced with the import time. Supply a stable `event_id` UUID when retrying
+batches so ClickHouse's replacing table can collapse duplicate event rows.
+
+The endpoint assigns the path's project ID to every row. It does not accept
+client-supplied GeoIP or device fields. Because historical imports do not have
+the original network connection or user-agent headers, imported rows use
+unknown device classification and empty geographic/browser enrichment.
+Import jobs should send batches sequentially and retain their source cursor
+until Aster returns HTTP 202.
+
+Never expose `ASTER_ADMIN_TOKEN` to a browser, SDK, or untrusted migration
+client. Run imports from a trusted server-side process.
+
 ## Request
 
 A batch contains between 1 and 100 events:
