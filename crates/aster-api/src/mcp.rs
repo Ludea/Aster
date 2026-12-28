@@ -309,6 +309,7 @@ fn tools() -> Vec<Value> {
             "source": { "type": "string" },
             "campaign": { "type": "string" },
             "pathname": { "type": "string" },
+            "hostname": { "type": "string", "description": "Filter to an exact hostname, for example shop.example.com." },
             "property": { "type": "string" },
             "country": { "type": "string" },
             "region": { "type": "string" },
