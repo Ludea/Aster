@@ -65,6 +65,53 @@ pub struct UserSession {
 }
 
 impl PostgresStore {
+    /// Resolve the caller's organization role through a project. No project
+    /// details are returned for non-members.
+    pub async fn project_member_role(
+        &self,
+        project_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<String>, StorageError> {
+        Ok(sqlx::query_scalar::<_, String>(
+            "SELECT m.role FROM projects p \
+             JOIN organization_memberships m ON m.organization_id = p.organization_id \
+             JOIN users u ON u.id = m.user_id \
+             WHERE p.id = $1 AND m.user_id = $2 AND u.email_verified = TRUE",
+        )
+        .bind(project_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Return pending invitations to authorized organization managers.
+    pub async fn list_organization_invitations(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<OrganizationInvitation>, StorageError> {
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        if actor_role != "owner" && actor_role != "admin" {
+            return Err(StorageError::OrganizationAccess("insufficient role to list invitations"));
+        }
+        Ok(sqlx::query_as::<_, OrganizationInvitation>(
+            "SELECT id, organization_id, email, role, invited_by, status, expires_at, \
+             accepted_by, accepted_at, revoked_at, created_at \
+             FROM organization_invitations WHERE organization_id = $1 \
+             AND status = 'pending' ORDER BY created_at DESC",
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// Persist the one-time OIDC callback state before redirecting the browser.
     /// The caller supplies SHA-256(state), never the raw state value.
     pub async fn create_oidc_login_transaction(
