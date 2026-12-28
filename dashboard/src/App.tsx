@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import "./styles.css";
 
 function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -1291,7 +1291,6 @@ function AllSitesOverview({
   );
 }
 
-
 type OrganizationMember = {
   user_id: string;
   email: string;
@@ -1418,8 +1417,16 @@ function OrganizationAccessPanel({
           Send invitation
         </button>
       </form>
-      {error && <p className="analytics-error" role="alert">{error}</p>}
-      {message && <p className="empty-state" role="status">{message}</p>}
+      {error && (
+        <p className="analytics-error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="empty-state" role="status">
+          {message}
+        </p>
+      )}
       <h4>Members</h4>
       <ol className="top-list">
         {members.map((member) => (
@@ -1497,7 +1504,9 @@ function OrganizationAccessPanel({
           <li key={invitation.id}>
             <span className="top-value">
               {invitation.email}
-              <small className="goal-event">{invitation.role} · expires {new Date(invitation.expires_at).toLocaleDateString()}</small>
+              <small className="goal-event">
+                {invitation.role} · expires {new Date(invitation.expires_at).toLocaleDateString()}
+              </small>
             </span>
             {!(role === "admin" && invitation.role === "admin") && (
               <button
@@ -1516,7 +1525,11 @@ function OrganizationAccessPanel({
             )}
           </li>
         ))}
-        {invitations.length === 0 && <li><span className="empty-state">No pending invitations.</span></li>}
+        {invitations.length === 0 && (
+          <li>
+            <span className="empty-state">No pending invitations.</span>
+          </li>
+        )}
       </ol>
     </section>
   );
@@ -1584,25 +1597,56 @@ function OrganizationOnboarding({
       <form className="filter-fields" onSubmit={(event) => void submit(event)}>
         <label>
           Organization name
-          <input value={organizationName} required maxLength={120} onChange={(event) => {
-            const value = event.target.value;
-            setOrganizationName(value);
-            setOrganizationSlug(value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63));
-          }} />
+          <input
+            value={organizationName}
+            required
+            maxLength={120}
+            onChange={(event) => {
+              const value = event.target.value;
+              setOrganizationName(value);
+              setOrganizationSlug(
+                value
+                  .toLowerCase()
+                  .trim()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-|-$/g, "")
+                  .slice(0, 63),
+              );
+            }}
+          />
         </label>
         <label>
           Organization slug
-          <input value={organizationSlug} required maxLength={63} onChange={(event) => setOrganizationSlug(event.target.value)} />
+          <input
+            value={organizationSlug}
+            required
+            maxLength={63}
+            onChange={(event) => setOrganizationSlug(event.target.value)}
+          />
         </label>
         <label>
           First project name
-          <input value={projectName} required maxLength={120} onChange={(event) => setProjectName(event.target.value)} />
+          <input
+            value={projectName}
+            required
+            maxLength={120}
+            onChange={(event) => setProjectName(event.target.value)}
+          />
         </label>
-        <button type="submit" disabled={loading || !organizationName.trim() || !organizationSlug.trim() || !projectName.trim()}>
+        <button
+          type="submit"
+          disabled={
+            loading || !organizationName.trim() || !organizationSlug.trim() || !projectName.trim()
+          }
+        >
           {loading ? "Creating…" : "Create organization and project"}
         </button>
       </form>
-      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {error && (
+        <p className="analytics-error" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
