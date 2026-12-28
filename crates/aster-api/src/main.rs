@@ -106,7 +106,6 @@ async fn main() -> anyhow::Result<()> {
         email_api_key: settings.email_api_key.clone(),
         email_from: settings.email_from.clone(),
         allowed_origins: settings.cors_origins.clone(),
-        oidc_metadata,
     };
 
     let alert_state = state.clone();
