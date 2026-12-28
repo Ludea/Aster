@@ -175,6 +175,11 @@ type FunnelStepMetric = {
   conversion_rate: number;
 };
 
+type FunnelComparisonResult = {
+  current: FunnelStepMetric[];
+  comparison: FunnelStepMetric[];
+};
+
 type JourneyMetric = {
   value: string;
   visits: number;
@@ -780,6 +785,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [funnelMode, setFunnelMode] = useState<"sequential" | "flexible" | "strict">("sequential");
   const [selectedFunnelGoalId, setSelectedFunnelGoalId] = useState("");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
+  const [funnelComparisonResults, setFunnelComparisonResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
   const [funnelLoading, setFunnelLoading] = useState(false);
   const [propertyValues, setPropertyValues] = useState<PropertyMetric[]>([]);
@@ -1317,8 +1323,18 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       setFunnelError("Enter between 2 and 8 event names (maximum 100 characters each).");
       return;
     }
+    const selectedFrom = new Date(analyticsDateRange.from + "T00:00:00Z");
+    const selectedTo = new Date(analyticsDateRange.to + "T00:00:00Z");
+    const selectedRangeDays =
+      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
+    const previousTo = new Date(selectedFrom);
+    previousTo.setUTCDate(previousTo.getUTCDate() - 1);
+    const previousFrom = new Date(previousTo);
+    previousFrom.setUTCDate(previousFrom.getUTCDate() - (selectedRangeDays - 1));
     const params = new URLSearchParams({
       ...analyticsDateRange,
+      compare_from: previousFrom.toISOString().slice(0, 10),
+      compare_to: previousTo.toISOString().slice(0, 10),
       ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
       steps: steps.join(","),
       mode: funnelMode,
@@ -1327,11 +1343,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setFunnelLoading(true);
     setFunnelError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/funnel?" + params.toString(), {
-        headers: { Authorization: "Bearer " + projectApiKey },
-      });
-      if (!response.ok) throw new Error("Funnel API returned HTTP " + response.status);
-      setFunnelResults((await response.json()) as FunnelStepMetric[]);
+      const response = await fetch(
+        apiBase + "/api/v1/analytics/funnel/compare?" + params.toString(),
+        { headers: { Authorization: "Bearer " + projectApiKey } },
+      );
+      if (!response.ok) throw new Error("Funnel comparison API returned HTTP " + response.status);
+      const result = (await response.json()) as FunnelComparisonResult;
+      setFunnelResults(result.current);
+      setFunnelComparisonResults(result.comparison);
     } catch (cause) {
       setFunnelError(cause instanceof Error ? cause.message : "Funnel report unavailable");
     } finally {
@@ -1348,6 +1367,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setFunnelMode(saved.mode);
     setFunnelError(null);
     setFunnelResults([]);
+    setFunnelComparisonResults([]);
   };
 
   const currentFunnelSteps = () =>
@@ -2573,15 +2593,26 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 )}
                 {funnelResults.length > 0 && (
                   <ol className="top-list">
-                    {funnelResults.map((step) => (
-                      <li key={step.step}>
-                        <span className="rank">{step.step}</span>
-                        <span className="top-value">{step.value}</span>
-                        <span className="top-count">
-                          {formatCount(step.sessions)} · {formatRate(step.conversion_rate)}
-                        </span>
-                      </li>
-                    ))}
+                    {funnelResults.map((step) => {
+                      const previous = funnelComparisonResults.find(
+                        (item) => item.step === step.step,
+                      );
+                      return (
+                        <li key={step.step}>
+                          <span className="rank">{step.step}</span>
+                          <span className="top-value">{step.value}</span>
+                          <span className="top-count">
+                            {formatCount(step.sessions)} · {formatRate(step.conversion_rate)}
+                            {previous && (
+                              <small>
+                                Previous period: {formatCount(previous.sessions)} ·{" "}
+                                {formatRate(previous.conversion_rate)}
+                              </small>
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ol>
                 )}
               </section>

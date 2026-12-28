@@ -486,3 +486,21 @@ project. Requests use the same event, pageview, revenue and custom-property
 validation as the admin control-plane endpoint. The dashboard exposes the
 goal editor, including custom-property filters, and refreshes goal reports after
 changes. Shared read-only dashboards cannot manage goals.
+
+
+## Funnel period comparison
+
+`GET /api/v1/analytics/funnel/compare` evaluates one funnel against two
+independently selected date ranges. It accepts the same funnel and dashboard
+filters as `GET /api/v1/analytics/funnel`, plus `compare_from` and
+`compare_to` (ISO dates). Both ranges are required and inclusive in the
+project timezone. The response contains `current` and `comparison` arrays;
+each array uses the existing per-step session counts and conversion rates.
+This endpoint is read-only and uses the same project-key or shared-dashboard
+authentication as the regular funnel report.
+
+Example:
+
+```http
+GET /api/v1/analytics/funnel/compare?from=2026-12-01&to=2026-12-14&compare_from=2026-11-17&compare_to=2026-11-30&steps=pageview,signup&mode=sequential
+```
