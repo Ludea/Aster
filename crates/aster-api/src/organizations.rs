@@ -35,7 +35,6 @@ pub struct UpdateMemberRole {
 enum OrganizationApiError {
     Unauthorized,
     Forbidden,
-    NotFound,
     Invalid(&'static str),
     EmailUnavailable,
     Internal,
@@ -56,7 +55,6 @@ impl IntoResponse for OrganizationApiError {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication required"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "organization permission denied"),
-            Self::NotFound => (StatusCode::NOT_FOUND, "resource not found"),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Self::EmailUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "invitation email is not configured"),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "organization operation failed"),
@@ -269,6 +267,87 @@ pub async fn transfer_ownership(
 #[serde(deny_unknown_fields)]
 pub struct TransferOwnership {
     new_owner_id: Uuid,
+}
+
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateOrganization {
+    name: String,
+    slug: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateProject {
+    name: String,
+    platform: Option<String>,
+    timezone: Option<String>,
+}
+
+pub async fn create_organization(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(input): Json<CreateOrganization>,
+) -> Result<(StatusCode, Json<aster_storage::Organization>), OrganizationApiError> {
+    let owner = require_user(&state, &headers).await?;
+    let name = input.name.trim();
+    let slug = input.slug.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err(OrganizationApiError::Invalid("name must contain 1 to 120 bytes"));
+    }
+    if slug.is_empty()
+        || slug.len() > 63
+        || !slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || slug.starts_with('-')
+        || slug.ends_with('-')
+    {
+        return Err(OrganizationApiError::Invalid("slug must be 1 to 63 lowercase ASCII letters, digits, or hyphens"));
+    }
+    let organization = state
+        .postgres
+        .create_organization_for_owner(owner, name, slug)
+        .await?;
+    Ok((StatusCode::CREATED, Json(organization)))
+}
+
+pub async fn list_projects(
+    State(state): State<AppState>,
+    Path(organization_id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Vec<aster_storage::Project>>, OrganizationApiError> {
+    let user_id = require_user(&state, &headers).await?;
+    let memberships = state.postgres.list_user_organizations(user_id).await?;
+    if !memberships.iter().any(|membership| membership.organization_id == organization_id) {
+        return Err(OrganizationApiError::Forbidden);
+    }
+    Ok(Json(state.postgres.list_projects(organization_id).await?))
+}
+
+pub async fn create_project(
+    State(state): State<AppState>,
+    Path(organization_id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
+    Json(input): Json<CreateProject>,
+) -> Result<(StatusCode, Json<aster_storage::Project>), OrganizationApiError> {
+    let user_id = require_user(&state, &headers).await?;
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err(OrganizationApiError::Invalid("project name must contain 1 to 120 bytes"));
+    }
+    let platform = input.platform.as_deref().unwrap_or("web");
+    if !matches!(platform, "web" | "native" | "server") {
+        return Err(OrganizationApiError::Invalid("platform must be web, native, or server"));
+    }
+    let timezone = input.timezone.as_deref().unwrap_or("UTC");
+    if timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(OrganizationApiError::Invalid("timezone must be a valid IANA timezone"));
+    }
+    let project = state
+        .postgres
+        .create_project_for_member(organization_id, user_id, name, platform, timezone)
+        .await?;
+    Ok((StatusCode::CREATED, Json(project)))
 }
 
 fn escape_html(value: &str) -> String {
