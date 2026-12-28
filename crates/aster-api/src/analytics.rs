@@ -1053,6 +1053,40 @@ pub async fn revoke_share_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAnnotationRequest { date: NaiveDate, label: String }
+
+pub async fn annotations(
+    State(state): State<AppState>, headers: HeaderMap, Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    Ok(Json(state.postgres.list_annotations(project_id, from, to).await?))
+}
+
+pub async fn create_annotation(
+    State(state): State<AppState>, headers: HeaderMap, Json(input): Json<CreateAnnotationRequest>,
+) -> Result<(StatusCode, Json<aster_storage::AnalyticsAnnotation>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let label = input.label.trim();
+    if label.is_empty() || label.len() > 160 {
+        return Err(AnalyticsError::Invalid("label must contain 1 to 160 bytes"));
+    }
+    let annotation = state.postgres.create_annotation(project_id, input.date, label).await?;
+    Ok((StatusCode::CREATED, Json(annotation)))
+}
+
+pub async fn delete_annotation(
+    State(state): State<AppState>, headers: HeaderMap, Path(annotation_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state.postgres.delete_annotation(project_id, annotation_id).await? {
+        return Err(AnalyticsError::NotFound("annotation not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn realtime(
     State(state): State<AppState>,
     headers: HeaderMap,
