@@ -1183,8 +1183,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       })();
     const selectedFrom = new Date(dateRange.from + "T00:00:00Z");
     const selectedTo = new Date(dateRange.to + "T00:00:00Z");
-    const selectedRangeDays =
-      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
@@ -1584,8 +1582,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     }
     const selectedFrom = new Date(analyticsDateRange.from + "T00:00:00Z");
     const selectedTo = new Date(analyticsDateRange.to + "T00:00:00Z");
-    const selectedRangeDays =
-      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
     const comparisonRange = comparisonDateRange(
       analyticsDateRange.from,
       analyticsDateRange.to,
