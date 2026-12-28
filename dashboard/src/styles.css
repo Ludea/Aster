@@ -830,3 +830,46 @@
     grid-template-columns: 1fr;
   }
 }
+
+.aster-dashboard .saved-funnel-controls {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.aster-dashboard .saved-funnel-controls label {
+  display: grid;
+  gap: 6px;
+  color: #aebdc9;
+  font-size: 11px;
+}
+.aster-dashboard .saved-funnel-controls input,
+.aster-dashboard .saved-funnel-controls select {
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #dce5ec;
+  background: #111a22;
+}
+.aster-dashboard .saved-funnel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aster-dashboard .saved-funnel-actions button {
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #dce5ec;
+  background: #1b2631;
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .aster-dashboard .saved-funnel-controls {
+    grid-template-columns: 1fr;
+  }
+}

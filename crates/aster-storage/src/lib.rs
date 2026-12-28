@@ -311,6 +311,17 @@ pub struct SavedSegment {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SavedFunnel {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub steps: serde_json::Value,
+    pub mode: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
@@ -656,6 +667,52 @@ impl PostgresStore {
         )
         .bind(project_id)
         .bind(segment_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(deleted.is_some())
+    }
+
+    pub async fn create_saved_funnel(
+        &self,
+        project_id: Uuid,
+        name: &str,
+        steps: &serde_json::Value,
+        mode: &str,
+    ) -> Result<SavedFunnel, StorageError> {
+        Ok(sqlx::query_as::<_, SavedFunnel>("INSERT INTO saved_funnels (project_id, name, steps, mode) VALUES ($1, $2, $3, $4) RETURNING id, project_id, name, steps, mode, created_at, updated_at")
+            .bind(project_id).bind(name).bind(steps).bind(mode).fetch_one(&self.pool).await?)
+    }
+
+    pub async fn list_saved_funnels(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Vec<SavedFunnel>, StorageError> {
+        Ok(sqlx::query_as::<_, SavedFunnel>("SELECT id, project_id, name, steps, mode, created_at, updated_at FROM saved_funnels WHERE project_id = $1 ORDER BY name, created_at")
+            .bind(project_id).fetch_all(&self.pool).await?)
+    }
+
+    pub async fn update_saved_funnel(
+        &self,
+        project_id: Uuid,
+        funnel_id: Uuid,
+        name: &str,
+        steps: &serde_json::Value,
+        mode: &str,
+    ) -> Result<Option<SavedFunnel>, StorageError> {
+        Ok(sqlx::query_as::<_, SavedFunnel>("UPDATE saved_funnels SET name = $3, steps = $4, mode = $5, updated_at = now() WHERE project_id = $1 AND id = $2 RETURNING id, project_id, name, steps, mode, created_at, updated_at")
+            .bind(project_id).bind(funnel_id).bind(name).bind(steps).bind(mode).fetch_optional(&self.pool).await?)
+    }
+
+    pub async fn delete_saved_funnel(
+        &self,
+        project_id: Uuid,
+        funnel_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>(
+            "DELETE FROM saved_funnels WHERE project_id = $1 AND id = $2 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(funnel_id)
         .fetch_optional(&self.pool)
         .await?;
         Ok(deleted.is_some())
