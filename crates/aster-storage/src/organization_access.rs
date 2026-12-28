@@ -65,6 +65,65 @@ pub struct UserSession {
 }
 
 impl PostgresStore {
+    /// Explicitly bootstrap an existing organization with its first verified Owner.
+    /// This is intended for a service-admin-only recovery/rollout endpoint.
+    pub async fn bootstrap_organization_owner(
+        &self,
+        organization_id: Uuid,
+        email: &str,
+    ) -> Result<OidcUser, StorageError> {
+        let email = email.trim().to_ascii_lowercase();
+        if email.is_empty() {
+            return Err(StorageError::OrganizationAccess("owner email is required"));
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+        let has_members = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id = $1)",
+        )
+        .bind(organization_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if has_members {
+            return Err(StorageError::OrganizationAccess(
+                "organization already has memberships; bootstrap is one-time only",
+            ));
+        }
+        let user = sqlx::query_as::<_, OidcUser>(
+            "SELECT id, oidc_issuer, oidc_subject, email, email_verified, display_name, created_at, updated_at \
+             FROM users WHERE lower(email) = $1 AND email_verified = TRUE FOR UPDATE",
+        )
+        .bind(&email)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess(
+            "verified OIDC user not found for owner email",
+        ))?;
+        sqlx::query(
+            "INSERT INTO organization_memberships (organization_id, user_id, role) \
+             VALUES ($1, $2, 'owner')",
+        )
+        .bind(organization_id)
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, target_user_id, action, metadata) \
+             VALUES ($1, $2, $2, 'organization.owner_bootstrapped', $3)",
+        )
+        .bind(organization_id)
+        .bind(user.id)
+        .bind(json!({"email": email, "source": "service_admin"}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(user)
+    }
+
     /// Create an organization and its first Owner atomically.
     pub async fn create_organization_for_owner(
         &self,
