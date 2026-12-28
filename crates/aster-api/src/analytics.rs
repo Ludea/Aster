@@ -1482,41 +1482,79 @@ async fn authenticate_read_api_key(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
-    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-    let api_key = state
-        .postgres
-        .authenticate_api_key(token)
+    if let Some(token) = bearer_token(headers) {
+        let api_key = state
+            .postgres
+            .authenticate_api_key(token)
+            .await?
+            .ok_or(AnalyticsError::Unauthorized)?;
+        if api_key.scope != "read" {
+            return Err(AnalyticsError::Forbidden);
+        }
+        return Ok(api_key.project_id);
+    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
         .await?
         .ok_or(AnalyticsError::Unauthorized)?;
-    if api_key.scope != "read" {
+    let project_id = project_id_from_query(headers)?;
+    let role = state
+        .postgres
+        .project_member_role(project_id, user_id)
+        .await?
+        .ok_or(AnalyticsError::Forbidden)?;
+    if !matches!(role.as_str(), "owner" | "admin" | "editor") {
         return Err(AnalyticsError::Forbidden);
     }
-    Ok(api_key.project_id)
+    Ok(project_id)
 }
 
 pub(crate) async fn authenticate_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
-    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-    if token.starts_with("ast_share_") {
+    if let Some(token) = bearer_token(headers) {
+        if token.starts_with("ast_share_") {
+            return state
+                .postgres
+                .authenticate_share_link(token)
+                .await?
+                .ok_or(AnalyticsError::Unauthorized);
+        }
+        if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
+            if api_key.scope != "read" {
+                return Err(AnalyticsError::Forbidden);
+            }
+            return Ok(api_key.project_id);
+        }
         return state
             .postgres
             .authenticate_share_link(token)
             .await?
             .ok_or(AnalyticsError::Unauthorized);
     }
-    if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
-        if api_key.scope != "read" {
-            return Err(AnalyticsError::Forbidden);
-        }
-        return Ok(api_key.project_id);
-    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
+        .await?
+        .ok_or(AnalyticsError::Unauthorized)?;
+    let project_id = project_id_from_query(headers)?;
     state
         .postgres
-        .authenticate_share_link(token)
+        .project_member_role(project_id, user_id)
         .await?
-        .ok_or(AnalyticsError::Unauthorized)
+        .ok_or(AnalyticsError::Forbidden)?;
+    Ok(project_id)
+}
+
+fn project_id_from_query(headers: &HeaderMap) -> Result<Uuid, AnalyticsError> {
+    let uri = headers
+        .get("x-aster-request-uri")
+        .and_then(|value| value.to_str().ok())
+        .ok_or(AnalyticsError::Unauthorized)?;
+    let query = uri.split_once('?').map(|(_, query)| query).unwrap_or_default();
+    url::form_urlencoded::parse(query.as_bytes())
+        .find_map(|(key, value)| (key == "project_id").then(|| value.parse::<Uuid>().ok()).flatten())
+        .ok_or(AnalyticsError::Invalid("project_id query parameter is required for browser sessions"))
 }
 
 fn resolve_timezone(query: &AnalyticsQuery) -> Result<Tz, AnalyticsError> {
