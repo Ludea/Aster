@@ -290,7 +290,20 @@ a page, switches tabs, or navigates within a single-page application. Time
 spent while the page is hidden is excluded. Values are available only for
 events collected after this SDK feature is deployed.
 
-The endpoint accepts the standard date range and report filters.
+The endpoint accepts the standard date range and report filters and returns
+up to 50 paths ordered by total visible time:
+
+```json
+[
+  {
+    "value": "/pricing",
+    "total_seconds": 18420,
+    "average_seconds": 36.8,
+    "visitors": 420,
+    "visits": 500
+  }
+]
+```
 
 ## Scroll depth
 
