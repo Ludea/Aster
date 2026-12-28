@@ -453,6 +453,7 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     }
 }
 
+#[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
     Query(query): Query<OidcCallbackQuery>,
