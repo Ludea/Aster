@@ -524,7 +524,10 @@ pub async fn update_project_alert_settings(
                 webhook_url,
                 weekly_report_enabled: input.weekly_report_enabled,
                 monthly_report_enabled: input.monthly_report_enabled,
-                email_recipients: input.email_recipients.as_ref().map(|_| email_recipients.as_slice()),
+                email_recipients: input
+                    .email_recipients
+                    .as_ref()
+                    .map(|_| email_recipients.as_slice()),
                 weekly_email_report_enabled: input.weekly_email_report_enabled,
                 monthly_email_report_enabled: input.monthly_email_report_enabled,
             })
@@ -552,10 +555,9 @@ fn validate_email_recipients(values: &[String]) -> Result<Vec<String>, ControlPl
             && !local.starts_with('.')
             && !local.ends_with('.')
             && !local.contains("..")
-            && local.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric()
-                    || b".!#$%&'*+/=?^_{|}~-".contains(&byte)
-            });
+            && local
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_{|}~-".contains(&byte));
         let labels: Vec<_> = domain.split('.').collect();
         let valid_domain = domain.len() <= 253
             && labels.len() >= 2
@@ -569,7 +571,9 @@ fn validate_email_recipients(values: &[String]) -> Result<Vec<String>, ControlPl
                         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
             });
         if address.len() > 254
-            || address.bytes().any(|byte| !byte.is_ascii() || byte.is_ascii_whitespace())
+            || address
+                .bytes()
+                .any(|byte| !byte.is_ascii() || byte.is_ascii_whitespace())
             || !valid_local
             || !valid_domain
         {
