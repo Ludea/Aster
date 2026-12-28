@@ -17,6 +17,8 @@ pub struct Settings {
     pub google_oauth_client_id: Option<String>,
     pub google_oauth_client_secret: Option<String>,
     pub google_oauth_refresh_token: Option<String>,
+    pub email_api_key: Option<String>,
+    pub email_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +59,8 @@ impl Settings {
             google_oauth_client_id: optional_value("ASTER_GOOGLE_OAUTH_CLIENT_ID"),
             google_oauth_client_secret: optional_value("ASTER_GOOGLE_OAUTH_CLIENT_SECRET"),
             google_oauth_refresh_token: optional_value("ASTER_GOOGLE_OAUTH_REFRESH_TOKEN"),
+            email_api_key: optional_value("ASTER_EMAIL_API_KEY"),
+            email_from: optional_value("ASTER_EMAIL_FROM"),
         };
 
         for (variable, setting) in [
@@ -88,6 +92,12 @@ impl Settings {
             });
         }
 
+        if settings.email_api_key.is_some() != settings.email_from.is_some() {
+            return Err(ConfigError {
+                variable: "ASTER_EMAIL_API_KEY and ASTER_EMAIL_FROM",
+            });
+        }
+        
         Ok(settings)
     }
 }
