@@ -18,6 +18,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Top-page and referrer reports show each row's share of all filtered pageviews, calculated before pagination and also available in real-time lists.
 - Content performance reports combining automatic impressions, clicks and click-through rates.
 - Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
+- Time-on-page reports with total and average visible duration by pathname.
 - Custom event property reports with key and value breakdowns.
 - Manage event, pageview and revenue conversion goals with custom-property filters; reuse them in named, saved funnels.
 - Page-to-page user journey exploration within sessions.
