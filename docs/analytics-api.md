@@ -93,8 +93,8 @@ Returns page paths ranked by pageviews:
 
 ```json
 [
-  { "value": "/pricing", "pageviews": 1520, "visitors": 940 },
-  { "value": "/", "pageviews": 1180, "visitors": 820 }
+  { "value": "/pricing", "pageviews": 1520, "visitors": 940, "visits": 1010 },
+  { "value": "/", "pageviews": 1180, "visitors": 820, "visits": 900 }
 ]
 ```
 
@@ -106,8 +106,9 @@ Authorization: Bearer ast_live_...
 ```
 
 Returns non-empty referrer hostnames ranked by pageviews. Both top-list
-endpoints accept the date range parameters and an optional `limit` from 1 to
-50 (default 10).
+endpoints include pageviews, approximate unique visitors and distinct visits
+(non-empty session IDs). They accept the date range parameters and an optional
+`limit` from 1 to 50 (default 10).
 
 ## Top events
 
@@ -232,7 +233,7 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 
 ## Real-time analytics
 
-`GET /api/v1/analytics/realtime` returns activity from the preceding five minutes: approximate active visitors, pageviews, the most-viewed paths and top referrer sources. The endpoint uses server time, excludes known crawlers and refreshes independently of the selected historical date range. The dashboard polls it every 10 seconds.
+`GET /api/v1/analytics/realtime` returns activity from the preceding five minutes: approximate active visitors, pageviews, the most-viewed paths and top referrer sources. The endpoint uses server time, excludes known crawlers and refreshes independently of the selected historical date range. Its top pages and top sources include pageviews, approximate unique visitors and distinct visits. The dashboard polls it every 10 seconds.
 
 ## Report filters
 
