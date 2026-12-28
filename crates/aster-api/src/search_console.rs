@@ -37,7 +37,7 @@ struct ErrorBody {
 }
 
 #[derive(Debug)]
-enum SearchConsoleError {
+pub(crate) enum SearchConsoleError {
     Unauthorized,
     Forbidden,
     Invalid(&'static str),
@@ -59,15 +59,33 @@ impl IntoResponse for SearchConsoleError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid bearer token"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "read-scoped project key required"),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
-            Self::NotConfigured => (StatusCode::SERVICE_UNAVAILABLE, "Google Search Console integration is not configured"),
-            Self::NotFound => (StatusCode::NOT_FOUND, "Search Console property is not configured for this project"),
+            Self::NotConfigured => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Google Search Console integration is not configured",
+            ),
+            Self::NotFound => (
+                StatusCode::NOT_FOUND,
+                "Search Console property is not configured for this project",
+            ),
             Self::Storage(error) => {
                 tracing::error!(%error, "Search Console storage request failed");
-                (StatusCode::INTERNAL_SERVER_ERROR, "Search Console request failed")
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Search Console request failed",
+                )
             }
-            Self::Upstream => (StatusCode::BAD_GATEWAY, "Google Search Console request failed"),
+            Self::Upstream => (
+                StatusCode::BAD_GATEWAY,
+                "Google Search Console request failed",
+            ),
         };
-        (status, Json(ErrorBody { error: message.to_owned() })).into_response()
+        (
+            status,
+            Json(ErrorBody {
+                error: message.to_owned(),
+            }),
+        )
+            .into_response()
     }
 }
 
@@ -111,19 +129,28 @@ async fn authenticate_project(
 fn validate_site_url(value: &str) -> Result<String, SearchConsoleError> {
     let value = value.trim();
     if value.is_empty() || value.len() > 2048 {
-        return Err(SearchConsoleError::Invalid("site_url must contain 1 to 2048 bytes"));
+        return Err(SearchConsoleError::Invalid(
+            "site_url must contain 1 to 2048 bytes",
+        ));
     }
     if let Some(domain) = value.strip_prefix("sc-domain:") {
         if domain.is_empty()
-            || domain.chars().any(|character| matches!(character, '/' | ':' | '?' | '#' | '@' | ' '))
+            || domain
+                .chars()
+                .any(|character| matches!(character, '/' | ':' | '?' | '#' | '@' | ' '))
             || Host::parse(domain).is_err()
         {
-            return Err(SearchConsoleError::Invalid("site_url must be a valid sc-domain property or HTTP(S) URL-prefix property"));
+            return Err(SearchConsoleError::Invalid(
+                "site_url must be a valid sc-domain property or HTTP(S) URL-prefix property",
+            ));
         }
         return Ok(format!("sc-domain:{domain}"));
     }
-    let url = Url::parse(value)
-        .map_err(|_| SearchConsoleError::Invalid("site_url must be a valid sc-domain property or HTTP(S) URL-prefix property"))?;
+    let url = Url::parse(value).map_err(|_| {
+        SearchConsoleError::Invalid(
+            "site_url must be a valid sc-domain property or HTTP(S) URL-prefix property",
+        )
+    })?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
         || !url.username().is_empty()
@@ -136,8 +163,12 @@ fn validate_site_url(value: &str) -> Result<String, SearchConsoleError> {
     Ok(value.to_owned())
 }
 
-fn resolve_query(query: SearchConsoleQuery) -> Result<(NaiveDate, NaiveDate, String, u16, u32), SearchConsoleError> {
-    let to = query.to.unwrap_or_else(|| Utc::now().date_naive() - Duration::days(3));
+fn resolve_query(
+    query: SearchConsoleQuery,
+) -> Result<(NaiveDate, NaiveDate, String, u16, u32), SearchConsoleError> {
+    let to = query
+        .to
+        .unwrap_or_else(|| Utc::now().date_naive() - Duration::days(3));
     let from = query.from.unwrap_or(to - Duration::days(27));
     if from > to {
         return Err(SearchConsoleError::Invalid("from must be on or before to"));
@@ -146,19 +177,36 @@ fn resolve_query(query: SearchConsoleQuery) -> Result<(NaiveDate, NaiveDate, Str
         return Err(SearchConsoleError::Invalid("to cannot be in the future"));
     }
     if to.signed_duration_since(from).num_days() > 480 {
-        return Err(SearchConsoleError::Invalid("Search Console date range cannot exceed 16 months"));
+        return Err(SearchConsoleError::Invalid(
+            "Search Console date range cannot exceed 16 months",
+        ));
     }
     let dimension = query.dimension.unwrap_or_else(|| "query".to_owned());
-    if !["query", "page", "country", "device", "date", "searchAppearance"].contains(&dimension.as_str()) {
-        return Err(SearchConsoleError::Invalid("dimension must be query, page, country, device, date or searchAppearance"));
+    if ![
+        "query",
+        "page",
+        "country",
+        "device",
+        "date",
+        "searchAppearance",
+    ]
+    .contains(&dimension.as_str())
+    {
+        return Err(SearchConsoleError::Invalid(
+            "dimension must be query, page, country, device, date or searchAppearance",
+        ));
     }
     let limit = query.limit.unwrap_or(100);
     if !(1..=25_000).contains(&limit) {
-        return Err(SearchConsoleError::Invalid("limit must be between 1 and 25000"));
+        return Err(SearchConsoleError::Invalid(
+            "limit must be between 1 and 25000",
+        ));
     }
     let start_row = query.start_row.unwrap_or(0);
     if start_row > 250_000 {
-        return Err(SearchConsoleError::Invalid("start_row cannot exceed 250000"));
+        return Err(SearchConsoleError::Invalid(
+            "start_row cannot exceed 250000",
+        ));
     }
     Ok((from, to, dimension, limit, start_row))
 }
@@ -199,8 +247,13 @@ pub async fn get_settings(
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<Value>, SearchConsoleError> {
     authorize_admin(&headers, &state.admin_token)?;
-    let site_url = state.postgres.project_search_console_site_url(project_id).await?;
-    Ok(Json(json!({ "project_id": project_id, "site_url": site_url })))
+    let site_url = state
+        .postgres
+        .project_search_console_site_url(project_id)
+        .await?;
+    Ok(Json(
+        json!({ "project_id": project_id, "site_url": site_url }),
+    ))
 }
 
 pub async fn update_settings(
@@ -218,7 +271,9 @@ pub async fn update_settings(
         .postgres
         .set_project_search_console_site_url(project_id, &site_url)
         .await?;
-    Ok(Json(json!({ "project_id": project_id, "site_url": site_url })))
+    Ok(Json(
+        json!({ "project_id": project_id, "site_url": site_url }),
+    ))
 }
 
 pub async fn report(
@@ -272,18 +327,42 @@ mod tests {
 
     #[test]
     fn validates_search_console_properties() {
-        assert_eq!(validate_site_url("sc-domain:example.com").unwrap(), "sc-domain:example.com");
-        assert_eq!(validate_site_url("https://example.com/").unwrap(), "https://example.com/");
-        for value in ["", "ftp://example.com", "https://user:pass@example.com", "https://example.com?q=x", "sc-domain:bad/path"] {
+        assert_eq!(
+            validate_site_url("sc-domain:example.com").unwrap(),
+            "sc-domain:example.com"
+        );
+        assert_eq!(
+            validate_site_url("https://example.com/").unwrap(),
+            "https://example.com/"
+        );
+        for value in [
+            "",
+            "ftp://example.com",
+            "https://user:pass@example.com",
+            "https://example.com?q=x",
+            "sc-domain:bad/path",
+        ] {
             assert!(validate_site_url(value).is_err(), "{value}");
         }
     }
 
     #[test]
     fn validates_report_dimensions_and_limits() {
-        let valid = SearchConsoleQuery { from: None, to: None, dimension: Some("page".into()), limit: Some(25), start_row: Some(10) };
+        let valid = SearchConsoleQuery {
+            from: None,
+            to: None,
+            dimension: Some("page".into()),
+            limit: Some(25),
+            start_row: Some(10),
+        };
         assert_eq!(resolve_query(valid).unwrap().2, "page");
-        let invalid = SearchConsoleQuery { from: None, to: None, dimension: Some("email".into()), limit: None, start_row: None };
+        let invalid = SearchConsoleQuery {
+            from: None,
+            to: None,
+            dimension: Some("email".into()),
+            limit: None,
+            start_row: None,
+        };
         assert!(resolve_query(invalid).is_err());
     }
 }
