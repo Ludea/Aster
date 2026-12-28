@@ -30,7 +30,16 @@ pub(crate) struct OidcAuthorizationRequest {
 pub(crate) fn build_oidc_authorization_request(
     settings: &OidcSettings,
     authorization_endpoint: &Url,
-) -> Result<OidcAuthorizationRequest, url::ParseError> {
+) -> Result<OidcAuthorizationRequest, &'static str> {
+    if authorization_endpoint.scheme() != "https"
+        || authorization_endpoint.host_str().is_none()
+        || !authorization_endpoint.username().is_empty()
+        || authorization_endpoint.password().is_some()
+        || authorization_endpoint.fragment().is_some()
+    {
+        return Err("OIDC authorization endpoint must be a safe HTTPS URL");
+    }
+
     let mut authorization_url = authorization_endpoint.clone();
     let state = random_token();
     let nonce = random_token();
