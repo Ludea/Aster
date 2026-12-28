@@ -156,3 +156,5 @@ The service-admin project routes retain their `ASTER_ADMIN_TOKEN` path and also 
 The OIDC JWKS document is cached per discovered JWKS URI for five minutes. If a token references an unknown `kid`, Aster serializes a forced JWKS refresh and retries signature verification once. This handles key rotation without accepting an unverified token or retaining stale keys indefinitely.
 
 The remaining production validation is an end-to-end run against a real Kanidm instance, including SMTP/email delivery, browser cookie behavior across the actual Lucle deployment origin, concurrent invitation acceptance, and key rotation.
+
+The CORS allowlist must contain the exact browser dashboard origins (including scheme and non-default port). Wildcard origins are not suitable for credentialed browser sessions. For Lucle/Tauri deployments, include the actual web dashboard origin used for invitations as well as any desktop development origin needed for credentialed API calls.
