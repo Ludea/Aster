@@ -121,6 +121,12 @@ type TimeSeriesPoint = {
   visitors: number;
 };
 
+type NewReturningVisitorMetric = {
+  value: string;
+  visitors: number;
+  share: number;
+};
+
 type ScrollDepthMetric = {
   percent: number;
   events: number;
@@ -228,6 +234,7 @@ type AnalyticsData = {
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
   scrollDepth: ScrollDepthMetric[];
+  newReturningVisitors: NewReturningVisitorMetric[];
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
@@ -593,6 +600,37 @@ function SessionPageList({
         </ol>
       ) : (
         <p className="empty-state">No session page data for this period.</p>
+      )}
+    </section>
+  );
+}
+
+function VisitorTypeReport({
+  items,
+  rangeLabel,
+}: {
+  items: NewReturningVisitorMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>New vs returning visitors</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item) => (
+            <li key={item.value}>
+              <span className="top-value">{item.value}</span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {item.share.toFixed(1)}%
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No visitor history for this period yet.</p>
       )}
     </section>
   );
@@ -1108,6 +1146,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<SiteSearchMetric[]>(`site-search${query}`),
       getJson<DimensionMetric[]>(`query-params${query}`),
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
+      getJson<NewReturningVisitorMetric[]>(`new-returning-visitors${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -1140,6 +1179,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           siteSearch,
           queryParams,
           scrollDepth,
+          newReturningVisitors,
           properties,
         ]) => {
           setAnalytics({
@@ -1171,6 +1211,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             aiTraffic,
             siteSearch,
             queryParams,
+            newReturningVisitors,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1377,6 +1418,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     addRows("contact_links", analytics.contactLinks);
     addRows("content_performance", analytics.contentPerformance);
     addRows("scroll_depth", analytics.scrollDepth);
+    addRows("new_returning_visitors", analytics.newReturningVisitors);
     addRows("campaigns", analytics.campaigns);
     addRows("channels", analytics.channels);
     addRows("site_search", analytics.siteSearch);
@@ -2524,6 +2566,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <VisitorTypeReport
+                items={analytics.newReturningVisitors}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

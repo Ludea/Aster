@@ -444,6 +444,10 @@ The dashboard can load, save, update and delete funnel definitions. Shared
 read-only dashboards cannot mutate saved funnels.
 
 
+## New and returning visitors
+
+`GET /api/v1/analytics/new-returning-visitors` classifies visitors with a pageview in the selected period as new or returning. A visitor is returning when their earliest retained pageview for the project predates the selected range; otherwise they are new. The report returns visitor counts and each group's share of the period's visitors, and accepts the standard date range and dashboard filters. Classification uses all retained project history rather than only the selected date range, so data retention limits can affect the distinction.
+
 ## URL query parameters
 
 `GET /api/v1/analytics/query-params` reports pageview query parameter

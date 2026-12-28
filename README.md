@@ -14,7 +14,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Real-time visitor and page activity for the preceding five minutes.
 - Opt-in site search tracking and search-term reports.
 - Automatic contact-link, outbound-link, file-download, form-submission, content impression/click, pretty URL and explicit 404 event tracking.
-- Dedicated outbound-link, file-download, form-submission, email-link and phone-link reports with unique visitor counts.
+- Dedicated outbound-link, file-download, form-submission, email-link and phone-link reports with unique visitor counts, plus new-versus-returning visitor cohorts.
 - Content performance reports combining automatic impressions, clicks and click-through rates.
 - Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
 - Custom event property reports with key and value breakdowns.

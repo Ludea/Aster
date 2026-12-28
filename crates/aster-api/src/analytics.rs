@@ -136,6 +136,47 @@ ORDER BY toDate(occurred_at, {timezone:String})
 FORMAT JSONEachRow
 "#;
 
+const NEW_RETURNING_VISITORS_QUERY: &str = r#"
+WITH first_seen AS (
+    SELECT distinct_id, min(occurred_at) AS first_seen_at
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND event_name = 'pageview'
+      AND device_type != 'bot'
+      AND distinct_id != ''
+    GROUP BY distinct_id
+), period_visitors AS (
+    SELECT distinct_id
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND event_name = 'pageview'
+      AND device_type != 'bot'
+      AND distinct_id != ''
+      AND ({device:String} = '' OR device_type = {device:String})
+      AND ({browser:String} = '' OR browser = {browser:String})
+      AND ({os:String} = '' OR operating_system = {os:String})
+      AND ({source:String} = '' OR referrer_source = {source:String})
+      AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+      AND ({pathname:String} = '' OR pathname = {pathname:String})
+      AND ({country:String} = '' OR country_code = {country:String})
+      AND ({region:String} = '' OR region = {region:String})
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+    GROUP BY distinct_id
+), classified AS (
+    SELECT
+        if(first_seen_at < toDateTime({from:Date}, {timezone:String}), 'Returning visitors', 'New visitors') AS value,
+        count() AS visitors
+    FROM period_visitors
+    INNER JOIN first_seen USING (distinct_id)
+    GROUP BY value
+)
+SELECT value, visitors, round(visitors / sum(visitors) OVER () * 100, 1) AS share
+FROM classified
+ORDER BY value ASC
+FORMAT JSONEachRow
+"#;
+
 const TOP_PAGES_QUERY: &str = r#"
 SELECT
     pathname AS value,
@@ -1245,6 +1286,13 @@ pub struct PropertyMetric {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct NewReturningVisitorMetric {
+    pub value: String,
+    pub visitors: u64,
+    pub share: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TopEvent {
     pub value: String,
     pub events: u64,
@@ -2143,6 +2191,25 @@ pub async fn timeseries(
     Ok(Json(fill_timeseries(points, from_date, to_date)))
 }
 
+pub async fn new_returning_visitors(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<NewReturningVisitorMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(NEW_RETURNING_VISITORS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn top_pages(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -3028,6 +3095,14 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_returning_visitor_report_uses_first_pageview_across_project_history() {
+        assert!(NEW_RETURNING_VISITORS_QUERY.contains("min(occurred_at) AS first_seen_at"));
+        assert!(NEW_RETURNING_VISITORS_QUERY.contains("event_name = 'pageview'"));
+        assert!(NEW_RETURNING_VISITORS_QUERY.contains("first_seen_at < toDateTime({from:Date}"));
+        assert!(NEW_RETURNING_VISITORS_QUERY.contains("sum(visitors) OVER ()"));
+    }
 
     #[test]
     fn goal_property_filter_predicate_compares_json_values_exactly() {

@@ -10,10 +10,10 @@ use analytics::{
     create_saved_funnel, create_saved_segment, create_share_link, delete_annotation,
     delete_goal_definition, delete_saved_funnel, delete_saved_segment, devices, entry_pages,
     exit_pages, file_downloads, form_submissions, funnel, funnel_comparison, goal_definitions,
-    goals, journeys, list_share_links, not_found_pages, operating_systems, outbound_links,
-    properties, property_values, realtime, regions, revoke_share_link, saved_funnels,
-    saved_segments, scroll_depth, site_search, summary, timeseries, top_events, top_pages,
-    top_referrers, update_goal_definition, update_saved_funnel, update_saved_segment,
+    goals, journeys, list_share_links, new_returning_visitors, not_found_pages, operating_systems,
+    outbound_links, properties, property_values, realtime, regions, revoke_share_link,
+    saved_funnels, saved_segments, scroll_depth, site_search, summary, timeseries, top_events,
+    top_pages, top_referrers, update_goal_definition, update_saved_funnel, update_saved_segment,
     url_query_parameters,
 };
 use anyhow::Context;
@@ -115,6 +115,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/realtime", get(realtime))
         .route("/api/v1/analytics/timeseries", get(timeseries))
         .route("/api/v1/analytics/top-pages", get(top_pages))
+        .route(
+            "/api/v1/analytics/new-returning-visitors",
+            get(new_returning_visitors),
+        )
         .route("/api/v1/analytics/top-referrers", get(top_referrers))
         .route("/api/v1/analytics/top-events", get(top_events))
         .route("/api/v1/analytics/outbound-links", get(outbound_links))
