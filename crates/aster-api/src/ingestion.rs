@@ -198,6 +198,23 @@ pub(crate) async fn ingest_events(
         .and_then(|value| value.to_str().ok());
     let client_info = parse_user_agent(user_agent);
     let client_ip = resolve_client_ip(peer.ip(), &headers, &state.trusted_proxies);
+    let excluded_ip_ranges = state
+        .postgres
+        .project_excluded_ip_ranges(project_id)
+        .await?;
+    if excluded_ip_ranges
+        .iter()
+        .filter_map(|range| range.parse::<IpNet>().ok())
+        .any(|range| range.contains(&client_ip))
+    {
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(IngestResponse {
+                accepted: 0,
+                event_ids: Vec::new(),
+            }),
+        ));
+    }
     let geo_location = state
         .geoip
         .as_ref()
