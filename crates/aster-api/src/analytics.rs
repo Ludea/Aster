@@ -891,6 +891,7 @@ pub struct GoalAnalytics {
     pub goal_type: String,
     pub event_name: Option<String>,
     pub pathname: Option<String>,
+    pub property_filters: serde_json::Value,
     pub revenue: Vec<GoalRevenue>,
     pub events: u64,
     pub visitors: u64,
@@ -900,6 +901,13 @@ pub struct GoalAnalytics {
 pub struct GoalRevenue {
     pub currency: String,
     pub amount: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct GoalCountRow {
+    goal_id: String,
+    events: u64,
+    visitors: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1408,19 +1416,13 @@ pub async fn goals(
         return Ok(Json(Vec::new()));
     }
 
-    let event_names = goals
+    let event_goals = goals
         .iter()
         .filter(|goal| goal.goal_type == "event")
-        .filter_map(|goal| goal.event_name.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect::<Vec<_>>();
-    let page_paths = goals
+    let pageview_goals = goals
         .iter()
         .filter(|goal| goal.goal_type == "pageview")
-        .filter_map(|goal| goal.pathname.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect::<Vec<_>>();
     let revenue_goals = goals
         .iter()
@@ -1455,34 +1457,53 @@ pub async fn goals(
             "pathname".to_owned(),
             query.pathname.clone().unwrap_or_default(),
         ),
+        (
+            "country".to_owned(),
+            query.country.clone().unwrap_or_default(),
+        ),
+        (
+            "region".to_owned(),
+            query.region.clone().unwrap_or_default(),
+        ),
     ];
 
-    let event_rows = if event_names.is_empty() {
+    let event_rows = if event_goals.is_empty() {
         Vec::new()
     } else {
-        let event_parameters = (0..event_names.len())
-            .map(|index| format!("{{event_{index}:String}}"))
+        let goal_tuples = (0..event_goals.len())
+            .map(|index| {
+                format!(
+                    "tuple({{goal_id_{index}:String}}, {{event_{index}:String}}, {{filters_{index}:String}})"
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
-            "SELECT event_name AS value, count() AS events, \\
-             uniqCombined64(distinct_id) AS visitors FROM events \\
-             WHERE project_id = {{project_id:UUID}} \\
-             AND device_type != 'bot' \\
+            "SELECT goal.1 AS goal_id, count() AS events, uniqCombined64(distinct_id) AS visitors \\
+             FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
+             WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
              AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
              AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
              AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
-             AND event_name IN ({event_parameters}) \\
+             AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
+             AND ({{region:String}} = '' OR region = {{region:String}}) \\
+             AND event_name = goal.2 \\
+             AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3)) \\
              AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
              AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
-             GROUP BY event_name FORMAT JSONEachRow"
+             GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
-        for (index, event_name) in event_names.iter().enumerate() {
-            parameters.push((format!("event_{index}"), event_name.clone()));
+        for (index, goal) in event_goals.iter().enumerate() {
+            parameters.push((format!("goal_id_{index}"), goal.id.to_string()));
+            parameters.push((
+                format!("event_{index}"),
+                goal.event_name.clone().unwrap_or_default(),
+            ));
+            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
         }
         let parameter_refs = parameters
             .iter()
@@ -1490,36 +1511,47 @@ pub async fn goals(
             .collect::<Vec<_>>();
         state
             .clickhouse
-            .query_json::<TopEvent>(&sql, &parameter_refs)
+            .query_json::<GoalCountRow>(&sql, &parameter_refs)
             .await?
     };
 
-    let pageview_rows = if page_paths.is_empty() {
+    let pageview_rows = if pageview_goals.is_empty() {
         Vec::new()
     } else {
-        let path_parameters = (0..page_paths.len())
-            .map(|index| format!("{{path_{index}:String}}"))
+        let goal_tuples = (0..pageview_goals.len())
+            .map(|index| {
+                format!(
+                    "tuple({{goal_id_{index}:String}}, {{path_{index}:String}}, {{filters_{index}:String}})"
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
-            "SELECT pathname AS value, count() AS events, \\
-             uniqCombined64(distinct_id) AS visitors FROM events \\
-             WHERE project_id = {{project_id:UUID}} \\
-             AND device_type != 'bot' \\
+            "SELECT goal.1 AS goal_id, count() AS events, uniqCombined64(distinct_id) AS visitors \\
+             FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
+             WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
              AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
              AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
              AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
-             AND event_name = 'pageview' AND pathname IN ({path_parameters}) \\
+             AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
+             AND ({{region:String}} = '' OR region = {{region:String}}) \\
+             AND event_name = 'pageview' AND pathname = goal.2 \\
+             AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3)) \\
              AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
              AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
-             GROUP BY pathname FORMAT JSONEachRow"
+             GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
-        for (index, pathname) in page_paths.iter().enumerate() {
-            parameters.push((format!("path_{index}"), pathname.clone()));
+        for (index, goal) in pageview_goals.iter().enumerate() {
+            parameters.push((format!("goal_id_{index}"), goal.id.to_string()));
+            parameters.push((
+                format!("path_{index}"),
+                goal.pathname.clone().unwrap_or_default(),
+            ));
+            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
         }
         let parameter_refs = parameters
             .iter()
@@ -1527,7 +1559,7 @@ pub async fn goals(
             .collect::<Vec<_>>();
         state
             .clickhouse
-            .query_json::<TopEvent>(&sql, &parameter_refs)
+            .query_json::<GoalCountRow>(&sql, &parameter_refs)
             .await?
     };
 
@@ -1537,7 +1569,7 @@ pub async fn goals(
         let goal_tuples = (0..revenue_goals.len())
             .map(|index| {
                 format!(
-                    "tuple({{goal_id_{index}:String}}, {{event_{index}:String}}, {{revenue_{index}:String}}, {{currency_{index}:String}})"
+                    "tuple({{goal_id_{index}:String}}, {{event_{index}:String}}, {{revenue_{index}:String}}, {{currency_{index}:String}}, {{filters_{index}:String}})"
                 )
             })
             .collect::<Vec<_>>()
@@ -1548,15 +1580,17 @@ pub async fn goals(
              sum(JSONExtractFloat(properties, goal.3)) AS amount, \\
              count() AS events, uniqCombined64(distinct_id) AS visitors \\
              FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
-             WHERE project_id = {{project_id:UUID}} \\
-             AND device_type != 'bot' \\
+             WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
              AND ({{os:String}} = '' OR operating_system = {{os:String}}) \\
              AND ({{source:String}} = '' OR referrer_source = {{source:String}}) \\
              AND ({{campaign:String}} = '' OR utm_campaign = {{campaign:String}}) \\
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
+             AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
+             AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 AND JSONHas(properties, goal.3) \\
+             AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.5, key), JSONExtractKeys(goal.5)) \\
              AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
              AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
              GROUP BY goal_id, currency FORMAT JSONEachRow"
@@ -1576,6 +1610,7 @@ pub async fn goals(
                 format!("currency_{index}"),
                 goal.currency_property.clone().unwrap_or_default(),
             ));
+            parameters.push((format!("filters_{index}"), goal.property_filters.to_string()));
         }
         let parameter_refs = parameters
             .iter()
@@ -1589,11 +1624,11 @@ pub async fn goals(
 
     let event_counts = event_rows
         .into_iter()
-        .map(|row| (row.value, (row.events, row.visitors)))
+        .map(|row| (row.goal_id, (row.events, row.visitors)))
         .collect::<HashMap<_, _>>();
     let pageview_counts = pageview_rows
         .into_iter()
-        .map(|row| (row.value, (row.events, row.visitors)))
+        .map(|row| (row.goal_id, (row.events, row.visitors)))
         .collect::<HashMap<_, _>>();
     let mut revenue_counts = HashMap::<String, Vec<GoalRevenue>>::new();
     let mut revenue_totals = HashMap::<String, (u64, u64)>::new();
@@ -1616,19 +1651,15 @@ pub async fn goals(
             .map(|goal| {
                 let (events, visitors) = match goal.goal_type.as_str() {
                     "pageview" => goal
-                        .pathname
-                        .as_ref()
-                        .and_then(|path| pageview_counts.get(path))
-                        .copied()
-                        .unwrap_or_default(),
+                        .id
+                        .to_string()
+                        .pipe(|id| pageview_counts.get(&id).copied().unwrap_or_default()),
                     "revenue" => revenue_totals
                         .get(&goal.id.to_string())
                         .copied()
                         .unwrap_or_default(),
-                    _ => goal
-                        .event_name
-                        .as_ref()
-                        .and_then(|name| event_counts.get(name))
+                    _ => event_counts
+                        .get(&goal.id.to_string())
                         .copied()
                         .unwrap_or_default(),
                 };
@@ -1638,6 +1669,7 @@ pub async fn goals(
                     goal_type: goal.goal_type,
                     event_name: goal.event_name,
                     pathname: goal.pathname,
+                    property_filters: goal.property_filters,
                     revenue: revenue_counts
                         .remove(&goal.id.to_string())
                         .unwrap_or_default(),
