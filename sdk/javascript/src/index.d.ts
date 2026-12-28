@@ -34,6 +34,8 @@ export interface AsterOptions {
   autoCapture?: boolean;
   /** URL query parameter names to capture as Site Search events. Opt-in; search terms may contain personal data. */
   searchParams?: string[];
+  /** Explicit allowlist of non-sensitive URL query parameter names to attach to pageviews. Up to 10 names; values are limited to 256 bytes. */
+  queryParams?: string[];
   /** Include mail addresses and phone numbers in contact-link event properties. Disabled by default to avoid collecting personal data. */
   captureContactLinkTargets?: boolean;
   /** Receives errors from automatic background flushes. */
