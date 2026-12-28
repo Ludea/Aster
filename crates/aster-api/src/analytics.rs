@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
