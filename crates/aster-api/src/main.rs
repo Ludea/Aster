@@ -34,7 +34,7 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use control_plane::{
-    create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
+    bootstrap_organization_owner, create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
     get_project_internal_traffic_settings, list_api_keys, list_goals, list_organizations,
     list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key, set_project_domain,
     update_project_alert_settings, update_project_internal_traffic_settings,
@@ -286,6 +286,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/organizations",
             get(list_organizations).post(create_organization),
+        )
+        .route(
+            "/api/v1/admin/organizations/{organization_id}/bootstrap-owner",
+            post(bootstrap_organization_owner),
         )
         .route(
             "/api/v1/admin/organizations/{organization_id}/projects",
