@@ -64,6 +64,31 @@ pub struct UserSession {
     pub last_seen_at: Option<DateTime<Utc>>,
 }
 
+fn can_invite(actor_role: &str, invited_role: &str) -> bool {
+    match actor_role {
+        "owner" => matches!(invited_role, "admin" | "editor" | "viewer"),
+        "admin" => matches!(invited_role, "editor" | "viewer"),
+        _ => false,
+    }
+}
+
+fn can_manage_member(actor_role: &str, target_role: &str) -> bool {
+    match actor_role {
+        "owner" => target_role != "owner",
+        "admin" => matches!(target_role, "editor" | "viewer"),
+        _ => false,
+    }
+}
+
+fn can_assign_member_role(actor_role: &str, target_role: &str, new_role: &str) -> bool {
+    can_manage_member(actor_role, target_role)
+        && match actor_role {
+            "owner" => matches!(new_role, "admin" | "editor" | "viewer"),
+            "admin" => matches!(new_role, "editor" | "viewer"),
+            _ => false,
+        }
+}
+
 impl PostgresStore {
     /// Explicitly bootstrap an existing organization with its first verified Owner.
     /// This is intended for a service-admin-only recovery/rollout endpoint.
@@ -509,9 +534,7 @@ impl PostgresStore {
             "organization membership required",
         ))?;
 
-        let can_invite =
-            actor_role == "owner" || (actor_role == "admin" && matches!(role, "editor" | "viewer"));
-        if !can_invite {
+        if !can_invite(&actor_role, role) {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to invite this member",
             ));
@@ -734,11 +757,7 @@ impl PostgresStore {
         .await?
         .ok_or(StorageError::OrganizationAccess("target member not found"))?;
 
-        let permitted = actor_role == "owner"
-            || (actor_role == "admin"
-                && matches!(target_role.as_str(), "editor" | "viewer")
-                && matches!(new_role, "editor" | "viewer"));
-        if !permitted || target_role == "owner" {
+        if !can_assign_member_role(&actor_role, &target_role, new_role) {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to change this member",
             ));
@@ -801,9 +820,7 @@ impl PostgresStore {
         .await?
         .ok_or(StorageError::OrganizationAccess("target member not found"))?;
 
-        let permitted = actor_role == "owner"
-            || (actor_role == "admin" && matches!(target_role.as_str(), "editor" | "viewer"));
-        if !permitted || target_role == "owner" {
+        if !can_manage_member(&actor_role, &target_role) {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to remove this member",
             ));
@@ -903,5 +920,43 @@ impl PostgresStore {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+}
+
+
+#[cfg(test)]
+mod role_policy_tests {
+    use super::{can_assign_member_role, can_invite, can_manage_member};
+
+    #[test]
+    fn owner_can_manage_every_non_owner_role() {
+        for role in ["admin", "editor", "viewer"] {
+            assert!(can_invite("owner", role));
+            assert!(can_assign_member_role("owner", "viewer", role));
+            assert!(can_manage_member("owner", role));
+        }
+        assert!(!can_manage_member("owner", "owner"));
+        assert!(!can_assign_member_role("owner", "owner", "viewer"));
+    }
+
+    #[test]
+    fn admin_is_limited_to_editor_and_viewer() {
+        assert!(!can_invite("admin", "admin"));
+        assert!(can_invite("admin", "editor"));
+        assert!(can_invite("admin", "viewer"));
+        assert!(!can_manage_member("admin", "admin"));
+        assert!(can_manage_member("admin", "editor"));
+        assert!(can_manage_member("admin", "viewer"));
+        assert!(!can_assign_member_role("admin", "editor", "admin"));
+        assert!(can_assign_member_role("admin", "editor", "viewer"));
+    }
+
+    #[test]
+    fn editor_and_viewer_cannot_manage_members() {
+        for role in ["editor", "viewer"] {
+            assert!(!can_invite(role, "viewer"));
+            assert!(!can_manage_member(role, "viewer"));
+            assert!(!can_assign_member_role(role, "viewer", "editor"));
+        }
     }
 }
