@@ -23,7 +23,6 @@ pub(crate) struct OidcAuthorizationRequest {
     pub code_verifier: String,
 }
 
-
 /// Construct the OIDC Discovery URL from the configured issuer.
 pub(crate) fn oidc_discovery_url(settings: &OidcSettings) -> Result<Url, &'static str> {
     let mut issuer =
