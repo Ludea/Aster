@@ -141,3 +141,18 @@ Analytics and Search Console report endpoints accept either their existing proje
 The dashboard can discover the signed-in user's organizations and projects through `/api/v1/auth/me` and the organization project endpoint. It sends browser cookies with credentialed CORS requests and uses the membership role to hide editing controls for Viewer. A supplied project API key remains supported for integrations and existing embeds.
 
 Invitation links preserve their local dashboard return path across OIDC login. The return path is accepted only when it is a relative path on the Aster origin, preventing an open redirect.
+
+
+### Additional project permissions
+
+The service-admin project routes retain their `ASTER_ADMIN_TOKEN` path and also accept a validated OIDC session where appropriate:
+
+- Any organization member can read goals, alert settings, and internal-traffic exclusions.
+- Owner/Admin/Editor can create goals and update alert and internal-traffic settings.
+- Owner/Admin can set and verify project domains and create, list, rotate, or revoke project API keys.
+- Owner/Admin/Editor can update the project timezone.
+- API-key creation and rotation remain unavailable to Editor and Viewer because they change integration credentials.
+
+The OIDC JWKS document is cached per discovered JWKS URI for five minutes. If a token references an unknown `kid`, Aster serializes a forced JWKS refresh and retries signature verification once. This handles key rotation without accepting an unverified token or retaining stale keys indefinitely.
+
+The remaining production validation is an end-to-end run against a real Kanidm instance, including SMTP/email delivery, browser cookie behavior across the actual Lucle deployment origin, concurrent invitation acceptance, and key rotation.
