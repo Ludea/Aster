@@ -53,6 +53,11 @@ type RealtimeData = {
   generated_at: string;
 };
 
+type ShareLink = {
+  id: string; name: string; token_prefix: string; created_at: string;
+  expires_at: string; last_used_at: string | null; revoked_at: string | null;
+};
+
 type AiTrafficMetric = {
   value: string;
   pageviews: number;
@@ -675,6 +680,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
+  const [shareLinksError, setShareLinksError] = useState<string | null>(null);
+  const [shareLinkActionId, setShareLinkActionId] = useState<string | null>(null);
   const [journeyStart, setJourneyStart] = useState("/pricing");
   const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");
   const [journeyDepth, setJourneyDepth] = useState(1);
@@ -716,7 +728,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
-  const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
+  const shareToken = new URLSearchParams(globalThis.location?.search || "").get("share");
+  const projectApiKey = shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
+  const isSharedView = Boolean(shareToken);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1149,6 +1163,61 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
   };
 
+  const refreshShareLinks = async () => {
+    if (!projectApiKey || isSharedView) return;
+    const response = await fetch(apiBase + "/api/v1/analytics/share-links", { headers: { Authorization: "Bearer " + projectApiKey } });
+    if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
+    setShareLinks((await response.json()) as ShareLink[]);
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (projectApiKey && !isSharedView) {
+      fetch(apiBase + "/api/v1/analytics/share-links", { headers: { Authorization: "Bearer " + projectApiKey } })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
+          return (await response.json()) as ShareLink[];
+        })
+        .then((items) => { if (active) { setShareLinks(items); setShareLinksError(null); } })
+        .catch((cause) => { if (active) setShareLinksError(cause instanceof Error ? cause.message : "Could not load share links"); });
+    }
+    return () => { active = false; };
+  }, [apiBase, projectApiKey, isSharedView]);
+
+  const revokeShareLink = async (id: string) => {
+    if (!projectApiKey || isSharedView) return;
+    setShareLinkActionId(id); setShareLinksError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/share-links/" + id, { method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey } });
+      if (!response.ok) throw new Error("Share link revoke API returned HTTP " + response.status);
+      await refreshShareLinks();
+    } catch (cause) {
+      setShareLinksError(cause instanceof Error ? cause.message : "Could not revoke share link");
+    } finally { setShareLinkActionId(null); }
+  };
+
+  const createShareLink = async () => {
+    if (!projectApiKey || isSharedView) return;
+    setShareLoading(true); setShareError(null); setShareMessage(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
+        method: "POST", headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ expires_in_days: 30 }),
+      });
+      if (!response.ok) throw new Error("Share link API returned HTTP " + response.status);
+      const result = (await response.json()) as { token: string; expires_at: string };
+      const url = new URL(globalThis.location?.href || "http://localhost");
+      url.searchParams.set("share", result.token); setShareUrl(url.toString());
+      try { await refreshShareLinks(); } catch (cause) { setShareLinksError(cause instanceof Error ? cause.message : "Could not refresh share links"); }
+      const clipboard = globalThis.navigator?.clipboard;
+      if (clipboard?.writeText) {
+        try { await clipboard.writeText(url.toString()); setShareMessage("Share link copied. It expires in 30 days."); }
+        catch { setShareMessage("Copy the share link below. It expires in 30 days."); }
+      } else setShareMessage("Copy the share link below. It expires in 30 days.");
+    } catch (cause) { setShareError(cause instanceof Error ? cause.message : "Could not create share link"); }
+    finally { setShareLoading(false); }
+  };
+
   return (
     <main className="aster-dashboard">
       <header className="topbar">
@@ -1157,12 +1226,25 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <span>aster</span>
         </div>
         <div className="topbar-actions">
-          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
-            Export CSV
-          </button>
-          <span className="environment">PRODUCT ANALYTICS</span>
+          {!isSharedView && <button className="share-button" type="button" onClick={() => void createShareLink()} disabled={shareLoading || !projectApiKey}>{shareLoading ? "Creating…" : "Share dashboard"}</button>}
+          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>Export CSV</button>
+          <span className="environment">{isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}</span>
         </div>
       </header>
+      {(shareMessage || shareError || shareUrl || shareLinksError || shareLinks.length > 0) && (
+        <section className="share-link-panel" aria-live="polite">
+          {shareMessage && <p>{shareMessage}</p>}
+          {shareError && <p className="analytics-error">{shareError}</p>}
+          {shareUrl && <input aria-label="Share link" readOnly value={shareUrl} />}
+          {shareLinksError && <p className="analytics-error">{shareLinksError}</p>}
+          {shareLinks.length > 0 && <ul className="share-link-list">{shareLinks.map((link) => (
+            <li key={link.id}>
+              <span>{link.name} · {link.token_prefix} · expires {new Date(link.expires_at).toLocaleDateString()}{link.revoked_at ? " · revoked" : new Date(link.expires_at).getTime() < Date.now() ? " · expired" : ""}</span>
+              {!link.revoked_at && <button type="button" onClick={() => void revokeShareLink(link.id)} disabled={shareLinkActionId === link.id}>{shareLinkActionId === link.id ? "Revoking…" : "Revoke"}</button>}
+            </li>
+          ))}</ul>}
+        </section>
+      )}
       <section className="welcome">
         <p className="eyebrow">PRIVACY-FIRST ANALYTICS</p>
         <h1>
