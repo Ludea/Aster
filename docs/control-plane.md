@@ -194,3 +194,46 @@ roles and audit history are not implemented yet. Domain ownership verification i
 Create an event goal with `POST /api/v1/admin/projects/{project_id}/goals` and body `{"name":"Signup","event_name":"signup"}`. Pageview goals use `{"name":"Pricing page","goal_type":"pageview","pathname":"/pricing"}`. Event goals remain the default when `goal_type` is omitted. Pageview paths must be absolute and at most 2048 bytes. A project can have up to 100 goals.
 
 Revenue goals use `{"name":"Purchases","goal_type":"revenue","event_name":"purchase","revenue_property":"amount","currency_property":"currency"}`. The `revenue_property` must reference a numeric JSON event property. `currency_property` is optional; when omitted, revenue is reported with an empty currency code rather than assuming a currency.
+
+
+## Google Search Console property
+
+Aster can query Google Search Console for a project. Configure a Google OAuth
+client and a refresh token for an account that has access to the relevant
+Search Console properties. The OAuth grant must include the read-only scope
+`https://www.googleapis.com/auth/webmasters.readonly`.
+
+Set these deployment environment variables together:
+
+```sh
+ASTER_GOOGLE_OAUTH_CLIENT_ID=<OAuth client ID>
+ASTER_GOOGLE_OAUTH_CLIENT_SECRET=<OAuth client secret>
+ASTER_GOOGLE_OAUTH_REFRESH_TOKEN=<refresh token>
+```
+
+All three settings are optional, but if one is set all three are required.
+The refresh token is kept in the deployment's secret store/environment; Aster
+does not persist Google credentials in PostgreSQL. The configured Google
+account is shared by projects on this Aster deployment, so grant it access
+only to the properties it should be able to report on.
+
+Assign a Search Console property to a project:
+
+```http
+PUT /api/v1/admin/projects/<project-id>/search-console
+Authorization: Bearer <ASTER_ADMIN_TOKEN>
+Content-Type: application/json
+
+{
+  "site_url": "sc-domain:example.com"
+}
+```
+
+URL-prefix properties are also accepted, for example
+`https://www.example.com/`. The property must already be verified and
+accessible to the Google account represented by the refresh token. Read the
+configuration with `GET /api/v1/admin/projects/<project-id>/search-console`.
+
+Keep the administrator token and Google OAuth credentials on trusted
+server-side systems. Never pass either credential to the dashboard or a
+browser client.
