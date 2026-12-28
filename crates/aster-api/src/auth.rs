@@ -483,6 +483,28 @@ fn safe_return_path(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn safe_return_url(value: &str, allowed_origins: &[String]) -> bool {
+    if safe_return_path(value) {
+        return true;
+    }
+    let Ok(url) = Url::parse(value) else {
+        return false;
+    };
+    if url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.query().is_some_and(|query| query.chars().any(char::is_control))
+    {
+        return false;
+    }
+    let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
+    let origin = format!("{}://{}{}", url.scheme(), url.host().unwrap(), port);
+    allowed_origins
+        .iter()
+        .any(|allowed| allowed.trim_end_matches('/') == origin)
+}
+
 pub(crate) async fn oidc_login(
     State(state): State<crate::ingestion::AppState>,
     Query(query): Query<OidcLoginQuery>,
@@ -522,7 +544,7 @@ pub(crate) async fn oidc_login(
     let return_to = query
         .return_to
         .as_deref()
-        .filter(|value| safe_return_path(value))
+        .filter(|value| safe_return_url(value, &state.allowed_origins))
         .unwrap_or("/");
     let return_cookie = format!(
         "aster_return_to={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
@@ -695,7 +717,7 @@ async fn oidc_callback_inner(
         .get("aster_return_to")
         .and_then(|cookie| URL_SAFE_NO_PAD.decode(cookie.value()).ok())
         .and_then(|value| String::from_utf8(value).ok())
-        .filter(|value| safe_return_path(value))
+        .filter(|value| safe_return_url(value, &state.allowed_origins))
         .unwrap_or_else(|| "/".to_owned());
     let mut response = Redirect::to(&return_to).into_response();
     match HeaderValue::from_str(&cookie) {
@@ -1045,6 +1067,24 @@ mod tests {
         ] {
             assert!(!safe_return_path(value));
         }
+    }
+
+    #[test]
+    fn absolute_return_urls_must_match_an_allowed_origin() {
+        let allowed = vec!["https://dashboard.example.test".to_owned()];
+        assert!(safe_return_url(
+            "https://dashboard.example.test/projects?tab=overview",
+            &allowed
+        ));
+        assert!(!safe_return_url("https://evil.example/projects", &allowed));
+        assert!(!safe_return_url(
+            "https://user@dashboard.example.test/projects",
+            &allowed
+        ));
+        assert!(!safe_return_url(
+            "https://dashboard.example.test/projects#fragment",
+            &allowed
+        ));
     }
 
     #[test]
