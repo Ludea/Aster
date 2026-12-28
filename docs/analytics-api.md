@@ -280,6 +280,18 @@ The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
 
 
+## Time on page
+
+`GET /api/v1/analytics/time-on-page` returns the time visitors spent on each
+page, grouped by pathname. Each row includes total visible seconds, average
+visible seconds per recorded page visit, approximate unique visitors and
+distinct sessions. The browser SDK records visible time when a visitor leaves
+a page, switches tabs, or navigates within a single-page application. Time
+spent while the page is hidden is excluded. Values are available only for
+events collected after this SDK feature is deployed.
+
+The endpoint accepts the standard date range and report filters.
+
 ## Scroll depth
 
 `GET /api/v1/analytics/scroll-depth` reports the number of visitors and
