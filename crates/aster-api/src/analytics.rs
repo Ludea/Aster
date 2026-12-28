@@ -6,6 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, NaiveDate, Utc};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -758,6 +759,7 @@ pub struct AnalyticsQuery {
     depth: Option<u8>,
     steps: Option<String>,
     mode: Option<String>,
+    timezone: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -839,7 +841,7 @@ pub async fn funnel(
         }
     }
 
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -1093,6 +1095,20 @@ async fn authenticate_project(
         .ok_or(AnalyticsError::Unauthorized)
 }
 
+fn resolve_timezone(query: &AnalyticsQuery) -> Result<Tz, AnalyticsError> {
+    query
+        .timezone
+        .as_deref()
+        .unwrap_or("UTC")
+        .parse::<Tz>()
+        .map_err(|_| AnalyticsError::Invalid("timezone must be a valid IANA timezone"))
+}
+
+fn today_in_timezone(query: &AnalyticsQuery) -> Result<NaiveDate, AnalyticsError> {
+    let timezone = resolve_timezone(query)?;
+    Ok(Utc::now().with_timezone(&timezone).date_naive())
+}
+
 fn resolve_date_range(
     query: &AnalyticsQuery,
     today: NaiveDate,
@@ -1149,7 +1165,7 @@ fn query_parameters<'a>(
     from: &'a str,
     to: &'a str,
     query: &'a AnalyticsQuery,
-) -> [(&'static str, &'a str); 11] {
+) -> [(&'static str, &'a str); 12] {
     [
         ("project_id", project_id),
         ("from", from),
@@ -1162,6 +1178,7 @@ fn query_parameters<'a>(
         ("pathname", query.pathname.as_deref().unwrap_or("")),
         ("country", query.country.as_deref().unwrap_or("")),
         ("region", query.region.as_deref().unwrap_or("")),
+        ("timezone", query.timezone.as_deref().unwrap_or("UTC")),
     ]
 }
 
