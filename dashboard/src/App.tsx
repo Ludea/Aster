@@ -166,6 +166,7 @@ type TopItem = {
   value: string;
   pageviews: number;
   visitors: number;
+  visits: number;
 };
 
 type TopEvent = {
@@ -356,8 +357,11 @@ function TopList({
               <span className="rank">{index + 1}</span>
               <span className="top-value" title={item.value}>
                 {item.value}
+                <small className="goal-event">
+                  {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors
+                </small>
               </span>
-              <span className="top-count">{formatCount(item.pageviews)}</span>
+              <span className="top-count">{formatCount(item.pageviews)} pageviews</span>
             </li>
           ))}
         </ol>
@@ -500,8 +504,11 @@ function RealtimeList({ title, items }: { title: string; items: TopItem[] }) {
               <span className="rank">{index + 1}</span>
               <span className="top-value" title={item.value}>
                 {item.value}
+                <small className="goal-event">
+                  {formatCount(item.visits)} visits · {formatCount(item.pageviews)} pageviews
+                </small>
               </span>
-              <span className="top-count">{formatCount(item.visitors)}</span>
+              <span className="top-count">{formatCount(item.visitors)} visitors</span>
             </li>
           ))}
         </ol>
