@@ -140,7 +140,7 @@ Analytics and Search Console report endpoints accept either their existing proje
 
 The dashboard can discover the signed-in user's organizations and projects through `/api/v1/auth/me` and the organization project endpoint. It sends browser cookies with credentialed CORS requests and uses the membership role to hide editing controls for Viewer. A supplied project API key remains supported for integrations and existing embeds.
 
-Invitation links preserve their local dashboard return path across OIDC login. The return path is accepted only when it is a relative path on the Aster origin, preventing an open redirect.
+Invitation links preserve the dashboard return URL across OIDC login. Relative paths stay on the API origin; absolute URLs are accepted only when their origin exactly matches the configured CORS allowlist. Email invitations prefer a configured HTTPS dashboard origin, so links from the Lucle desktop shell can still open the web dashboard for recipients. This prevents open redirects.
 
 
 ### Additional project permissions
