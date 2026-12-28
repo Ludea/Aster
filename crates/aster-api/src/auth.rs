@@ -346,9 +346,10 @@ pub(crate) fn verify_oidc_id_token(
     if x.len() != 32 || y.len() != 32 {
         return Err("invalid P-256 JWK coordinate length");
     }
-    let mut public_key = [0_u8; 64];
-    public_key[..32].copy_from_slice(&x);
-    public_key[32..].copy_from_slice(&y);
+    let mut public_key = [0_u8; 65];
+    public_key[0] = 0x04;
+    public_key[1..33].copy_from_slice(&x);
+    public_key[33..65].copy_from_slice(&y);
 
     let signature = URL_SAFE_NO_PAD
         .decode(encoded_signature)
