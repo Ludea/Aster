@@ -367,3 +367,15 @@ space. CMSs that replace equals signs with hyphens can use the double-dash
 form, such as `plausible-event-name--Sign+Up`. Up to 30 custom properties
 are captured per event. Matching goals can be configured through the control
 plane; event and property reports are available from the analytics API.
+
+
+## Acquisition channels
+
+`GET /api/v1/analytics/channels` groups pageviews and approximate unique
+visitors into acquisition channels using UTM medium and referrer host. The
+classification includes Paid Search, Paid Social, Organic Search, Organic
+Social, Email, Display, Affiliate, AI Assistants, Other Campaigns, Referral
+and Direct / None. Explicit UTM mediums take precedence over referrer-based
+classification. The endpoint accepts the standard date range and report
+filters, including device, browser, source, campaign, pathname, country and
+region. Channel rows are included in the dashboard and CSV export.
