@@ -416,3 +416,27 @@ and Direct / None. Explicit UTM mediums take precedence over referrer-based
 classification. The endpoint accepts the standard date range and report
 filters, including device, browser, source, campaign, pathname, country and
 region. Channel rows are included in the dashboard and CSV export.
+
+
+## Saved funnels
+
+`GET /api/v1/analytics/funnels` lists project-scoped saved funnel definitions.
+Create one with `POST /api/v1/analytics/funnels`, update it with
+`PUT /api/v1/analytics/funnels/{funnel_id}`, and delete it with
+`DELETE /api/v1/analytics/funnels/{funnel_id}`. Mutations require a
+read-scoped project API key. A definition contains a name, two to eight event
+names or `goal:<uuid>` references, and a mode (`sequential`, `flexible`
+or `strict`). Goal references must belong to the same project.
+
+Example request:
+
+```json
+{
+  "name": "Checkout conversion",
+  "steps": ["pageview", "goal:00000000-0000-0000-0000-000000000001"],
+  "mode": "strict"
+}
+```
+
+The dashboard can load, save, update and delete funnel definitions. Shared
+read-only dashboards cannot mutate saved funnels.
