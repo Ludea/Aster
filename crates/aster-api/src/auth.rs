@@ -2,6 +2,7 @@ use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::{
     extract::{Query, State},
+    middleware::Next,
     http::{
         HeaderMap, HeaderValue, StatusCode,
         header::{AUTHORIZATION, SET_COOKIE},
@@ -15,6 +16,21 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 use uuid::Uuid;
+
+/// Preserve the original request target for handlers whose legacy API-key
+/// contract selects a project from query parameters. This header is always
+/// overwritten at the trusted server boundary.
+pub(crate) async fn attach_request_uri(
+    mut request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if let Some(path_and_query) = request.uri().path_and_query() {
+        if let Ok(value) = HeaderValue::from_str(&path_and_query.to_string()) {
+            request.headers_mut().insert("x-aster-request-uri", value);
+        }
+    }
+    next.run(request).await
+}
 
 pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
