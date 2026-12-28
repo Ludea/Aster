@@ -464,7 +464,9 @@ pub async fn update_project_alert_settings(
         if !url.starts_with("https://hooks.slack.com/services/")
             || url.len() > 512
             || url.bytes().any(|byte| byte.is_ascii_whitespace())
-            || url.contains(['?', '#', '@'])
+            || url.contains('?')
+            || url.contains('#')
+            || url.contains('@')
         {
             return Err(ControlPlaneError::Invalid(
                 "webhook_url must be a valid Slack incoming webhook URL",
