@@ -11,6 +11,7 @@ aster-config = { path = "../aster-config" }
 aster-core = { path = "../aster-core" }
 aster-storage = { path = "../aster-storage" }
 axum.workspace = true
+axum-extra.workspace = true
 base64.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
