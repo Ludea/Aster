@@ -999,7 +999,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
-  const [comparisonMode, setComparisonMode] = useState<"previous-period" | "previous-year">("previous-period");
+  const [comparisonMode, setComparisonMode] = useState<
+    "previous-period" | "previous-year"
+  >("previous-period");
   const [chartGranularity, setChartGranularity] = useState<"day" | "hour">("day");
   const [projectTimezone, setProjectTimezone] = useState("UTC");
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
@@ -2279,9 +2281,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
               <span>Compare with</span>
               <select
                 value={comparisonMode}
-                onChange={(event) =>
-                  setComparisonMode(event.target.value as "previous-period" | "previous-year")
-                }
+                onChange={(event) => {
+                  setComparisonMode(event.target.value as "previous-period" | "previous-year");
+                }}
                 aria-label="Comparison period"
               >
                 <option value="previous-period">Previous period</option>
