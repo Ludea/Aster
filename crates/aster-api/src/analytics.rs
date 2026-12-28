@@ -904,7 +904,7 @@ pub struct GoalRevenue {
 }
 
 const GOAL_PROPERTY_FILTER_PREDICATE: &str =
-    "{GOAL_PROPERTY_FILTER_PREDICATE}";
+    "arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3))";
 
 #[derive(Debug, Deserialize)]
 struct GoalCountRow {
