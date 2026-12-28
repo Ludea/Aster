@@ -1120,6 +1120,156 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
   );
 }
 
+type SiteOverviewRow = {
+  site: DashboardSite;
+  summary: AnalyticsSummary | null;
+  error: string | null;
+};
+
+function AllSitesOverview({
+  sites,
+  apiBaseUrl,
+  from,
+  to,
+}: {
+  sites: DashboardSite[];
+  apiBaseUrl?: string;
+  from: string;
+  to: string;
+}) {
+  const [rows, setRows] = useState<SiteOverviewRow[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    Promise.all(
+      sites.map(async (site): Promise<SiteOverviewRow> => {
+        const base = (
+          site.apiBaseUrl ??
+          apiBaseUrl ??
+          import.meta.env.VITE_ASTER_API_BASE_URL ??
+          ""
+        ).replace(/\\/+$/, "");
+        if (!base || !site.analyticsKey) {
+          return {
+            site,
+            summary: null,
+            error: "Missing API URL or project read key",
+          };
+        }
+        try {
+          const params = new URLSearchParams({ from, to });
+          const response = await fetch(
+            `${base}/api/v1/analytics/summary?${params.toString()}`,
+            {
+              headers: { Authorization: `Bearer ${site.analyticsKey}` },
+              signal: controller.signal,
+            },
+          );
+          const body = (await response.json()) as AnalyticsSummary | { error?: string };
+          if (!response.ok) {
+            throw new Error(
+              "error" in body && body.error ? body.error : `HTTP ${response.status}`,
+            );
+          }
+          return { site, summary: body as AnalyticsSummary, error: null };
+        } catch (cause) {
+          if (cause instanceof DOMException && cause.name === "AbortError") {
+            return { site, summary: null, error: null };
+          }
+          return {
+            site,
+            summary: null,
+            error: cause instanceof Error ? cause.message : "Analytics API unavailable",
+          };
+        }
+      }),
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) setRows(result);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [sites, apiBaseUrl, from, to]);
+
+  const available = rows.filter(
+    (row): row is SiteOverviewRow & { summary: AnalyticsSummary } => row.summary !== null,
+  );
+  const totals = available.reduce(
+    (total, row) => ({
+      pageviews: total.pageviews + row.summary.pageviews,
+      visitors: total.visitors + row.summary.visitors,
+      sessions: total.sessions + row.summary.sessions,
+      events: total.events + row.summary.events,
+    }),
+    { pageviews: 0, visitors: 0, sessions: 0, events: 0 },
+  );
+
+  return (
+    <section className="analytics-card site-overview-card">
+      <div className="card-heading">
+        <h3>All websites</h3>
+        <span>
+          {from} – {to}
+        </span>
+      </div>
+      {available.length > 0 && (
+        <div className="metric-grid">
+          <article className="metric-card">
+            <p className="panel-label">Pageviews</p>
+            <strong>{formatCount(totals.pageviews)}</strong>
+            <span>Across {available.length} websites</span>
+          </article>
+          <article className="metric-card">
+            <p className="panel-label">Site visitors</p>
+            <strong>{formatCount(totals.visitors)}</strong>
+            <span>Summed per site, not cross-site deduplicated</span>
+          </article>
+          <article className="metric-card">
+            <p className="panel-label">Sessions</p>
+            <strong>{formatCount(totals.sessions)}</strong>
+            <span>Across {available.length} websites</span>
+          </article>
+          <article className="metric-card">
+            <p className="panel-label">Events</p>
+            <strong>{formatCount(totals.events)}</strong>
+            <span>Across {available.length} websites</span>
+          </article>
+        </div>
+      )}
+      {loading && rows.length === 0 ? (
+        <p className="empty-state">Loading website summaries…</p>
+      ) : (
+        <ol className="top-list">
+          {rows.map((row, index) => (
+            <li key={row.site.id}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={row.site.name}>
+                {row.site.name}
+                {row.summary ? (
+                  <small className="goal-event">
+                    {formatCount(row.summary.visitors)} visitors · {formatCount(row.summary.sessions)} sessions ·{" "}
+                    {formatRate(row.summary.bounce_rate)} bounce · {formatDuration(row.summary.visit_duration)} avg. duration
+                  </small>
+                ) : (
+                  <small className="goal-event">{row.error ?? "Loading…"}</small>
+                )}
+              </span>
+              <span className="top-count">
+                {row.summary ? `${formatCount(row.summary.pageviews)} pageviews` : "Unavailable"}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: DashboardProps = {}) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? "");
   const [health, setHealth] = useState<Health | null>(null);
@@ -2493,6 +2643,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         <span className={`status-dot ${health ? "online" : error ? "offline" : "pending"}`} />
       </section>
 
+      {sites && sites.length > 1 && (
+        <AllSitesOverview
+          sites={sites}
+          apiBaseUrl={apiBaseUrl}
+          from={customRange?.from ?? analyticsDateRange?.from ?? draftFrom}
+          to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
+        />
+      )}
       <section className="analytics-section">
         <div className="section-heading">
           <div>
