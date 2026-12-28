@@ -170,7 +170,7 @@ export class AsterClient {
         const classValue =
           taggedElement.getAttribute?.("class") ||
           (typeof taggedElement.className === "string" ? taggedElement.className : "");
-        const tokens = classValue.split(/\\s+/).filter(Boolean);
+        const tokens = classValue.split(/\s+/).filter(Boolean);
         const nameToken = tokens.find((token) =>
           token.startsWith("plausible-event-name=") ||
           token.startsWith("plausible-event-name--"),
@@ -179,7 +179,7 @@ export class AsterClient {
           const delimiter = nameToken.includes("=") ? "=" : "--";
           const eventName = nameToken
             .slice(nameToken.indexOf(delimiter) + delimiter.length)
-            .replace(/\\+/g, " ")
+            .replace(/\+/g, " ")
             .trim();
           if (eventName && utf8Length(eventName) <= 100) {
             const properties = {};
@@ -192,7 +192,7 @@ export class AsterClient {
               const key = token.slice("plausible-event-".length, splitAt);
               const value = token
                 .slice(splitAt + (equals >= 0 ? 1 : 2))
-                .replace(/\\+/g, " ");
+                .replace(/\+/g, " ");
               if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || utf8Length(value) > 256) continue;
               if (Object.keys(properties).length >= 30) break;
               properties[key] = value;
