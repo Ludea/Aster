@@ -300,3 +300,18 @@ against the configured domain suffixes. The endpoint accepts the standard
 date range and report filters. This report relies on browser referrer data;
 direct visits and referrers hidden by browsers or privacy tools are not
 attributed.
+
+
+## Shared dashboard links
+
+A read-scoped project API key can create a share link with
+`POST /api/v1/analytics/share-links`. The default lifetime is 30 days; set
+`expires_in_days` from 1 to 365. The raw `ast_share_...` token is returned
+only once. It is stored as a SHA-256 hash, can be listed and revoked through
+the same endpoint family, and grants read-only access to that project until
+expiry or revocation.
+
+The dashboard's **Share dashboard** action creates a 30-day link and copies it
+to the clipboard when browser permissions allow. The token is carried in the
+`share` query parameter and is used only for analytics reads; it cannot ingest
+events or create further share links. Treat the URL as a bearer secret.
