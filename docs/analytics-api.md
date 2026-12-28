@@ -227,7 +227,7 @@ already displayed as the offset. Pagination stops when an endpoint returns fewer
 
 ## Visitor dimensions
 
-`GET /api/v1/analytics/devices`, `/api/v1/analytics/browsers` and `/api/v1/analytics/operating-systems` return the top 50 pageview breakdowns by device category, browser family and operating-system family. Each row includes pageviews and approximate unique visitors. The backend derives these dimensions from the request `User-Agent` header and stores the family/version fields without retaining the raw header. Known crawler user agents are marked as bots and excluded from analytics reports.
+`GET /api/v1/analytics/devices`, `/api/v1/analytics/browsers` and `/api/v1/analytics/operating-systems` return the top 50 pageview breakdowns by device category, browser family and operating-system family. Each row includes pageviews, approximate unique visitors and distinct visits (non-empty session IDs). The same visit metric is returned by acquisition channels and geographic breakdowns (countries, regions and cities). The backend derives device, browser and operating-system dimensions from the request `User-Agent` header and stores the family/version fields without retaining the raw header. Known crawler user agents are marked as bots and excluded from analytics reports.
 
 
 ## Real-time analytics
