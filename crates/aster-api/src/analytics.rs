@@ -1151,7 +1151,7 @@ pub async fn delete_annotation(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SavedSegmentFilters {
     pub device: String,
@@ -1162,20 +1162,6 @@ pub struct SavedSegmentFilters {
     pub pathname: String,
     pub country: String,
     pub region: String,
-}
-impl Default for SavedSegmentFilters {
-    fn default() -> Self {
-        Self {
-            device: String::new(),
-            browser: String::new(),
-            os: String::new(),
-            source: String::new(),
-            campaign: String::new(),
-            pathname: String::new(),
-            country: String::new(),
-            region: String::new(),
-        }
-    }
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
