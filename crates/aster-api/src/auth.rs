@@ -641,11 +641,17 @@ fn session_token_digest(token: &str, secret: &str) -> [u8; 32] {
 }
 
 fn session_cookie(cookies: &CookieJar) -> Option<&str> {
-    cookies.get("aster_session").map(|cookie| cookie.value())
+    cookies
+        .get("aster_session")
+        .map(|cookie| cookie.value())
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 fn state_cookie(cookies: &CookieJar) -> Option<&str> {
-    cookies.get("aster_oidc_state").map(|cookie| cookie.value())
+    cookies
+        .get("aster_oidc_state")
+        .map(|cookie| cookie.value())
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 pub(crate) async fn oidc_me(
