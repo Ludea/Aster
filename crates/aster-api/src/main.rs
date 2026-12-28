@@ -166,6 +166,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
+        .route(
+            "/api/v1/analytics/goal-definitions",
+            get(goal_definitions).post(create_goal_definition),
+        )
+        .route(
+            "/api/v1/analytics/goal-definitions/{goal_id}",
+            put(update_goal_definition).delete(delete_goal_definition),
+        )
         .route("/api/v1/analytics/journeys", get(journeys))
         .route("/api/v1/analytics/funnel", get(funnel))
         .route(
