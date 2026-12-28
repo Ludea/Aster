@@ -153,6 +153,53 @@ test("sends authenticated event batches using the ingestion schema", async () =>
   await client.destroy({ flush: false });
 });
 
+test("records visible time on page when the client is destroyed", async () => {
+  const originalNow = Date.now;
+  Date.now = () => 1_000;
+  try {
+    const { client, requests } = createClient();
+    client.pageview();
+    Date.now = () => 7_500;
+    await client.destroy();
+
+    const events = JSON.parse(requests[0].init.body).events;
+    assert.equal(events.length, 2);
+    assert.equal(events[1].event_name, "Time on Page");
+    assert.equal(events[1].pathname, "/pricing");
+    assert.deepEqual(events[1].properties, { duration_seconds: 6 });
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("attributes SPA time-on-page events to the page that was viewed", async () => {
+  const originalNow = Date.now;
+  let now = 1_000;
+  let pathname = "/pricing";
+  Date.now = () => now;
+  try {
+    const { client, requests } = createClient({
+      contextProvider: () => ({ ...context(), pathname }),
+    });
+    client.pageview();
+    now = 5_000;
+    pathname = "/features";
+    client.pageview();
+    await client.flush();
+
+    const events = JSON.parse(requests[0].init.body).events;
+    assert.equal(events[0].event_name, "pageview");
+    assert.equal(events[1].event_name, "Time on Page");
+    assert.equal(events[1].pathname, "/pricing");
+    assert.deepEqual(events[1].properties, { duration_seconds: 4 });
+    assert.equal(events[2].event_name, "pageview");
+    assert.equal(events[2].pathname, "/features");
+    await client.destroy({ flush: false });
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("splits queues into API batches of at most 100 events", async () => {
   const { client, requests } = createClient();
   for (let index = 0; index < 101; index += 1) {

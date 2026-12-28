@@ -143,6 +143,14 @@ type ScrollDepthMetric = {
   visitors: number;
 };
 
+type TimeOnPageMetric = {
+  value: string;
+  total_seconds: number;
+  average_seconds: number;
+  visitors: number;
+  visits: number;
+};
+
 type PropertyMetric = {
   value: string;
   events: number;
@@ -250,6 +258,7 @@ type AnalyticsData = {
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
   scrollDepth: ScrollDepthMetric[];
+  timeOnPage: TimeOnPageMetric[];
   newReturningVisitors: NewReturningVisitorMetric[];
   countries: DimensionMetric[];
   regions: DimensionMetric[];
@@ -731,6 +740,40 @@ function ScrollDepthReport({
         </ol>
       ) : (
         <p className="empty-state">No scroll depth data for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+function TimeOnPageReport({
+  items,
+  rangeLabel,
+}: {
+  items: TimeOnPageMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Time on page</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item) => (
+            <li key={item.value}>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatDuration(item.average_seconds)} average ·{" "}
+                {formatDuration(item.total_seconds)} total · {formatCount(item.visitors)} visitors
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No time-on-page data for this period yet.</p>
       )}
     </section>
   );
@@ -1245,6 +1288,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       getJson<SiteSearchMetric[]>(`site-search${query}`),
       getJson<DimensionMetric[]>(`query-params${query}`),
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
+      getJson<TimeOnPageMetric[]>(`time-on-page${query}`),
       getJson<NewReturningVisitorMetric[]>(`new-returning-visitors${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
@@ -1278,6 +1322,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           siteSearch,
           queryParams,
           scrollDepth,
+          timeOnPage,
           newReturningVisitors,
           properties,
         ]) => {
@@ -1303,6 +1348,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
             browsers,
             operatingSystems,
             scrollDepth,
+            timeOnPage,
             countries,
             regions,
             cities,
@@ -1519,6 +1565,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     addRows("contact_links", analytics.contactLinks);
     addRows("content_performance", analytics.contentPerformance);
     addRows("scroll_depth", analytics.scrollDepth);
+    addRows("time_on_page", analytics.timeOnPage);
     addRows("new_returning_visitors", analytics.newReturningVisitors);
     addRows("campaigns", analytics.campaigns);
     addRows("channels", analytics.channels);
@@ -2786,6 +2833,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
               />
               <ScrollDepthReport
                 items={analytics.scrollDepth}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <TimeOnPageReport
+                items={analytics.timeOnPage}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
