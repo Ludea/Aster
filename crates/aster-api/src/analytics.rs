@@ -784,6 +784,34 @@ LIMIT {limit:UInt8}
 FORMAT JSONEachRow
 "#;
 
+const TIME_ON_PAGE_QUERY: &str = r#"
+SELECT
+    pathname AS value,
+    sum(JSONExtractUInt(properties, 'duration_seconds')) AS total_seconds,
+    round(avg(JSONExtractUInt(properties, 'duration_seconds')), 1) AS average_seconds,
+    uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'Time on Page'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND JSONExtractUInt(properties, 'duration_seconds') > 0
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY pathname
+ORDER BY total_seconds DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
 const SCROLL_DEPTH_QUERY: &str = r#"
 SELECT
     toUInt64(JSONExtractUInt(properties, 'percent_scrolled')) AS percent,
@@ -1311,6 +1339,15 @@ pub struct ScrollDepthMetric {
     pub percent: u64,
     pub events: u64,
     pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TimeOnPageMetric {
+    pub value: String,
+    pub total_seconds: u64,
+    pub average_seconds: f64,
+    pub visitors: u64,
+    pub visits: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -2972,6 +3009,25 @@ fn fill_scroll_depth(rows: Vec<ScrollDepthMetric>) -> Vec<ScrollDepthMetric> {
             })
         })
         .collect()
+}
+
+pub async fn time_on_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TimeOnPageMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TIME_ON_PAGE_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn scroll_depth(
