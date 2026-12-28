@@ -1,7 +1,7 @@
 use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::{
-    extract::{Query, State},
+    extract::{Query, Request, State},
     http::{
         HeaderMap, HeaderValue, StatusCode,
         header::{AUTHORIZATION, COOKIE, SET_COOKIE},
@@ -447,11 +447,10 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     }
 }
 
-#[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
-    headers: HeaderMap,
     Query(query): Query<OidcCallbackQuery>,
+    request: Request,
 ) -> Response {
     let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -470,7 +469,7 @@ pub(crate) async fn oidc_callback(
     if code.is_empty() || code.len() > 4096 || state_value.len() > 256 {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if state_cookie(&headers) != Some(state_value.as_str()) {
+    if state_cookie(request.headers()) != Some(state_value.as_str()) {
         return (StatusCode::UNAUTHORIZED, "Invalid OIDC browser state").into_response();
     }
 
