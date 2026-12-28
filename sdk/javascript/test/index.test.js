@@ -71,6 +71,50 @@ test("captures configured site search parameters only when explicitly enabled", 
   }
 });
 
+test("captures only explicitly allowlisted URL query parameters on pageviews", async () => {
+  const originalLocation = globalThis.location;
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: {
+      search: "?campaign=summer&plan=pro&debug=1&token=private&long=" + "x".repeat(257),
+    },
+  });
+
+  try {
+    const { client, requests } = createClient({
+      queryParams: ["campaign", "plan", "debug", "token", "long"],
+      autoCapture: false,
+    });
+    client.pageview({ page_kind: "pricing" });
+    await client.flush();
+    const events = JSON.parse(requests[0].init.body).events;
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].properties, {
+      page_kind: "pricing",
+      url_query: {
+        campaign: "summer",
+        plan: "pro",
+        debug: "1",
+      },
+    });
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else Object.defineProperty(globalThis, "location", { configurable: true, value: originalLocation });
+  }
+});
+
+test("validates query parameter allowlists and removes duplicates", async () => {
+  assert.throws(() => createClient({ queryParams: "campaign" }), /queryParams/);
+  assert.throws(() => createClient({ queryParams: [""] }), /queryParams/);
+  assert.throws(() => createClient({ queryParams: ["q".repeat(65)] }), /queryParams/);
+  assert.throws(() => createClient({ queryParams: ["access_token"] }), /queryParams/);
+  assert.throws(() => createClient({ queryParams: ["email"] }), /queryParams/);
+  const { client } = createClient({ queryParams: ["campaign", "campaign", "plan"] });
+  assert.deepEqual(client.queryParams, ["campaign", "plan"]);
+  await client.destroy({ flush: false });
+});
+
 test("validates configured site search parameter names", async () => {
   assert.throws(() => createClient({ searchParams: "q" }), /searchParams/);
   assert.throws(() => createClient({ searchParams: [""] }), /searchParams/);
