@@ -128,7 +128,9 @@ pub async fn create_invitation(
         ));
     }
     if !matches!(input.role.as_str(), "admin" | "editor" | "viewer") {
-        return Err(OrganizationApiError::Invalid("role must be admin, editor, or viewer"));
+        return Err(OrganizationApiError::Invalid(
+            "role must be admin, editor, or viewer",
+        ));
     }
 
     let (Some(api_key), Some(from), Some(oidc)) = (
@@ -342,9 +344,7 @@ pub async fn list_projects(
     {
         return Err(OrganizationApiError::Forbidden);
     }
-    Ok(Json(
-        state.postgres.list_projects(organization_id).await?,
-    ))
+    Ok(Json(state.postgres.list_projects(organization_id).await?))
 }
 
 pub async fn create_project(
