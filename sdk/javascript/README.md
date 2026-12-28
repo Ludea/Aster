@@ -81,3 +81,14 @@ Automatic capture is enabled by default and can be disabled with `autoCapture: f
 - Call `analytics.notFound()` from a not-found page template to emit the `404` event.
 
 Query strings and fragments are stripped from captured HTTP(S) URLs to avoid collecting tokens or personal data. Content names are sent as the `content` property; do not put personal data in `data-content-name`. Add `data-aster-ignore` to a link or form to exclude it from automatic capture. Pageviews remain explicit: call `pageview()` on initial load and after SPA navigation.
+
+
+## URL query parameter capture
+
+The SDK can also capture selected URL query parameters on pageviews. Configure
+an explicit `queryParams` allowlist (up to 10 names); only listed parameters
+are recorded under the pageview's `url_query` property, and values longer than
+256 bytes are ignored. Authentication, token, password, email, phone and
+session parameter names are rejected. This is separate from `searchParams`,
+which emits a `Site Search` event.
+
