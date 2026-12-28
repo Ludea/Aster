@@ -12,8 +12,9 @@ use analytics::{
     exit_pages, file_downloads, form_submissions, funnel, funnel_comparison, goal_definitions,
     goals, journeys, list_share_links, new_returning_visitors, not_found_pages, operating_systems,
     outbound_links, properties, property_values, realtime, regions, revoke_share_link,
-    saved_funnels, saved_segments, scroll_depth, site_search, summary, timeseries, top_events,
-    top_pages, top_referrers, update_goal_definition, update_saved_funnel, update_saved_segment,
+    saved_funnels, saved_segments, scroll_depth, site_search, summary, time_on_page, timeseries,
+    top_events, top_pages, top_referrers, update_goal_definition, update_saved_funnel,
+    update_saved_segment,
     url_query_parameters,
 };
 use anyhow::Context;
@@ -142,6 +143,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/regions", get(regions))
         .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
+        .route("/api/v1/analytics/time-on-page", get(time_on_page))
         .route("/api/v1/analytics/site-search", get(site_search))
         .route("/api/v1/analytics/contact-links", get(contact_links))
         .route("/api/v1/analytics/not-found-pages", get(not_found_pages))
