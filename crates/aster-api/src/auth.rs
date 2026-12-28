@@ -138,6 +138,19 @@ mod tests {
     }
 
     #[test]
+    fn rejects_insecure_or_ambiguous_authorization_endpoints() {
+        let settings = oidc_settings();
+        for endpoint in [
+            "http://id.example.test/authorize",
+            "https://user@id.example.test/authorize",
+            "https://id.example.test/authorize#fragment",
+        ] {
+            let endpoint = Url::parse(endpoint).unwrap();
+            assert!(build_oidc_authorization_request(&settings, &endpoint).is_err());
+        }
+    }
+
+    #[test]
     fn each_authorization_request_uses_fresh_transaction_secrets() {
         let endpoint = Url::parse("https://id.example.test/authorize").unwrap();
         let first = build_oidc_authorization_request(&oidc_settings(), &endpoint).unwrap();
