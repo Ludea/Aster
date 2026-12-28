@@ -39,11 +39,11 @@ use control_plane::{
 };
 use geoip::GeoIpResolver;
 use ingestion::{AppState, import_historical_events, ingest_events};
+use ipnet::IpNet;
 use search_console::{
     get_settings as get_search_console_settings, report as search_console_report,
     update_settings as update_search_console_settings,
 };
-use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
