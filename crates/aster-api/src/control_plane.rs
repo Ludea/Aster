@@ -100,8 +100,14 @@ impl From<aster_storage::StorageError> for ControlPlaneError {
 impl IntoResponse for ControlPlaneError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication required".to_owned()),
-            Self::Forbidden => (StatusCode::FORBIDDEN, "project permission denied".to_owned()),
+            Self::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "authentication required".to_owned(),
+            ),
+            Self::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "project permission denied".to_owned(),
+            ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::NotFound => (StatusCode::NOT_FOUND, "project not found".to_owned()),
             Self::VerificationFailed => (
@@ -876,7 +882,13 @@ pub async fn verify_project_domain(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<DomainVerificationResponse>, ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     let challenge = state
         .postgres
         .get_project_domain_challenge(project_id)
