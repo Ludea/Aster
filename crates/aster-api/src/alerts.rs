@@ -1,7 +1,6 @@
 use crate::ingestion::AppState;
 use serde::Deserialize;
 use std::time::Duration;
-use uuid::Uuid;
 
 const SPIKE_QUERY: &str = r#"
 SELECT uniqCombined64(distinct_id) AS visitors
@@ -103,6 +102,7 @@ async fn evaluate_alerts(state: &AppState) -> Result<(), Box<dyn std::error::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     #[test]
     fn visitor_queries_use_distinct_real_visitors_and_exclude_bots() {
