@@ -118,6 +118,42 @@ impl IntoResponse for ControlPlaneError {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ProjectPermission {
+    Read,
+    Editor,
+    OwnerOrAdmin,
+}
+
+async fn authorize_project_role(
+    state: &AppState,
+    headers: &HeaderMap,
+    project_id: Uuid,
+    permission: ProjectPermission,
+) -> Result<(), ControlPlaneError> {
+    if authorize(headers, &state.admin_token).is_ok() {
+        return Ok(());
+    }
+    let user_id = crate::auth::authenticated_user_id(state, headers)
+        .await?
+        .ok_or(ControlPlaneError::Unauthorized)?;
+    let role = state
+        .postgres
+        .project_member_role(project_id, user_id)
+        .await?
+        .ok_or(ControlPlaneError::Forbidden)?;
+    let allowed = match permission {
+        ProjectPermission::Read => true,
+        ProjectPermission::Editor => matches!(role.as_str(), "owner" | "admin" | "editor"),
+        ProjectPermission::OwnerOrAdmin => matches!(role.as_str(), "owner" | "admin"),
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ControlPlaneError::Forbidden)
+    }
+}
+
 fn authorize(headers: &HeaderMap, expected: &str) -> Result<(), ControlPlaneError> {
     let supplied = headers
         .get(AUTHORIZATION)
@@ -209,7 +245,7 @@ pub async fn list_goals(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<Vec<aster_storage::Goal>>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Read).await?;
     Ok(Json(state.postgres.list_goals(project_id).await?))
 }
 
@@ -248,7 +284,7 @@ pub async fn create_goal(
     Path(project_id): Path<Uuid>,
     Json(input): Json<CreateGoal>,
 ) -> Result<(StatusCode, Json<aster_storage::Goal>), ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 120 {
         return Err(ControlPlaneError::Invalid(
@@ -470,7 +506,7 @@ pub async fn get_project_internal_traffic_settings(
     Path(project_id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Read).await?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
@@ -495,7 +531,7 @@ pub async fn update_project_internal_traffic_settings(
     headers: HeaderMap,
     Json(input): Json<UpdateInternalTrafficSettings>,
 ) -> Result<Json<serde_json::Value>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
@@ -641,7 +677,7 @@ pub async fn get_project_alert_settings(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Read).await?;
     Ok(Json(
         state.postgres.project_alert_settings(project_id).await?,
     ))
@@ -653,7 +689,7 @@ pub async fn update_project_alert_settings(
     Path(project_id): Path<Uuid>,
     Json(input): Json<UpdateProjectAlertSettings>,
 ) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
 
     if !(1..=1_000_000).contains(&input.spike_threshold) {
         return Err(ControlPlaneError::Invalid(
@@ -806,7 +842,7 @@ pub async fn set_project_domain(
     Path(project_id): Path<Uuid>,
     Json(input): Json<SetProjectDomain>,
 ) -> Result<(StatusCode, Json<DomainChallengeResponse>), ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
     let domain = normalize_domain(&input.domain)?;
     let token = format!("aster-{}", Uuid::new_v4().simple());
     if !state
@@ -832,7 +868,7 @@ pub async fn verify_project_domain(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<DomainVerificationResponse>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
     let challenge = state
         .postgres
         .get_project_domain_challenge(project_id)
