@@ -1551,10 +1551,19 @@ fn project_id_from_query(headers: &HeaderMap) -> Result<Uuid, AnalyticsError> {
         .get("x-aster-request-uri")
         .and_then(|value| value.to_str().ok())
         .ok_or(AnalyticsError::Unauthorized)?;
-    let query = uri.split_once('?').map(|(_, query)| query).unwrap_or_default();
+    let query = uri
+        .split_once('?')
+        .map(|(_, query)| query)
+        .unwrap_or_default();
     url::form_urlencoded::parse(query.as_bytes())
-        .find_map(|(key, value)| (key == "project_id").then(|| value.parse::<Uuid>().ok()).flatten())
-        .ok_or(AnalyticsError::Invalid("project_id query parameter is required for browser sessions"))
+        .find_map(|(key, value)| {
+            (key == "project_id")
+                .then(|| value.parse::<Uuid>().ok())
+                .flatten()
+        })
+        .ok_or(AnalyticsError::Invalid(
+            "project_id query parameter is required for browser sessions",
+        ))
 }
 
 fn resolve_timezone(query: &AnalyticsQuery) -> Result<Tz, AnalyticsError> {
