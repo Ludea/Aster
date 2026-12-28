@@ -16,7 +16,7 @@ use uuid::Uuid;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateInternalTrafficSettings {
-    excluded_ip_ranges: Vec<String>,
+    excluded_ip_ranges: Option<Vec<String>>,
     excluded_hostnames: Option<Vec<String>>,
 }
 
@@ -472,11 +472,16 @@ pub async fn update_project_internal_traffic_settings(
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
-    let excluded_ip_ranges = validate_excluded_ip_ranges(&input.excluded_ip_ranges)?;
-    let excluded_ip_ranges = state
-        .postgres
-        .set_project_excluded_ip_ranges(project_id, &excluded_ip_ranges)
-        .await?;
+    let excluded_ip_ranges = match input.excluded_ip_ranges.as_deref() {
+        Some(values) => {
+            let values = validate_excluded_ip_ranges(values)?;
+            state
+                .postgres
+                .set_project_excluded_ip_ranges(project_id, &values)
+                .await?
+        }
+        None => state.postgres.project_excluded_ip_ranges(project_id).await?,
+    };
     let excluded_hostnames = match input.excluded_hostnames.as_deref() {
         Some(values) => {
             let values = validate_excluded_hostnames(values)?;
