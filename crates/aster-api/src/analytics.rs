@@ -6,6 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, NaiveDate, Utc};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -28,8 +29,8 @@ session_metrics AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -63,8 +64,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 FORMAT JSONEachRow
 "#;
 
@@ -114,7 +115,7 @@ FORMAT JSONEachRow
 
 const TIMESERIES_QUERY: &str = r#"
 SELECT
-    toString(toDate(occurred_at)) AS date,
+    toString(toDate(occurred_at, {timezone:String})) AS date,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
 FROM events
@@ -128,10 +129,10 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
-GROUP BY toDate(occurred_at)
-ORDER BY toDate(occurred_at)
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY toDate(occurred_at, {timezone:String})
+ORDER BY toDate(occurred_at, {timezone:String})
 FORMAT JSONEachRow
 "#;
 
@@ -152,8 +153,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -177,8 +178,8 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -212,8 +213,8 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -248,8 +249,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND referrer_source != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY referrer_source
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -277,8 +278,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
 GROUP BY utm_source, utm_medium, utm_campaign, utm_content, utm_term
 ORDER BY pageviews DESC, source ASC, medium ASC, campaign ASC
@@ -316,8 +317,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND event_name = 'pageview'
 GROUP BY value
 ORDER BY pageviews DESC, value ASC
@@ -342,8 +343,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY device_type
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -368,8 +369,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND browser != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY browser
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -394,8 +395,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND operating_system != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY operating_system
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -420,8 +421,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND country_code != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY country_code
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -442,8 +443,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview' AND region != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
@@ -464,13 +465,13 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview' AND city != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, {timezone:String}) AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY)";
 
 #[derive(Debug, Clone)]
 struct FunnelStep {
@@ -510,7 +511,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, {{timezone:String}}) = toDate(previous.first_occurred_at, {{timezone:String}}) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
@@ -546,8 +547,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY referrer_source
 ORDER BY visitors DESC, pageviews DESC, value ASC
 LIMIT 50
@@ -572,8 +573,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY pageviews DESC, value ASC
 LIMIT 100
@@ -597,8 +598,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND JSONExtractString(properties, 'search_query') != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY searches DESC, value ASC
 LIMIT 50
@@ -624,8 +625,8 @@ WITH page_sequence AS (
       AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
       AND ({country:String} = '' OR country_code = {country:String})
       AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 ), journey_steps AS (
     SELECT distinct_id, session_id,
         arrayStringConcat(arrayFilter(page -> page != '',
@@ -657,8 +658,8 @@ WHERE project_id = {project_id:UUID}
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND JSONExtractUInt(properties, 'percent_scrolled') IN (25, 50, 75, 100)
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY percent
 ORDER BY percent ASC
 FORMAT JSONEachRow
@@ -681,8 +682,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY property
 ORDER BY events DESC, value ASC
 LIMIT 50
@@ -706,8 +707,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND JSONHas(properties, {property:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY events DESC, value ASC
 LIMIT 50
@@ -730,8 +731,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY event_name
 ORDER BY events DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -758,6 +759,7 @@ pub struct AnalyticsQuery {
     depth: Option<u8>,
     steps: Option<String>,
     mode: Option<String>,
+    timezone: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -839,7 +841,7 @@ pub async fn funnel(
         }
     }
 
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -868,6 +870,11 @@ pub async fn funnel(
     Ok(Json(
         state.clickhouse.query_json(&sql, &parameter_refs).await?,
     ))
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnalyticsSettings {
+    pub timezone: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -1093,6 +1100,20 @@ async fn authenticate_project(
         .ok_or(AnalyticsError::Unauthorized)
 }
 
+fn resolve_timezone(query: &AnalyticsQuery) -> Result<Tz, AnalyticsError> {
+    query
+        .timezone
+        .as_deref()
+        .unwrap_or("UTC")
+        .parse::<Tz>()
+        .map_err(|_| AnalyticsError::Invalid("timezone must be a valid IANA timezone"))
+}
+
+fn today_in_timezone(query: &AnalyticsQuery) -> Result<NaiveDate, AnalyticsError> {
+    let timezone = resolve_timezone(query)?;
+    Ok(Utc::now().with_timezone(&timezone).date_naive())
+}
+
 fn resolve_date_range(
     query: &AnalyticsQuery,
     today: NaiveDate,
@@ -1149,7 +1170,7 @@ fn query_parameters<'a>(
     from: &'a str,
     to: &'a str,
     query: &'a AnalyticsQuery,
-) -> [(&'static str, &'a str); 11] {
+) -> [(&'static str, &'a str); 12] {
     [
         ("project_id", project_id),
         ("from", from),
@@ -1162,6 +1183,7 @@ fn query_parameters<'a>(
         ("pathname", query.pathname.as_deref().unwrap_or("")),
         ("country", query.country.as_deref().unwrap_or("")),
         ("region", query.region.as_deref().unwrap_or("")),
+        ("timezone", query.timezone.as_deref().unwrap_or("UTC")),
     ]
 }
 
@@ -1283,7 +1305,7 @@ pub async fn annotations(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     Ok(Json(
         state
             .postgres
@@ -1573,13 +1595,25 @@ pub async fn realtime(
     }))
 }
 
+pub async fn analytics_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<AnalyticsSettings>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let timezone = state.postgres.project_timezone(project_id).await?;
+    timezone
+        .parse::<Tz>()
+        .map_err(|_| AnalyticsError::Invalid("project timezone is not a valid IANA timezone"))?;
+    Ok(Json(AnalyticsSettings { timezone }))
+}
+
 pub async fn summary(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<AnalyticsSummary>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -1597,7 +1631,7 @@ pub async fn timeseries(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TimeSeriesPoint>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from_date, to_date) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from_date, to_date) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from_date.format("%Y-%m-%d").to_string();
     let to = to_date.format("%Y-%m-%d").to_string();
@@ -1615,7 +1649,7 @@ pub async fn top_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1640,7 +1674,7 @@ pub async fn goals(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<GoalAnalytics>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let goals = state.postgres.list_goals(project_id).await?;
     if goals.is_empty() {
         return Ok(Json(Vec::new()));
@@ -1695,6 +1729,10 @@ pub async fn goals(
             "region".to_owned(),
             query.region.clone().unwrap_or_default(),
         ),
+        (
+            "timezone".to_owned(),
+            query.timezone.clone().unwrap_or_else(|| "UTC".to_owned()),
+        ),
     ];
 
     let event_rows = if event_goals.is_empty() {
@@ -1722,8 +1760,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1773,8 +1811,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = 'pageview' AND pathname = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1827,8 +1865,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 AND JSONHas(properties, goal.3) \\
              AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.5, key), JSONExtractKeys(goal.5)) \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id, currency FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1926,7 +1964,7 @@ pub async fn top_events(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopEvent>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1951,7 +1989,7 @@ pub async fn top_referrers(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1976,7 +2014,7 @@ pub async fn entry_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -1995,7 +2033,7 @@ pub async fn exit_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2014,7 +2052,7 @@ pub async fn devices(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2033,7 +2071,7 @@ pub async fn browsers(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2052,7 +2090,7 @@ pub async fn operating_systems(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2071,7 +2109,7 @@ pub async fn countries(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2090,7 +2128,7 @@ pub async fn regions(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2109,7 +2147,7 @@ pub async fn cities(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2146,7 +2184,7 @@ pub async fn scroll_depth(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<ScrollDepthMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2177,7 +2215,7 @@ pub async fn journeys(
         ));
     }
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let depth = query.depth.unwrap_or(1);
     if !(1..=3).contains(&depth) {
@@ -2210,7 +2248,7 @@ pub async fn url_query_parameters(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2229,7 +2267,7 @@ pub async fn site_search(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SiteSearchMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2248,7 +2286,7 @@ pub async fn ai_traffic(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<AiTrafficMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2267,7 +2305,7 @@ pub async fn properties(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<PropertyMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2297,7 +2335,7 @@ pub async fn property_values(
     }
 
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2317,7 +2355,7 @@ pub async fn channels(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2336,7 +2374,7 @@ pub async fn campaigns(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<CampaignAnalytics>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2408,12 +2446,42 @@ mod tests {
     }
 
     #[test]
+    fn analytics_query_parameters_bind_the_project_timezone() {
+        let query = AnalyticsQuery {
+            timezone: Some("Europe/Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
+        assert_eq!(parameters[11], ("timezone", "Europe/Paris"));
+    }
+
+    #[test]
     fn query_parameter_report_reads_only_pageview_url_query_properties() {
         assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractRaw(properties, 'url_query')"));
         assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractKeysAndValuesRaw"));
         assert!(QUERY_PARAMETERS_QUERY.contains("event_name = 'pageview'"));
         assert!(QUERY_PARAMETERS_QUERY.contains("country_code = {country:String}"));
         assert!(QUERY_PARAMETERS_QUERY.contains("region = {region:String}"));
+    }
+
+    #[test]
+    fn project_timezone_accepts_iana_names_and_rejects_invalid_values() {
+        let paris = AnalyticsQuery {
+            timezone: Some("Europe/Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        assert_eq!(resolve_timezone(&paris).unwrap(), chrono_tz::Europe::Paris);
+
+        let invalid = AnalyticsQuery {
+            timezone: Some("Mars/Olympus".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        assert!(resolve_timezone(&invalid).is_err());
+
+        assert_eq!(
+            resolve_timezone(&AnalyticsQuery::default()).unwrap(),
+            chrono_tz::UTC
+        );
     }
 
     #[test]
@@ -2521,6 +2589,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -2542,6 +2611,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -2568,6 +2638,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -2592,6 +2663,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -2620,6 +2692,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -2639,6 +2712,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
 
         assert_eq!(
@@ -2741,6 +2815,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -2771,6 +2846,7 @@ mod tests {
             depth: None,
             steps: None,
             mode: None,
+            timezone: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()

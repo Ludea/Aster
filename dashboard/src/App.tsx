@@ -206,6 +206,17 @@ type AnalyticsData = {
   properties: PropertyMetric[];
 };
 
+function dateInTimezone(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
@@ -763,6 +774,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [projectTimezone, setProjectTimezone] = useState("UTC");
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [draftFilters, setDraftFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [savedSegments, setSavedSegments] = useState<SavedSegment[]>([]);
@@ -803,6 +815,33 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const projectApiKey =
     shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
   const isSharedView = Boolean(shareToken);
+
+  useEffect(() => {
+    if (!projectApiKey) return;
+    const controller = new AbortController();
+    fetch(`${apiBase}/api/v1/analytics/settings`, {
+      headers: { Authorization: `Bearer ${projectApiKey}` },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Analytics settings API unavailable");
+        return (await response.json()) as { timezone: string };
+      })
+      .then((settings) => setProjectTimezone(settings.timezone || "UTC"))
+      .catch((cause: unknown) => {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setProjectTimezone("UTC");
+      });
+    return () => controller.abort();
+  }, [apiBase, projectApiKey]);
+
+  useEffect(() => {
+    const to = dateInTimezone(new Date(), projectTimezone);
+    const from = new Date(`${to}T00:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - 29);
+    setDraftFrom(from.toISOString().slice(0, 10));
+    setDraftTo(to);
+  }, [projectTimezone]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -870,8 +909,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
 
     const controller = new AbortController();
-    const today = new Date();
-    const to = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const today = dateInTimezone(new Date(), projectTimezone);
+    const to = new Date(today + "T00:00:00Z");
     const from = new Date(to);
     const dateRange =
       customRange ??
@@ -889,7 +928,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     const activeFilters = Object.fromEntries(
       Object.entries(filters).filter(([, value]) => value.trim() !== ""),
     );
-    const queryParams = new URLSearchParams({ ...dateRange, ...activeFilters });
+    const queryParams = new URLSearchParams({
+      ...dateRange,
+      ...activeFilters,
+      timezone: projectTimezone,
+    });
     const query = `?${queryParams.toString()}`;
     const previousTo = new Date(selectedFrom);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
@@ -899,6 +942,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       from: previousFrom.toISOString().slice(0, 10),
       to: previousTo.toISOString().slice(0, 10),
       ...activeFilters,
+      timezone: projectTimezone,
     }).toString();
     const headers = { Authorization: `Bearer ${projectApiKey}` };
     const getJson = async <T,>(path: string): Promise<T> => {
@@ -1012,7 +1056,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey, rangeDays, customRange?.from, customRange?.to, filters]);
+  }, [
+    apiBase,
+    projectApiKey,
+    projectTimezone,
+    rangeDays,
+    customRange?.from,
+    customRange?.to,
+    filters,
+  ]);
 
   useEffect(() => {
     if (!projectApiKey || !selectedProperty || !analyticsDateRange) {
@@ -1244,6 +1296,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
       steps: steps.join(","),
       mode: funnelMode,
+      timezone: projectTimezone,
     });
     setFunnelLoading(true);
     setFunnelError(null);
@@ -1645,6 +1698,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
             Export CSV
           </button>
+          <span className="timezone-label" title="All report dates use this project timezone">
+            {projectTimezone}
+          </span>
           <span className="environment">
             {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
           </span>

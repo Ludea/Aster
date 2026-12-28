@@ -452,3 +452,21 @@ data parameter names (tokens, passwords, email, phone and session identifiers)
 are rejected. The endpoint accepts the standard date and dashboard filters,
 including pathname, device, campaign, country and region. Results are included
 in the dashboard and CSV export.
+
+
+## Project timezone
+
+`GET /api/v1/analytics/settings` returns the project's IANA timezone. Every
+analytics date range, daily bucket and same-day funnel boundary uses this
+timezone rather than UTC. The dashboard loads this setting automatically.
+
+Set or change the timezone through the admin control plane with
+`PUT /api/v1/admin/projects/{project_id}/timezone`:
+
+```json
+{ "timezone": "Europe/Paris" }
+```
+
+Project creation accepts the same optional `timezone` field and defaults to
+`UTC`. Values must be valid IANA timezone names (for example
+`America/Los_Angeles`, `Europe/Paris` or `Asia/Tokyo`).

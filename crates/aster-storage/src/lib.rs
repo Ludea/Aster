@@ -387,6 +387,29 @@ impl PostgresStore {
         .await?)
     }
 
+    pub async fn project_timezone(&self, project_id: Uuid) -> Result<String, StorageError> {
+        Ok(
+            sqlx::query_scalar::<_, String>("SELECT timezone FROM projects WHERE id = $1")
+                .bind(project_id)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
+    pub async fn update_project_timezone(
+        &self,
+        project_id: Uuid,
+        timezone: &str,
+    ) -> Result<Option<Project>, StorageError> {
+        Ok(sqlx::query_as::<_, Project>(
+            "UPDATE projects SET timezone = $2 WHERE id = $1 RETURNING id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at",
+        )
+        .bind(project_id)
+        .bind(timezone)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
             "SELECT id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",

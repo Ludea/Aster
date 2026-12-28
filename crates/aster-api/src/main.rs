@@ -5,13 +5,13 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    ai_traffic, annotations, browsers, campaigns, channels, cities, countries, create_annotation,
-    create_saved_funnel, create_saved_segment, create_share_link, delete_annotation,
-    delete_saved_funnel, delete_saved_segment, devices, entry_pages, exit_pages, funnel, goals,
-    journeys, list_share_links, operating_systems, properties, property_values, realtime, regions,
-    revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
-    timeseries, top_events, top_pages, top_referrers, update_saved_funnel, update_saved_segment,
-    url_query_parameters,
+    ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities, countries,
+    create_annotation, create_saved_funnel, create_saved_segment, create_share_link,
+    delete_annotation, delete_saved_funnel, delete_saved_segment, devices, entry_pages, exit_pages,
+    funnel, goals, journeys, list_share_links, operating_systems, properties, property_values,
+    realtime, regions, revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search,
+    summary, timeseries, top_events, top_pages, top_referrers, update_saved_funnel,
+    update_saved_segment, url_query_parameters,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -29,7 +29,7 @@ use axum::{
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
     list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
-    set_project_domain, verify_project_domain,
+    set_project_domain, update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
 use ingestion::{AppState, ingest_events};
@@ -107,6 +107,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
+        .route("/api/v1/analytics/settings", get(analytics_settings))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
         .route("/api/v1/analytics/timeseries", get(timeseries))
@@ -192,6 +193,10 @@ async fn main() -> anyhow::Result<()> {
             delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/timezone",
+            put(update_project_timezone),
+        )
         .route(
             "/api/v1/admin/projects/{project_id}/domain",
             put(set_project_domain),
