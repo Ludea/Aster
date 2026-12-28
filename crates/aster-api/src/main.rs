@@ -7,7 +7,8 @@ mod ingestion;
 use analytics::{
     ai_traffic, annotations, browsers, create_annotation, create_saved_segment, delete_annotation, delete_saved_segment, create_share_link, campaigns, cities, countries, devices, entry_pages, exit_pages, funnel, goals, journeys,
     operating_systems, properties, property_values, realtime, regions, scroll_depth, site_search, summary, timeseries,
-    list_share_links, revoke_share_link, top_events, top_pages, top_referrers,
+    list_share_links, revoke_share_link, saved_segments, top_events, top_pages, top_referrers,
+    update_saved_segment,
 };
 use anyhow::Context;
 use aster_config::Settings;
