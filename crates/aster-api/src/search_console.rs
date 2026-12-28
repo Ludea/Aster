@@ -275,7 +275,9 @@ async fn authorize_project_role(
             .authenticate_api_key(token)
             .await?
             .ok_or(SearchConsoleError::Unauthorized)?;
-        if !write && key.scope == "read" && key.project_id == project_id {
+        if key.project_id == project_id
+            && (key.scope == "manage" || (!write && key.scope == "read"))
+        {
             return Ok(());
         }
         return Err(SearchConsoleError::Forbidden);
