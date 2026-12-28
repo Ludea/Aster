@@ -1144,7 +1144,7 @@ function AllSitesOverview({
     const controller = new AbortController();
     setRows([]);
     setLoading(true);
-    Promise.all(
+    void Promise.all(
       sites.map(async (site): Promise<SiteOverviewRow> => {
         const base = (
           site.apiBaseUrl ??
@@ -1161,18 +1161,13 @@ function AllSitesOverview({
         }
         try {
           const params = new URLSearchParams({ from, to });
-          const response = await fetch(
-            `${base}/api/v1/analytics/summary?${params.toString()}`,
-            {
-              headers: { Authorization: `Bearer ${site.analyticsKey}` },
-              signal: controller.signal,
-            },
-          );
+          const response = await fetch(`${base}/api/v1/analytics/summary?${params.toString()}`, {
+            headers: { Authorization: `Bearer ${site.analyticsKey}` },
+            signal: controller.signal,
+          });
           const body = (await response.json()) as AnalyticsSummary | { error?: string };
           if (!response.ok) {
-            throw new Error(
-              "error" in body && body.error ? body.error : `HTTP ${response.status}`,
-            );
+            throw new Error("error" in body && body.error ? body.error : `HTTP ${response.status}`);
           }
           return { site, summary: body as AnalyticsSummary, error: null };
         } catch (cause) {
@@ -1253,8 +1248,10 @@ function AllSitesOverview({
                 {row.site.name}
                 {row.summary ? (
                   <small className="goal-event">
-                    {formatCount(row.summary.visitors)} visitors · {formatCount(row.summary.sessions)} sessions ·{" "}
-                    {formatRate(row.summary.bounce_rate)} bounce · {formatDuration(row.summary.visit_duration)} avg. duration
+                    {formatCount(row.summary.visitors)} visitors ·{" "}
+                    {formatCount(row.summary.sessions)} sessions ·{" "}
+                    {formatRate(row.summary.bounce_rate)} bounce ·{" "}
+                    {formatDuration(row.summary.visit_duration)} avg. duration
                   </small>
                 ) : (
                   <small className="goal-event">{row.error ?? "Loading…"}</small>
