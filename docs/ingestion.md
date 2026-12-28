@@ -40,8 +40,9 @@ RFC 3339 `occurred_at` timestamp; the timestamp is preserved rather than
 replaced with the import time. Supply a stable `event_id` UUID when retrying
 batches so ClickHouse's replacing table can collapse duplicate event rows.
 
-The endpoint assigns the path's project ID to every row. It does not accept
-client-supplied GeoIP or device fields. Because historical imports do not have
+The endpoint requires the path's project ID to identify an existing project
+and assigns that ID to every row. It does not accept client-supplied GeoIP or
+device fields. Because historical imports do not have
 the original network connection or user-agent headers, imported rows use
 unknown device classification and empty geographic/browser enrichment.
 Import jobs should send batches sequentially and retain their source cursor
