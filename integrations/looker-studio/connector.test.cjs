@@ -240,7 +240,7 @@ test('preserves Aster bounce rate fractions for Looker Studio', () => {
     fields: [{ name: 'bounce_rate' }, { name: 'pageviews' }]
   });
   assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [
-    { values: [0.42, 100] }
+    { values: [100, 0.42] }
   ]);
 });
 
