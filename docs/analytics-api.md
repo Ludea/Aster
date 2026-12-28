@@ -195,6 +195,18 @@ Include a `property_filters` object in the request, for example:
 Property names must be 1–128 bytes. Values must be non-empty strings of at most
 256 bytes, numbers or booleans. Null, arrays and objects are rejected.
 
+
+## Raw event export
+
+`GET /api/v1/analytics/raw-events` returns the underlying event records for the authenticated project. It uses the standard inclusive date range and report filters (device, browser, OS, source, campaign, pathname, country and region). The response includes event identifiers and timestamps, visitor/session identifiers, page/referrer fields, custom properties and UTM attribution. It does not expose internal ingestion timestamps, client IP addresses or raw user-agent strings.
+
+The endpoint is read-only and accepts the same project read key or read-only shared-dashboard token as other analytics reports. Results are ordered newest first, with event ID as a deterministic tie-breaker. Use `export_limit` (1–1000, default 500) and `export_offset` (0–100000, default 0) to page through results. The standard date-range limit of 365 days applies.
+
+```http
+GET /api/v1/analytics/raw-events?from=2026-12-01&to=2026-12-27&export_limit=500&export_offset=0
+Authorization: Bearer ast_live_...
+```
+
 ## Counting and errors
 
 Unique visitor and session metrics use ClickHouse's `uniqCombined64`
@@ -218,6 +230,8 @@ that do not exist in the prior year (for example, February 29 becomes February 2
 Percentage changes are displayed alongside the current totals; when the comparison period
 has no events, the dashboard displays “New” instead of dividing by zero.
 
+
+The dashboard also provides **Export events**, which downloads the complete raw event rows matching the selected date range and active filters. It fetches in 1,000-row pages and is capped at 101,000 records per export; narrow the date range or filters to export larger datasets in multiple files.
 
 The dashboard initially displays the first 10 rows for each top list. Its **Load more**
 control requests the next 10 rows using the current date range and the number of rows

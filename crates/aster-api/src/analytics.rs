@@ -20,7 +20,6 @@ session_metrics AS (
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
-  AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
   AND ({browser:String} = '' OR browser = {browser:String})
   AND ({os:String} = '' OR operating_system = {os:String})
@@ -1041,6 +1040,8 @@ pub struct AnalyticsQuery {
     mode: Option<String>,
     timezone: Option<String>,
     granularity: Option<String>,
+    export_limit: Option<u16>,
+    export_offset: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1200,6 +1201,8 @@ impl FunnelComparisonQuery {
             mode: self.mode.clone(),
             timezone: self.timezone.clone(),
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         }
     }
 }
@@ -3011,6 +3014,96 @@ fn fill_scroll_depth(rows: Vec<ScrollDepthMetric>) -> Vec<ScrollDepthMetric> {
         .collect()
 }
 
+const RAW_EVENTS_QUERY: &str = r#"
+SELECT
+    toString(event_id) AS event_id,
+    event_name,
+    toString(occurred_at) AS occurred_at,
+    distinct_id,
+    ifNull(session_id, '') AS session_id,
+    hostname,
+    pathname,
+    referrer_source,
+    page_title,
+    properties,
+    utm_source,
+    utm_medium,
+    utm_campaign,
+    utm_content,
+    utm_term
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+ORDER BY occurred_at DESC, event_id DESC
+LIMIT {export_limit:UInt16} OFFSET {export_offset:UInt32}
+FORMAT JSONEachRow
+"#;
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RawEvent {
+    pub event_id: String,
+    pub event_name: String,
+    pub occurred_at: String,
+    pub distinct_id: String,
+    pub session_id: String,
+    pub hostname: String,
+    pub pathname: String,
+    pub referrer_source: String,
+    pub page_title: String,
+    pub properties: String,
+    pub utm_source: String,
+    pub utm_medium: String,
+    pub utm_campaign: String,
+    pub utm_content: String,
+    pub utm_term: String,
+}
+
+pub async fn raw_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<RawEvent>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let limit = query.export_limit.unwrap_or(500);
+    if !(1..=1000).contains(&limit) {
+        return Err(AnalyticsError::Invalid(
+            "export_limit must be between 1 and 1000",
+        ));
+    }
+    let offset = query.export_offset.unwrap_or(0);
+    if offset > 100_000 {
+        return Err(AnalyticsError::Invalid(
+            "export_offset must not exceed 100000",
+        ));
+    }
+
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let offset = offset.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters.push(("export_limit", &limit));
+    parameters.push(("export_offset", &offset));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(RAW_EVENTS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn time_on_page(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -3700,6 +3793,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -3723,6 +3818,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -3751,6 +3848,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -3777,6 +3876,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -3807,6 +3908,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -3828,6 +3931,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
 
         assert_eq!(
@@ -3932,6 +4037,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -3964,6 +4071,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
