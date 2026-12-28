@@ -487,16 +487,16 @@ pub async fn update_project_alert_settings(
     Ok(Json(
         state
             .postgres
-            .update_project_alert_settings(
+            .update_project_alert_settings(aster_storage::ProjectAlertSettingsInput {
                 project_id,
-                input.spike_enabled,
-                input.spike_threshold,
-                input.drop_enabled,
-                input.drop_threshold,
+                spike_enabled: input.spike_enabled,
+                spike_threshold: input.spike_threshold,
+                drop_enabled: input.drop_enabled,
+                drop_threshold: input.drop_threshold,
                 webhook_url,
-                input.weekly_report_enabled,
-                input.monthly_report_enabled,
-            )
+                weekly_report_enabled: input.weekly_report_enabled,
+                monthly_report_enabled: input.monthly_report_enabled,
+            })
             .await?,
     ))
 }
