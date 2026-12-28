@@ -23,6 +23,9 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Manage event, pageview and revenue conversion goals with custom-property filters; reuse them in named, saved funnels.
 - Page-to-page user journey exploration within sessions.
 - Dashboard summary and funnel comparisons against the previous period or the same dates in the previous year.
+- Google Search Console integration with OAuth-backed query, page, country and device reports for clicks, impressions, CTR and average position.
+- Authenticated historical event imports and paginated raw-event exports for project data portability.
+- Configurable traffic spike/drop alerts and weekly/monthly scheduled reports delivered independently through Slack and email.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
