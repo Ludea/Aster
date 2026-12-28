@@ -20,7 +20,6 @@ session_metrics AS (
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
-  AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
   AND ({browser:String} = '' OR browser = {browser:String})
   AND ({os:String} = '' OR operating_system = {os:String})
@@ -3015,7 +3014,6 @@ fn fill_scroll_depth(rows: Vec<ScrollDepthMetric>) -> Vec<ScrollDepthMetric> {
         .collect()
 }
 
-
 const RAW_EVENTS_QUERY: &str = r#"
 SELECT
     toString(event_id) AS event_id,
@@ -3079,11 +3077,15 @@ pub async fn raw_events(
     let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = query.export_limit.unwrap_or(500);
     if !(1..=1000).contains(&limit) {
-        return Err(AnalyticsError::Invalid("export_limit must be between 1 and 1000"));
+        return Err(AnalyticsError::Invalid(
+            "export_limit must be between 1 and 1000",
+        ));
     }
     let offset = query.export_offset.unwrap_or(0);
     if offset > 100_000 {
-        return Err(AnalyticsError::Invalid("export_offset must not exceed 100000"));
+        return Err(AnalyticsError::Invalid(
+            "export_offset must not exceed 100000",
+        ));
     }
 
     let project_id = project_id.to_string();
