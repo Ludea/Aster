@@ -821,14 +821,17 @@ function CampaignList({ items, rangeLabel }: { items: CampaignMetric[]; rangeLab
               >
                 {item.campaign || item.source || item.medium || "Unlabelled campaign"}
                 <small className="goal-event">
-                  {[item.source, item.medium, item.content, item.term].filter(Boolean).join(" · ")}
+                  {[
+                    [item.source, item.medium, item.content, item.term].filter(Boolean).join(" · "),
+                    `${formatCount(item.visits)} visits`,
+                    `${formatCount(item.pageviews)} pageviews`,
+                    `${formatCount(item.events)} events`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
               </span>
               <span className="top-count">{formatCount(item.visitors)} visitors</span>
-              <small className="goal-event">
-                {formatCount(item.visits)} visits · {formatCount(item.pageviews)} pageviews ·{" "}
-                {formatCount(item.events)} events
-              </small>
             </li>
           ))}
         </ol>
