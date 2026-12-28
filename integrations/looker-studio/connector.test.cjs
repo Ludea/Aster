@@ -17,6 +17,7 @@ function createHarness() {
     field.setName = function(value) { field.name = value; return field; };
     field.setType = function(value) { field.type = value; return field; };
     field.setAggregation = function(value) { field.aggregation = value; return field; };
+    field.getId = function() { return field.id; };
     return field;
   }
 
@@ -26,6 +27,7 @@ function createHarness() {
       newDimension() { const field = fieldBuilder(); field.kind = 'dimension'; list.push(field); return field; },
       newMetric() { const field = fieldBuilder(); field.kind = 'metric'; list.push(field); return field; },
       forIds(ids) { return fieldsBuilder(list.filter(field => ids.includes(field.id))); },
+      asArray() { return list; },
       build() { return list.map(field => ({ ...field })); }
     };
   }
