@@ -301,6 +301,15 @@ function formatRate(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function formatSessionPageMetric(item: SessionPageMetric): string {
+  return [
+    `${formatCount(item.visits)} visits`,
+    `${formatCount(item.visitors)} visitors`,
+    `${formatRate(item.bounce_rate)} bounce`,
+    `${formatDuration(item.visit_duration)} avg. duration`,
+  ].join(" · ");
+}
+
 function formatAverage(value: number): string {
   return value.toFixed(2);
 }
@@ -618,12 +627,7 @@ function SessionPageList({
               <span className="top-value" title={item.value}>
                 {item.value}
               </span>
-              <span className="top-count">
-                {formatCount(item.visits)} visits ·{" "}
-                {formatCount(item.visitors)} visitors ·{" "}
-                {formatRate(item.bounce_rate)} bounce ·{" "}
-                {formatDuration(item.visit_duration)} avg. duration
-              </span>
+              <span className="top-count">{formatSessionPageMetric(item)}</span>
             </li>
           ))}
         </ol>
