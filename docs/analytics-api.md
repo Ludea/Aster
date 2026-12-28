@@ -102,8 +102,8 @@ Returns page paths ranked by pageviews:
 
 ```json
 [
-  { "value": "/pricing", "pageviews": 1520, "visitors": 940, "visits": 1010 },
-  { "value": "/", "pageviews": 1180, "visitors": 820, "visits": 900 }
+  { "value": "/pricing", "pageviews": 1520, "visitors": 940, "visits": 1010, "share": 56.3 },
+  { "value": "/", "pageviews": 1180, "visitors": 820, "visits": 900, "share": 43.7 }
 ]
 ```
 
@@ -115,9 +115,12 @@ Authorization: Bearer ast_live_...
 ```
 
 Returns non-empty referrer hostnames ranked by pageviews. Both top-list
-endpoints include pageviews, approximate unique visitors and distinct visits
-(non-empty session IDs). They accept the date range parameters and an optional
-`limit` from 1 to 50 (default 10).
+endpoints include pageviews, approximate unique visitors, distinct visits
+(non-empty session IDs) and `share`: the row's percentage of all pageviews
+in the complete filtered report, rounded to one decimal place. The share is
+calculated before pagination, so loading additional rows does not change the
+denominator. The real-time top pages and sources use the same share definition
+over the preceding five-minute window.
 
 ## Top events
 
