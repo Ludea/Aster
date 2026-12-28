@@ -49,7 +49,134 @@ pub struct OrganizationInvitation {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct OidcLoginTransaction {
+    pub nonce: String,
+    pub code_verifier: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct UserSession {
+    pub user_id: Uuid,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: Option<DateTime<Utc>>,
+}
+
 impl PostgresStore {
+    /// Persist the one-time OIDC callback state before redirecting the browser.
+    /// The caller supplies SHA-256(state), never the raw state value.
+    pub async fn create_oidc_login_transaction(
+        &self,
+        state_digest: &[u8],
+        nonce: &str,
+        code_verifier: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<(), StorageError> {
+        if state_digest.len() != 32
+            || nonce.is_empty()
+            || !(43..=128).contains(&code_verifier.len())
+            || expires_at <= Utc::now()
+        {
+            return Err(StorageError::OrganizationAccess(
+                "invalid OIDC login transaction",
+            ));
+        }
+
+        sqlx::query(
+            "INSERT INTO oidc_login_transactions (state_digest, nonce, code_verifier, expires_at) \\
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(state_digest)
+        .bind(nonce)
+        .bind(code_verifier)
+        .bind(expires_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Atomically consume a valid state value. A callback replay receives None.
+    pub async fn consume_oidc_login_transaction(
+        &self,
+        state_digest: &[u8],
+    ) -> Result<Option<OidcLoginTransaction>, StorageError> {
+        if state_digest.len() != 32 {
+            return Err(StorageError::OrganizationAccess("invalid OIDC state"));
+        }
+
+        Ok(sqlx::query_as::<_, OidcLoginTransaction>(
+            "DELETE FROM oidc_login_transactions \\
+             WHERE state_digest = $1 AND expires_at > now() \\
+             RETURNING nonce, code_verifier, expires_at",
+        )
+        .bind(state_digest)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Create a browser session from an opaque random token digest.
+    pub async fn create_user_session(
+        &self,
+        user_id: Uuid,
+        token_digest: &[u8],
+        expires_at: DateTime<Utc>,
+    ) -> Result<UserSession, StorageError> {
+        if token_digest.len() != 32 || expires_at <= Utc::now() {
+            return Err(StorageError::OrganizationAccess("invalid session"));
+        }
+
+        Ok(sqlx::query_as::<_, UserSession>(
+            "INSERT INTO user_sessions (token_digest, user_id, expires_at) \\
+             VALUES ($1, $2, $3) \\
+             RETURNING user_id, expires_at, created_at, last_seen_at",
+        )
+        .bind(token_digest)
+        .bind(user_id)
+        .bind(expires_at)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Resolve and touch a session only while it is active and unexpired.
+    pub async fn authenticate_user_session(
+        &self,
+        token_digest: &[u8],
+    ) -> Result<Option<Uuid>, StorageError> {
+        if token_digest.len() != 32 {
+            return Err(StorageError::OrganizationAccess("invalid session token"));
+        }
+
+        Ok(sqlx::query_scalar::<_, Uuid>(
+            "UPDATE user_sessions SET last_seen_at = now() \\
+             WHERE token_digest = $1 AND revoked_at IS NULL AND expires_at > now() \\
+             RETURNING user_id",
+        )
+        .bind(token_digest)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Revoke a session idempotently; unknown tokens are not disclosed.
+    pub async fn revoke_user_session(
+        &self,
+        token_digest: &[u8],
+    ) -> Result<(), StorageError> {
+        if token_digest.len() != 32 {
+            return Err(StorageError::OrganizationAccess("invalid session token"));
+        }
+
+        sqlx::query(
+            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now()) \\
+             WHERE token_digest = $1",
+        )
+        .bind(token_digest)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Upsert a user after the OIDC layer has validated issuer, subject and claims.
     /// The caller must not use this method as a substitute for token validation.
     pub async fn upsert_oidc_user(
