@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashSet, net::SocketAddr};
+use std::{collections::HashSet, net::{IpAddr, SocketAddr}};
 use uuid::Uuid;
 use woothee::parser::Parser as UserAgentParser;
 
@@ -96,6 +96,13 @@ struct ClientInfo {
     browser_version: String,
     operating_system: String,
     operating_system_version: String,
+}
+
+fn is_excluded_ip(client_ip: IpAddr, excluded_ranges: &[String]) -> bool {
+    excluded_ranges
+        .iter()
+        .filter_map(|range| range.parse::<IpNet>().ok())
+        .any(|range| range.contains(&client_ip))
 }
 
 fn parse_user_agent(user_agent: Option<&str>) -> ClientInfo {
@@ -202,11 +209,7 @@ pub(crate) async fn ingest_events(
         .postgres
         .project_excluded_ip_ranges(project_id)
         .await?;
-    if excluded_ip_ranges
-        .iter()
-        .filter_map(|range| range.parse::<IpNet>().ok())
-        .any(|range| range.contains(&client_ip))
-    {
+    if is_excluded_ip(client_ip, &excluded_ip_ranges) {
         return Ok((
             StatusCode::ACCEPTED,
             Json(IngestResponse {
@@ -688,6 +691,20 @@ mod tests {
         event.utm_campaign = Some("é".repeat(129));
         assert!(validate_event(&event).is_err());
     }
+    #[test]
+    fn excludes_matching_ipv4_and_ipv6_addresses_and_networks() {
+        let ranges = vec![
+            "192.168.1.10/32".to_owned(),
+            "10.0.0.0/8".to_owned(),
+            "2001:db8::/32".to_owned(),
+        ];
+        assert!(is_excluded_ip("192.168.1.10".parse().unwrap(), &ranges));
+        assert!(is_excluded_ip("10.2.3.4".parse().unwrap(), &ranges));
+        assert!(is_excluded_ip("2001:db8::42".parse().unwrap(), &ranges));
+        assert!(!is_excluded_ip("198.51.100.10".parse().unwrap(), &ranges));
+        assert!(!is_excluded_ip("2001:4860::1".parse().unwrap(), &ranges));
+    }
+
     #[test]
     fn parses_desktop_browser_and_operating_system() {
         let info = parse_user_agent(Some(
