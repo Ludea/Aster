@@ -504,3 +504,11 @@ Example:
 ```http
 GET /api/v1/analytics/funnel/compare?from=2026-12-01&to=2026-12-14&compare_from=2026-11-17&compare_to=2026-11-30&steps=pageview,signup&mode=sequential
 ```
+
+
+## Outbound links and file downloads
+
+- `GET /api/v1/analytics/outbound-links` lists external link targets captured by the browser SDK's automatic `Outbound Link: Click` events.
+- `GET /api/v1/analytics/file-downloads` lists file URLs captured by the SDK's automatic `File Download` events.
+
+Both endpoints accept the standard analytics date range, dimensions and pagination parameters, and return `value`, `events` and unique `visitors`. Link and download targets are taken from the SDK's sanitized URL property (origin and pathname only); query strings and fragments are not exposed.
