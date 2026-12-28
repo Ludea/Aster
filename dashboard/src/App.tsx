@@ -2408,8 +2408,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                                 title={analytics.annotations
                                   .filter(
                                     (annotation) =>
-                                      annotation.annotation_date ===
-                                      point.date.slice(0, 10),
+                                      annotation.annotation_date === point.date.slice(0, 10),
                                   )
                                   .map((item) => item.label)
                                   .join("; ")}
