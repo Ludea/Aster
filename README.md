@@ -13,7 +13,8 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Optional MaxMind GeoIP enrichment and country visitor reports, with forwarded IP headers accepted only from configured trusted proxies.
 - Real-time visitor and page activity for the preceding five minutes.
 - Opt-in site search tracking and search-term reports.
-- Automatic contact-link, outbound-link, file-download, content impression/click, pretty URL and explicit 404 event tracking.
+- Automatic contact-link, outbound-link, file-download, form-submission, content impression/click, pretty URL and explicit 404 event tracking.
+- Dedicated outbound-link, file-download and form-submission reports with unique visitor counts.
 - Dedicated outbound-link and file-download reports with unique visitor counts.
 - Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
 - Custom event property reports with key and value breakdowns.

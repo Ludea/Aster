@@ -767,6 +767,36 @@ LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
+const TOP_FORM_SUBMISSIONS_QUERY: &str = r#"
+SELECT
+    coalesce(
+        nullIf(JSONExtractString(properties, 'form_name'), ''),
+        nullIf(JSONExtractString(properties, 'form_id'), ''),
+        nullIf(JSONExtractString(properties, 'form_action'), ''),
+        '(unnamed form)'
+    ) AS value,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'Form: Submission'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY value
+ORDER BY events DESC, value ASC
+LIMIT {limit:UInt8} OFFSET {offset:UInt32}
+FORMAT JSONEachRow
+"#;
+
 const TOP_EVENTS_QUERY: &str = r#"
 SELECT
     event_name AS value,
@@ -2408,6 +2438,31 @@ pub async fn file_downloads(
         state
             .clickhouse
             .query_json(TOP_FILE_DOWNLOADS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn form_submissions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TopEvent>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let limit = resolve_limit(query.limit)?;
+    let offset = resolve_offset(query.offset)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let offset = offset.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters.push(("limit", &limit));
+    parameters.push(("offset", &offset));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(TOP_FORM_SUBMISSIONS_QUERY, &parameters)
             .await?,
     ))
 }

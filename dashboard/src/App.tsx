@@ -207,6 +207,7 @@ type AnalyticsData = {
   topEvents: TopEvent[];
   outboundLinks: TopEvent[];
   fileDownloads: TopEvent[];
+  formSubmissions: TopEvent[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
   channels: DimensionMetric[];
@@ -1041,6 +1042,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
       getJson<TopEvent[]>(`outbound-links${query}&limit=10`),
       getJson<TopEvent[]>(`file-downloads${query}&limit=10`),
+      getJson<TopEvent[]>(`form-submissions${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
       getJson<DimensionMetric[]>(`channels${query}`),
@@ -1069,6 +1071,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topEvents,
           outboundLinks,
           fileDownloads,
+          formSubmissions,
           goals,
           campaigns,
           channels,
@@ -1096,6 +1099,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             topEvents,
             outboundLinks,
             fileDownloads,
+            formSubmissions,
             goals,
             campaigns,
             channels,
@@ -2375,6 +2379,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <InteractionReportList
                 title="File downloads"
                 items={analytics.fileDownloads}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <InteractionReportList
+                title="Form submissions"
+                items={analytics.formSubmissions}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

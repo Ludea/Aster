@@ -512,3 +512,8 @@ GET /api/v1/analytics/funnel/compare?from=2026-12-01&to=2026-12-14&compare_from=
 - `GET /api/v1/analytics/file-downloads` lists file URLs captured by the SDK's automatic `File Download` events.
 
 Both endpoints accept the standard analytics date range, dimensions and pagination parameters, and return `value`, `events` and unique `visitors`. Link and download targets are taken from the SDK's sanitized URL property (origin and pathname only); query strings and fragments are not exposed.
+
+
+## Form submissions
+
+`GET /api/v1/analytics/form-submissions` groups automatic browser SDK `Form: Submission` events by form name, form ID, or form action (in that order). It accepts the standard analytics date range, dimensions and pagination parameters, and returns `value`, `events` and approximate unique `visitors`. The SDK records form metadata only; it does not collect submitted field values.
