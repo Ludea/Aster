@@ -1494,7 +1494,7 @@ async fn authenticate_read_api_key(
     Ok(api_key.project_id)
 }
 
-async fn authenticate_project(
+pub(crate) async fn authenticate_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
