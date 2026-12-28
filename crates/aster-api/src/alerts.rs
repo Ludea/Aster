@@ -62,6 +62,13 @@ struct ReportPage {
     pageviews: u64,
 }
 
+struct ReportWindow<'a> {
+    weekly: bool,
+    period: &'a str,
+    from: NaiveDate,
+    to: NaiveDate,
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct VisitorCount {
     visitors: u64,
@@ -157,10 +164,12 @@ async fn evaluate_scheduled_reports(
                 alert,
                 api_key,
                 from_address,
-                true,
-                &period,
-                from,
-                to,
+                ReportWindow {
+                    weekly: true,
+                    period: &period,
+                    from,
+                    to,
+                },
             )
             .await?;
         }
@@ -173,10 +182,12 @@ async fn evaluate_scheduled_reports(
                 alert,
                 api_key,
                 from_address,
-                false,
-                &period,
-                from,
-                to,
+                ReportWindow {
+                    weekly: false,
+                    period: &period,
+                    from,
+                    to,
+                },
             )
             .await?;
         }
@@ -209,11 +220,14 @@ async fn deliver_scheduled_email_report(
     alert: &aster_storage::ProjectAlertSettings,
     api_key: &str,
     from_address: &str,
-    weekly: bool,
-    period: &str,
-    from: NaiveDate,
-    to: NaiveDate,
+    window: ReportWindow<'_>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let ReportWindow {
+        weekly,
+        period,
+        from,
+        to,
+    } = window;
     if !state
         .postgres
         .claim_email_report_delivery(alert.project_id, weekly, period)
