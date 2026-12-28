@@ -1158,7 +1158,6 @@ impl PostgresStore {
 }
 
 #[derive(Clone)]
-#[derive(Clone)]
 pub struct DomainVerifier {
     client: ClickHouseHttpClient,
 }
