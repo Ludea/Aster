@@ -168,47 +168,64 @@ async fn deliver_scheduled_report(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let project_id_string = project_id.to_string();
-    let from_string = format!("{from} 00:00:00");
-    let to_string = format!("{to} 00:00:00");
-    let parameters = [
-        ("project_id", project_id_string.as_str()),
-        ("from", from_string.as_str()),
-        ("to", to_string.as_str()),
-    ];
-    let mut summaries = state
-        .clickhouse
-        .query_json::<ReportSummary>(REPORT_SUMMARY_QUERY, &parameters)
-        .await?;
-    let summary = summaries.pop().unwrap_or_default();
-    let pages = state
-        .clickhouse
-        .query_json::<ReportPage>(REPORT_TOP_PAGES_QUERY, &parameters)
-        .await?;
-    let label = if weekly { "Weekly" } else { "Monthly" };
-    let top_pages = if pages.is_empty() {
-        "No pageviews recorded.".to_owned()
-    } else {
-        pages
-            .iter()
-            .map(|page| format!("{} — {} pageviews", page.value, page.pageviews))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    let payload = serde_json::json!({
-        "text": format!(
-            "*{label} Aster report* ({from} to {to}, end exclusive)\n*Pageviews:* {}  |  *Visitors:* {}  |  *Events:* {}\n*Top pages*\n{top_pages}",
-            summary.pageviews, summary.visitors, summary.events
-        ),
-        "mrkdwn": false
-    });
-    // Deliver before recording the period as sent. If Slack is temporarily
-    // unavailable, the next worker tick can retry instead of permanently
-    // skipping the report. This is at-least-once delivery across replicas.
-    state
-        .clickhouse
-        .post_slack_webhook(webhook_url, &payload)
-        .await?;
+    if !state
+        .postgres
+        .claim_report_delivery(project_id, weekly, period)
+        .await?
+    {
+        return Ok(());
+    }
+
+    let delivery: Result<(), Box<dyn std::error::Error + Send + Sync>> = async {
+        let project_id_string = project_id.to_string();
+        let from_string = format!("{from} 00:00:00");
+        let to_string = format!("{to} 00:00:00");
+        let parameters = [
+            ("project_id", project_id_string.as_str()),
+            ("from", from_string.as_str()),
+            ("to", to_string.as_str()),
+        ];
+        let mut summaries = state
+            .clickhouse
+            .query_json::<ReportSummary>(REPORT_SUMMARY_QUERY, &parameters)
+            .await?;
+        let summary = summaries.pop().unwrap_or_default();
+        let pages = state
+            .clickhouse
+            .query_json::<ReportPage>(REPORT_TOP_PAGES_QUERY, &parameters)
+            .await?;
+        let label = if weekly { "Weekly" } else { "Monthly" };
+        let top_pages = if pages.is_empty() {
+            "No pageviews recorded.".to_owned()
+        } else {
+            pages
+                .iter()
+                .map(|page| format!("{} — {} pageviews", page.value, page.pageviews))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let payload = serde_json::json!({
+            "text": format!(
+                "*{label} Aster report* ({from} to {to}, end exclusive)\n*Pageviews:* {}  |  *Visitors:* {}  |  *Events:* {}\n*Top pages*\n{top_pages}",
+                summary.pageviews, summary.visitors, summary.events
+            ),
+            "mrkdwn": false
+        });
+        state
+            .clickhouse
+            .post_slack_webhook(webhook_url, &payload)
+            .await?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = delivery {
+        state
+            .postgres
+            .release_report_delivery_claim(project_id, weekly, period)
+            .await?;
+        return Err(error);
+    }
 
     state
         .postgres
@@ -216,6 +233,7 @@ async fn deliver_scheduled_report(
         .await?;
     Ok(())
 }
+
 async fn evaluate_project_alerts(
     state: &AppState,
     alert: aster_storage::ProjectAlertSettings,

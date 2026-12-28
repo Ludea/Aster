@@ -571,6 +571,47 @@ impl PostgresStore {
         Ok(())
     }
 
+    /// Atomically claim a scheduled report period before delivery. Stale claims
+    /// expire after five minutes so a crashed worker cannot suppress a report.
+    pub async fn claim_report_delivery(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<bool, StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_report_period = 'pending:' || $2, last_weekly_report_claimed_at = now() WHERE project_id = $1 AND weekly_report_enabled AND last_weekly_report_period IS DISTINCT FROM $2 AND (last_weekly_report_period IS DISTINCT FROM 'pending:' || $2 OR last_weekly_report_claimed_at IS NULL OR last_weekly_report_claimed_at < now() - INTERVAL '5 minutes') RETURNING project_id"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_report_period = 'pending:' || $2, last_monthly_report_claimed_at = now() WHERE project_id = $1 AND monthly_report_enabled AND last_monthly_report_period IS DISTINCT FROM $2 AND (last_monthly_report_period IS DISTINCT FROM 'pending:' || $2 OR last_monthly_report_claimed_at IS NULL OR last_monthly_report_claimed_at < now() - INTERVAL '5 minutes') RETURNING project_id"
+        };
+        Ok(sqlx::query_scalar::<_, Uuid>(query)
+            .bind(project_id)
+            .bind(period)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    /// Release a report claim after delivery fails so the next worker tick can retry.
+    pub async fn release_report_delivery_claim(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<(), StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_report_period = NULL, last_weekly_report_claimed_at = NULL WHERE project_id = $1 AND last_weekly_report_period = 'pending:' || $2"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_report_period = NULL, last_monthly_report_claimed_at = NULL WHERE project_id = $1 AND last_monthly_report_period = 'pending:' || $2"
+        };
+        sqlx::query(query)
+            .bind(project_id)
+            .bind(period)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn mark_report_sent(
         &self,
         project_id: Uuid,
@@ -578,9 +619,9 @@ impl PostgresStore {
         period: &str,
     ) -> Result<bool, StorageError> {
         let query = if weekly {
-            "UPDATE project_alert_settings SET last_weekly_report_period = $2 WHERE project_id = $1 AND weekly_report_enabled AND last_weekly_report_period IS DISTINCT FROM $2 RETURNING project_id"
+            "UPDATE project_alert_settings SET last_weekly_report_period = $2, last_weekly_report_claimed_at = NULL WHERE project_id = $1 AND weekly_report_enabled AND last_weekly_report_period IS DISTINCT FROM $2 RETURNING project_id"
         } else {
-            "UPDATE project_alert_settings SET last_monthly_report_period = $2 WHERE project_id = $1 AND monthly_report_enabled AND last_monthly_report_period IS DISTINCT FROM $2 RETURNING project_id"
+            "UPDATE project_alert_settings SET last_monthly_report_period = $2, last_monthly_report_claimed_at = NULL WHERE project_id = $1 AND monthly_report_enabled AND last_monthly_report_period IS DISTINCT FROM $2 RETURNING project_id"
         };
         Ok(sqlx::query_scalar::<_, Uuid>(query)
             .bind(project_id)
