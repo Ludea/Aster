@@ -474,7 +474,7 @@ test("captures content impressions once per pageview and clicks on named blocks"
   const originalRemoveEventListener = globalThis.removeEventListener;
   const listeners = {};
   const blocks = [];
-  let observer;
+  const observers = [];
   const block = {
     getAttribute: (name) => name === "data-content-name" ? "Spring campaign banner" : null,
   };
@@ -487,7 +487,7 @@ test("captures content impressions once per pageview and clicks on named blocks"
   globalThis.addEventListener = (name, handler) => { listeners[name] = handler; };
   globalThis.removeEventListener = () => {};
   globalThis.IntersectionObserver = class {
-    constructor(callback, options) { this.callback = callback; this.options = options; observer = this; }
+    constructor(callback, options) { this.callback = callback; this.options = options; observers.push(this); }
     observe(target) { this.target = target; }
     unobserve(target) { this.unobserved = target; }
     disconnect() { this.disconnected = true; }
@@ -496,8 +496,9 @@ test("captures content impressions once per pageview and clicks on named blocks"
   try {
     const { client } = createClient();
     client.pageview();
-    assert.equal(observer.options.threshold, 0.5);
-    observer.callback([
+    const firstObserver = observers[0];
+    assert.equal(firstObserver.options.threshold, 0.5);
+    firstObserver.callback([
       { target: block, isIntersecting: true, intersectionRatio: 0.49 },
       { target: block, isIntersecting: true, intersectionRatio: 0.5 },
       { target: block, isIntersecting: true, intersectionRatio: 0.9 },
@@ -513,7 +514,7 @@ test("captures content impressions once per pageview and clicks on named blocks"
     assert.deepEqual(client.queue.at(-1).properties, { content: "Spring campaign banner" });
 
     client.pageview();
-    assert.equal(observer.disconnected, true);
+    assert.equal(firstObserver.disconnected, true);
     await client.destroy({ flush: false });
   } finally {
     if (originalDocument === undefined) delete globalThis.document;
