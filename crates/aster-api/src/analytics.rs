@@ -1650,10 +1650,10 @@ pub async fn goals(
             .into_iter()
             .map(|goal| {
                 let (events, visitors) = match goal.goal_type.as_str() {
-                    "pageview" => goal
-                        .id
-                        .to_string()
-                        .pipe(|id| pageview_counts.get(&id).copied().unwrap_or_default()),
+                    "pageview" => pageview_counts
+                        .get(&goal.id.to_string())
+                        .copied()
+                        .unwrap_or_default(),
                     "revenue" => revenue_totals
                         .get(&goal.id.to_string())
                         .copied()
