@@ -8,6 +8,7 @@ type AnalyticsFilters = {
   source: string;
   campaign: string;
   pathname: string;
+  hostname: string;
   country: string;
   region: string;
 };
@@ -19,6 +20,7 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   source: "",
   campaign: "",
   pathname: "",
+  hostname: "",
   country: "",
   region: "",
 };
@@ -2849,6 +2851,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                     ["source", "Referrer source", "example.com"],
                     ["campaign", "UTM campaign", "spring-launch"],
                     ["pathname", "Page path", "/pricing"],
+                    ["hostname", "Hostname", "shop.example.com"],
                     ["country", "Country code", "FR"],
                     ["region", "Region", "Île-de-France"],
                   ] as const
