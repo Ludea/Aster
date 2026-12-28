@@ -298,6 +298,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
+        .layer(axum::middleware::from_fn(auth::attach_request_uri))
         .with_state(state);
 
     let address: SocketAddr = settings
