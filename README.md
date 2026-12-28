@@ -9,6 +9,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Visitor breakdowns by device, browser and operating system, with crawler filtering.
 - Optional MaxMind GeoIP enrichment and country visitor reports, with forwarded IP headers accepted only from configured trusted proxies.
 - Real-time visitor and page activity for the preceding five minutes.
+- Opt-in site search tracking and search-term reports.
 - Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
 - Custom event property reports with key and value breakdowns.
 - Event, pageview and revenue conversion goals, with sequential funnel analysis.
