@@ -106,16 +106,19 @@ impl PostgresStore {
         organization_id: Uuid,
         actor_user_id: Uuid,
     ) -> Result<Vec<OrganizationMembership>, StorageError> {
-        let allowed = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id = $1 AND user_id = $2)",
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
         )
         .bind(organization_id)
         .bind(actor_user_id)
-        .fetch_one(&self.pool)
-        .await?;
-        if !allowed {
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(StorageError::OrganizationAccess(
+            "organization membership required",
+        ))?;
+        if actor_role != "owner" && actor_role != "admin" {
             return Err(StorageError::OrganizationAccess(
-                "organization membership required",
+                "insufficient role to list organization members",
             ));
         }
 
@@ -330,10 +333,12 @@ impl PostgresStore {
 
         let changed = sqlx::query(
             "UPDATE organization_invitations SET status = 'revoked', revoked_at = now() \
-             WHERE id = $1 AND organization_id = $2 AND status = 'pending'",
+             WHERE id = $1 AND organization_id = $2 AND status = 'pending' \
+             AND ($3 = 'owner' OR role IN ('editor', 'viewer'))",
         )
         .bind(invitation_id)
         .bind(organization_id)
+        .bind(&actor_role)
         .execute(&mut *tx)
         .await?
         .rows_affected();
