@@ -2594,7 +2594,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 {funnelResults.length > 0 && (
                   <ol className="top-list">
                     {funnelResults.map((step) => {
-                      const previous = funnelComparisonResults.find((item) => item.step === step.step);
+                      const previous = funnelComparisonResults.find(
+                        (item) => item.step === step.step,
+                      );
                       return (
                         <li key={step.step}>
                           <span className="rank">{step.step}</span>
