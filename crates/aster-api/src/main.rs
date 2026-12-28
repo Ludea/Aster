@@ -127,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
         .route("/api/v1/analytics/site-search", get(site_search))
+        .route("/api/v1/analytics/query-params", get(url_query_parameters))
         .route("/api/v1/analytics/ai-traffic", get(ai_traffic))
         .route(
             "/api/v1/analytics/share-links",
