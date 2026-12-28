@@ -389,9 +389,9 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     };
     let request =
         match build_oidc_authorization_request(&settings, &metadata.authorization_endpoint) {
-        Ok(request) => request,
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
+            Ok(request) => request,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
     let state_digest = Sha256::digest(request.state.as_bytes());
     if state
         .postgres
