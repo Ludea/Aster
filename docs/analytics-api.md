@@ -45,6 +45,15 @@ Response:
 - `bounce_rate`: fraction of sessions containing exactly one pageview (0–1).
 - `visit_duration`: average elapsed seconds between the first and last pageview in each session. A one-pageview session has a duration of zero.
 
+## Entry and exit page engagement
+
+The `GET /api/v1/analytics/entry-pages` and `GET /api/v1/analytics/exit-pages` reports group sessions by their first or last pageview respectively. In addition to visits and visitors, each row includes:
+
+- `bounce_rate`: fraction of sessions assigned to that entry or exit page that contain exactly one pageview (0–1).
+- `visit_duration`: average elapsed seconds between the first and last pageview in those sessions. Single-pageview sessions have a duration of zero.
+
+These metrics are computed once per session before grouping by page. A session is therefore attributed to exactly one entry page and one exit page; its bounce is not counted against every page it viewed.
+
 ## Daily time series
 
 ```http
