@@ -62,8 +62,8 @@ pub(crate) fn validate_oidc_provider_metadata(
     settings: &OidcSettings,
     metadata: &OidcProviderMetadata,
 ) -> Result<(), &'static str> {
-    let expected_issuer = Url::parse(&settings.issuer)
-        .map_err(|_| "configured OIDC issuer is invalid")?;
+    let expected_issuer =
+        Url::parse(&settings.issuer).map_err(|_| "configured OIDC issuer is invalid")?;
     if expected_issuer.scheme() != "https"
         || expected_issuer.host_str().is_none()
         || !expected_issuer.username().is_empty()
