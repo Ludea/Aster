@@ -2365,7 +2365,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   </label>
                 </div>
                 {analytics.timeseries.length > 0 ? (
-                  <div className="chart" role="img" aria-label={chartGranularity === "hour" ? "Hourly pageviews chart" : "Daily pageviews chart"}>
+                  <div
+                    className="chart"
+                    role="img"
+                    aria-label={
+                      chartGranularity === "hour"
+                        ? "Hourly pageviews chart"
+                        : "Daily pageviews chart"
+                    }
+                  >
                     {analytics.timeseries.map((point) => {
                       const height = Math.max(3, (point.pageviews / maxPageviews) * 100);
                       const date = new Date(
@@ -2397,7 +2405,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                               <span
                                 className="chart-annotation-marker"
                                 title={analytics.annotations
-                                  .filter((annotation) => annotation.annotation_date === point.date.slice(0, 10))
+                                  .filter(
+                                    (annotation) =>
+                                      annotation.annotation_date === point.date.slice(0, 10),
+                                  )
                                   .map((item) => item.label)
                                   .join("; ")}
                               />
