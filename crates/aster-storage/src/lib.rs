@@ -2,7 +2,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use http_body_util::{BodyExt, Full};
 use hyper::{
     Request, StatusCode, Uri,
@@ -285,6 +285,15 @@ pub struct ShareLink {
     pub last_used_at: Option<DateTime<Utc>>, pub revoked_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct AnalyticsAnnotation {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub annotation_date: NaiveDate,
+    pub label: String,
+    pub created_at: DateTime<Utc>,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
@@ -545,6 +554,22 @@ impl PostgresStore {
             .bind(token_hash).fetch_optional(&self.pool).await?)
     }
 
+
+    pub async fn create_annotation(&self, project_id: Uuid, annotation_date: NaiveDate, label: &str) -> Result<AnalyticsAnnotation, StorageError> {
+        Ok(sqlx::query_as::<_, AnalyticsAnnotation>("INSERT INTO analytics_annotations (project_id, annotation_date, label) VALUES ($1, $2, $3) RETURNING id, project_id, annotation_date, label, created_at")
+            .bind(project_id).bind(annotation_date).bind(label).fetch_one(&self.pool).await?)
+    }
+
+    pub async fn list_annotations(&self, project_id: Uuid, from: NaiveDate, to: NaiveDate) -> Result<Vec<AnalyticsAnnotation>, StorageError> {
+        Ok(sqlx::query_as::<_, AnalyticsAnnotation>("SELECT id, project_id, annotation_date, label, created_at FROM analytics_annotations WHERE project_id = $1 AND annotation_date >= $2 AND annotation_date <= $3 ORDER BY annotation_date, created_at")
+            .bind(project_id).bind(from).bind(to).fetch_all(&self.pool).await?)
+    }
+
+    pub async fn delete_annotation(&self, project_id: Uuid, annotation_id: Uuid) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>("DELETE FROM analytics_annotations WHERE project_id = $1 AND id = $2 RETURNING id")
+            .bind(project_id).bind(annotation_id).fetch_optional(&self.pool).await?;
+        Ok(deleted.is_some())
+    }
 }
 
 #[derive(Clone)]
