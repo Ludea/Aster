@@ -263,16 +263,20 @@ pub(crate) async fn exchange_oidc_code(
     code: &str,
     code_verifier: &str,
 ) -> Result<OidcTokenResponse, StorageError> {
-    let mut form = url::form_urlencoded::Serializer::new(String::new());
-    form.append_pair("grant_type", "authorization_code")
-        .append_pair("code", code)
-        .append_pair("redirect_uri", &settings.redirect_uri)
-        .append_pair("code_verifier", code_verifier);
+    let form = {
+        let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+        serializer
+            .append_pair("grant_type", "authorization_code")
+            .append_pair("code", code)
+            .append_pair("redirect_uri", &settings.redirect_uri)
+            .append_pair("code_verifier", code_verifier);
+        serializer.finish()
+    };
     http.post_oidc_form(
         &metadata.token_endpoint,
         &settings.client_id,
         &settings.client_secret,
-        &form.finish(),
+        &form,
     )
     .await
 }
@@ -458,12 +462,8 @@ pub(crate) async fn oidc_callback(
     Query(query): Query<OidcCallbackQuery>,
     cookies: CookieJar,
 ) -> Response {
-    let future = oidc_callback_inner(state, query, cookies);
-    assert_send(&future);
-    future.await
+    oidc_callback_inner(state, query, cookies).await
 }
-
-fn assert_send<T: Send>(_: &T) {}
 
 async fn oidc_callback_inner(
     state: crate::ingestion::AppState,
