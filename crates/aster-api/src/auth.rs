@@ -617,14 +617,37 @@ async fn oidc_callback_inner(
             return StatusCode::BAD_GATEWAY.into_response();
         }
     };
+    let now = Utc::now().timestamp();
     let claims = match verify_oidc_id_token(
         &tokens.id_token,
         &settings,
         &transaction.nonce,
         &jwks,
-        Utc::now().timestamp(),
+        now,
     ) {
         Ok(claims) => claims,
+        Err("no matching ES256 signing key") => {
+            let refreshed = match refresh_oidc_jwks(&metadata, &http).await {
+                Ok(jwks) => jwks,
+                Err(_) => {
+                    tracing::error!("failed to refresh rotated OIDC signing keys");
+                    return StatusCode::BAD_GATEWAY.into_response();
+                }
+            };
+            match verify_oidc_id_token(
+                &tokens.id_token,
+                &settings,
+                &transaction.nonce,
+                &refreshed,
+                now,
+            ) {
+                Ok(claims) => claims,
+                Err(reason) => {
+                    tracing::warn!(reason, "OIDC ID token rejected after JWKS refresh");
+                    return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
+                }
+            }
+        }
         Err(reason) => {
             tracing::warn!(reason, "OIDC ID token rejected");
             return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
