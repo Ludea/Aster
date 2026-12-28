@@ -2038,6 +2038,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
 
   const createShareLink = async () => {
     if (!projectApiKey || isSharedView) return;
+    const normalizedName = shareName.trim() || "Shared dashboard";
+    if (new TextEncoder().encode(normalizedName).length > 80) {
+      setShareError("Share link names must not exceed 80 UTF-8 bytes.");
+      return;
+    }
     setShareLoading(true);
     setShareError(null);
     setShareMessage(null);
@@ -2046,7 +2051,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         method: "POST",
         headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: shareName.trim() || "Shared dashboard",
+          name: normalizedName,
           expires_in_days: shareExpiryDays,
         }),
       });
