@@ -688,7 +688,9 @@ function PropertyReport({
                   <span className="top-value" title={item.value}>
                     {item.value}
                   </span>
-                  <span className="top-count">{formatCount(item.events)}</span>
+                  <span className="top-count">
+                {formatCount(item.events)} · {formatCount(item.visitors)} visitors
+              </span>
                 </li>
               ))}
             </ol>
