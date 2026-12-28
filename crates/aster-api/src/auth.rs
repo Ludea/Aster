@@ -93,7 +93,10 @@ pub(crate) fn validate_oidc_provider_metadata(
         return Err("discovered OIDC issuer does not match configured issuer");
     }
 
-    if !metadata.response_types_supported.iter().any(|value| value == "code")
+    if !metadata
+        .response_types_supported
+        .iter()
+        .any(|value| value == "code")
         || !metadata
             .id_token_signing_alg_values_supported
             .iter()
@@ -107,7 +110,9 @@ pub(crate) fn validate_oidc_provider_metadata(
             .as_ref()
             .is_some_and(|methods| !methods.iter().any(|method| method == "client_secret_basic"))
     {
-        return Err("OIDC provider does not advertise the required Kanidm-compatible security features");
+        return Err(
+            "OIDC provider does not advertise the required Kanidm-compatible security features",
+        );
     }
 
     for endpoint in [
