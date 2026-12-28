@@ -370,7 +370,8 @@ SELECT
         'Direct / None'
     ) AS value,
     countIf(event_name = 'pageview') AS pageviews,
-    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -395,7 +396,8 @@ const DEVICES_QUERY: &str = r#"
 SELECT
     device_type AS value,
     count() AS pageviews,
-    uniqCombined64(distinct_id) AS visitors
+    uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -420,7 +422,8 @@ const BROWSERS_QUERY: &str = r#"
 SELECT
     browser AS value,
     count() AS pageviews,
-    uniqCombined64(distinct_id) AS visitors
+    uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -446,7 +449,8 @@ const OPERATING_SYSTEMS_QUERY: &str = r#"
 SELECT
     operating_system AS value,
     count() AS pageviews,
-    uniqCombined64(distinct_id) AS visitors
+    uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -472,7 +476,8 @@ const COUNTRIES_QUERY: &str = r#"
 SELECT
     country_code AS value,
     count() AS pageviews,
-    uniqCombined64(distinct_id) AS visitors
+    uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -495,7 +500,8 @@ FORMAT JSONEachRow
 "#;
 
 const REGIONS_QUERY: &str = r#"
-SELECT concat(region, ' (', country_code, ')') AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+SELECT concat(region, ' (', country_code, ')') AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -515,7 +521,8 @@ FORMAT JSONEachRow
 "#;
 
 const CITIES_QUERY: &str = r#"
-SELECT concat(city, ', ', region, ', ', country_code) AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors
+SELECT concat(city, ', ', region, ', ', country_code) AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors,
+    uniqCombined64If(session_id, session_id != '') AS visits
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -1275,6 +1282,7 @@ pub struct DimensionMetric {
     pub value: String,
     pub pageviews: u64,
     pub visitors: u64,
+    pub visits: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -3195,6 +3203,21 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visitor_dimension_reports_include_unique_visit_counts() {
+        for query in [
+            CHANNELS_QUERY,
+            DEVICES_QUERY,
+            BROWSERS_QUERY,
+            OPERATING_SYSTEMS_QUERY,
+            COUNTRIES_QUERY,
+            REGIONS_QUERY,
+            CITIES_QUERY,
+        ] {
+            assert!(query.contains("AS visits"));
+        }
+    }
 
     #[test]
     fn campaign_report_counts_unique_sessions() {

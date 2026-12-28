@@ -153,6 +153,7 @@ type DimensionMetric = {
   value: string;
   pageviews: number;
   visitors: number;
+  visits: number;
 };
 
 type SessionPageMetric = {
@@ -570,8 +571,11 @@ function DimensionList({
               <span className="rank">{index + 1}</span>
               <span className="top-value" title={item.value}>
                 {item.value}
+                <small className="goal-event">
+                  {formatCount(item.visits)} visits · {formatCount(item.pageviews)} pageviews
+                </small>
               </span>
-              <span className="top-count">{formatCount(item.visitors)}</span>
+              <span className="top-count">{formatCount(item.visitors)} visitors</span>
             </li>
           ))}
         </ol>
