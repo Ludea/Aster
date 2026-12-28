@@ -231,6 +231,8 @@ Percentage changes are displayed alongside the current totals; when the comparis
 has no events, the dashboard displays “New” instead of dividing by zero.
 
 
+The dashboard also provides **Export events**, which downloads the complete raw event rows matching the selected date range and active filters. It fetches in 1,000-row pages and is capped at 101,000 records per export; narrow the date range or filters to export larger datasets in multiple files.
+
 The dashboard initially displays the first 10 rows for each top list. Its **Load more**
 control requests the next 10 rows using the current date range and the number of rows
 already displayed as the offset. Pagination stops when an endpoint returns fewer than
