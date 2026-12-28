@@ -34,7 +34,6 @@ pub struct AppState {
     pub email_api_key: Option<String>,
     pub email_from: Option<String>,
     pub allowed_origins: Vec<String>,
-    pub oidc_metadata: Option<crate::auth::OidcProviderMetadata>,
 }
 
 #[derive(Debug, Deserialize)]
