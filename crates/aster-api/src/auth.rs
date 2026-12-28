@@ -37,7 +37,8 @@ pub(crate) fn build_oidc_authorization_request(
     let code_verifier = random_token();
     let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
 
-    authorization_url.query_pairs_mut()
+    authorization_url
+        .query_pairs_mut()
         .append_pair("response_type", "code")
         .append_pair("client_id", &settings.client_id)
         .append_pair("redirect_uri", &settings.redirect_uri)
@@ -103,12 +104,21 @@ mod tests {
     fn creates_authorization_code_request_with_s256_pkce() {
         let endpoint = Url::parse("https://id.example.test/authorize").unwrap();
         let request = build_oidc_authorization_request(&oidc_settings(), &endpoint).unwrap();
-        let query: std::collections::HashMap<_, _> =
-            request.authorization_url.query_pairs().into_owned().collect();
+        let query: std::collections::HashMap<_, _> = request
+            .authorization_url
+            .query_pairs()
+            .into_owned()
+            .collect();
 
         assert_eq!(query.get("response_type").map(String::as_str), Some("code"));
-        assert_eq!(query.get("client_id").map(String::as_str), Some("aster-client"));
-        assert_eq!(query.get("code_challenge_method").map(String::as_str), Some("S256"));
+        assert_eq!(
+            query.get("client_id").map(String::as_str),
+            Some("aster-client")
+        );
+        assert_eq!(
+            query.get("code_challenge_method").map(String::as_str),
+            Some("S256")
+        );
         assert_eq!(query.get("state"), Some(&request.state));
         assert_eq!(query.get("nonce"), Some(&request.nonce));
         assert!(!query.contains_key("code_verifier"));
