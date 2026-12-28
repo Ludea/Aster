@@ -2355,7 +2355,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     <span className="visually-hidden">Timeseries granularity</span>
                     <select
                       value={chartGranularity}
-                      onChange={(event) => setChartGranularity(event.target.value as "day" | "hour")}
+                      onChange={(event) =>
+                        setChartGranularity(event.target.value as "day" | "hour")
+                      }
                     >
                       <option value="day">Daily</option>
                       <option value="hour">Hourly (31 days max)</option>
@@ -2363,7 +2365,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   </label>
                 </div>
                 {analytics.timeseries.length > 0 ? (
-                  <div className="chart" role="img" aria-label="Daily pageviews chart">
+                  <div className="chart" role="img" aria-label={chartGranularity === "hour" ? "Hourly pageviews chart" : "Daily pageviews chart"}>
                     {analytics.timeseries.map((point) => {
                       const height = Math.max(3, (point.pageviews / maxPageviews) * 100);
                       const date = new Date(
