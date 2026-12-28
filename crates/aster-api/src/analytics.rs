@@ -1202,6 +1202,8 @@ impl FunnelComparisonQuery {
             mode: self.mode.clone(),
             timezone: self.timezone.clone(),
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         }
     }
 }
@@ -3789,6 +3791,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -3812,6 +3816,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -3840,6 +3846,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -3866,6 +3874,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -3896,6 +3906,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -3917,6 +3929,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
 
         assert_eq!(
@@ -4021,6 +4035,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -4053,6 +4069,8 @@ mod tests {
             mode: None,
             timezone: None,
             granularity: None,
+            export_limit: None,
+            export_offset: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
