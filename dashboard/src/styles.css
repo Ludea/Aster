@@ -928,3 +928,27 @@
   background: #1b2631;
   font-size: 11px;
 }
+
+
+.aster-dashboard .site-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: #9cabb8;
+  font-size: 11px;
+}
+.aster-dashboard .site-switcher select {
+  max-width: min(320px, 70vw);
+  padding: 8px 10px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #edf2f7;
+  background: #151d26;
+  font: inherit;
+}
+.aster-dashboard .site-name {
+  margin: 8px 0 0;
+  color: #9cabb8;
+  font-size: 12px;
+}
