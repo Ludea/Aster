@@ -7,7 +7,10 @@ use axum::{
 };
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
-use std::{collections::{BTreeMap, BTreeSet}, net::IpAddr};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::IpAddr,
+};
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -866,11 +869,7 @@ mod tests {
         ];
         assert_eq!(
             validate_excluded_ip_ranges(&values).unwrap(),
-            [
-                "192.168.1.10/32",
-                "10.0.0.0/8",
-                "2001:db8::1/128"
-            ]
+            ["192.168.1.10/32", "10.0.0.0/8", "2001:db8::1/128"]
         );
     }
 
