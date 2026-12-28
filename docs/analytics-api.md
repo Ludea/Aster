@@ -250,3 +250,13 @@ the selected date range. Results include each step's session count and its
 conversion rate relative to the first step. Standard date and report filters,
 including country and region, apply. The dashboard exposes the report through a
 comma-separated event-step input.
+
+
+## Dashboard CSV export
+
+The dashboard's **Export CSV** action exports the currently loaded report data,
+including the selected date range and active filters. It includes summary,
+timeseries, pages, referrers, events, campaigns, goals, entry/exit pages,
+devices, browsers, operating systems, countries, regions, cities and custom
+properties. Paginated tables include only the rows currently loaded in the
+dashboard.
