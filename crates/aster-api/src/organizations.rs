@@ -122,19 +122,13 @@ pub async fn create_invitation(
 ) -> Result<(StatusCode, Json<aster_storage::OrganizationInvitation>), OrganizationApiError> {
     let actor = require_user(&state, &headers).await?;
     let email = input.email.trim().to_ascii_lowercase();
-    if email.len() > 320
-        || !email.contains('@')
-        || email.starts_with('@')
-        || email.ends_with('@')
-    {
+    if email.len() > 320 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
         return Err(OrganizationApiError::Invalid(
             "a valid email address is required",
         ));
     }
     if !matches!(input.role.as_str(), "admin" | "editor" | "viewer") {
-        return Err(OrganizationApiError::Invalid(
-            "role must be admin, editor, or viewer",
-        ));
+        return Err(OrganizationApiError::Invalid("role must be admin, editor, or viewer"));
     }
 
     let (Some(api_key), Some(from), Some(oidc)) = (
@@ -348,7 +342,9 @@ pub async fn list_projects(
     {
         return Err(OrganizationApiError::Forbidden);
     }
-    Ok(Json(state.postgres.list_projects(organization_id).await?))
+    Ok(Json(
+        state.postgres.list_projects(organization_id).await?,
+    ))
 }
 
 pub async fn create_project(
