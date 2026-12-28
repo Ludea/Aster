@@ -40,60 +40,71 @@ pub async fn run_worker(state: AppState) {
 async fn evaluate_alerts(state: &AppState) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let settings = state.postgres.list_enabled_project_alert_settings().await?;
     for alert in settings {
-        let Some(webhook_url) = alert.webhook_url.as_deref() else {
-            continue;
-        };
-        let project_id = alert.project_id.to_string();
-        let parameters = [("project_id", project_id.as_str())];
-
-        if alert.spike_enabled {
-            let mut rows = state
-                .clickhouse
-                .query_json::<VisitorCount>(SPIKE_QUERY, &parameters)
-                .await?;
-            let visitors = rows.pop().unwrap_or_default().visitors;
-            if visitors >= alert.spike_threshold as u64
-                && state
-                    .postgres
-                    .mark_alert_notified(alert.project_id, true)
-                    .await?
-            {
-                let payload = serde_json::json!({
-                    "text": format!(
-                        ":chart_with_upwards_trend: Aster traffic spike for project {project_id}: {visitors} unique visitors in the last 5 minutes (threshold: {}).",
-                        alert.spike_threshold
-                    )
-                });
-                state
-                    .clickhouse
-                    .post_slack_webhook(webhook_url, &payload)
-                    .await?;
-            }
+        let project_id = alert.project_id;
+        if let Err(error) = evaluate_project_alerts(state, alert).await {
+            tracing::error!(%project_id, %error, "project traffic alert evaluation failed");
         }
+    }
+    Ok(())
+}
 
-        if alert.drop_enabled {
-            let mut rows = state
+async fn evaluate_project_alerts(
+    state: &AppState,
+    alert: aster_storage::ProjectAlertSettings,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let Some(webhook_url) = alert.webhook_url.as_deref() else {
+        return Ok(());
+    };
+    let project_id = alert.project_id.to_string();
+    let parameters = [("project_id", project_id.as_str())];
+
+    if alert.spike_enabled {
+        let mut rows = state
+            .clickhouse
+            .query_json::<VisitorCount>(SPIKE_QUERY, &parameters)
+            .await?;
+        let visitors = rows.pop().unwrap_or_default().visitors;
+        if visitors >= alert.spike_threshold as u64
+            && state
+                .postgres
+                .mark_alert_notified(alert.project_id, true)
+                .await?
+        {
+            let payload = serde_json::json!({
+                "text": format!(
+                    ":chart_with_upwards_trend: Aster traffic spike for project {project_id}: {visitors} unique visitors in the last 5 minutes (threshold: {}).",
+                    alert.spike_threshold
+                )
+            });
+            state
                 .clickhouse
-                .query_json::<VisitorCount>(DROP_QUERY, &parameters)
+                .post_slack_webhook(webhook_url, &payload)
                 .await?;
-            let visitors = rows.pop().unwrap_or_default().visitors;
-            if visitors <= alert.drop_threshold as u64
-                && state
-                    .postgres
-                    .mark_alert_notified(alert.project_id, false)
-                    .await?
-            {
-                let payload = serde_json::json!({
-                    "text": format!(
-                        ":chart_with_downwards_trend: Aster traffic drop for project {project_id}: {visitors} unique visitors in the last 12 hours (threshold: {}).",
-                        alert.drop_threshold
-                    )
-                });
-                state
-                    .clickhouse
-                    .post_slack_webhook(webhook_url, &payload)
-                    .await?;
-            }
+        }
+    }
+
+    if alert.drop_enabled {
+        let mut rows = state
+            .clickhouse
+            .query_json::<VisitorCount>(DROP_QUERY, &parameters)
+            .await?;
+        let visitors = rows.pop().unwrap_or_default().visitors;
+        if visitors <= alert.drop_threshold as u64
+            && state
+                .postgres
+                .mark_alert_notified(alert.project_id, false)
+                .await?
+        {
+            let payload = serde_json::json!({
+                "text": format!(
+                    ":chart_with_downwards_trend: Aster traffic drop for project {project_id}: {visitors} unique visitors in the last 12 hours (threshold: {}).",
+                    alert.drop_threshold
+                )
+            });
+            state
+                .clickhouse
+                .post_slack_webhook(webhook_url, &payload)
+                .await?;
         }
     }
     Ok(())
