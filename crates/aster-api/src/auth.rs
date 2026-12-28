@@ -2,6 +2,7 @@ use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::http::{HeaderMap, header::AUTHORIZATION};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 use uuid::Uuid;
@@ -152,6 +153,201 @@ pub(crate) fn build_oidc_authorization_request(
         nonce,
         code_verifier,
     })
+}
+
+
+#[derive(Deserialize)]
+pub(crate) struct OidcTokenResponse {
+    pub access_token: String,
+    pub token_type: String,
+    pub expires_in: Option<u64>,
+    pub id_token: String,
+    pub refresh_token: Option<String>,
+    pub scope: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OidcJwks {
+    keys: Vec<OidcJwk>,
+}
+
+#[derive(Deserialize)]
+struct OidcJwk {
+    kty: String,
+    crv: Option<String>,
+    x: Option<String>,
+    y: Option<String>,
+    kid: Option<String>,
+    alg: Option<String>,
+    use_: Option<String>,
+    #[serde(rename = "use")]
+    key_use: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum OidcAudience {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl OidcAudience {
+    fn contains(&self, client_id: &str) -> bool {
+        match self {
+            Self::One(value) => value == client_id,
+            Self::Many(values) => values.iter().any(|value| value == client_id),
+        }
+    }
+
+    fn is_multiple(&self) -> bool {
+        matches!(self, Self::Many(values) if values.len() > 1)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct OidcIdTokenClaims {
+    pub iss: String,
+    pub sub: String,
+    aud: OidcAudience,
+    pub exp: i64,
+    pub iat: i64,
+    pub nonce: String,
+    pub email: String,
+    pub email_verified: bool,
+    azp: Option<String>,
+}
+
+/// Exchange the authorization code at the discovered token endpoint.
+/// Kanidm confidential clients authenticate with HTTP Basic; PKCE remains mandatory.
+pub(crate) async fn exchange_oidc_code(
+    settings: &OidcSettings,
+    metadata: &OidcProviderMetadata,
+    http: &DomainVerifier,
+    code: &str,
+    code_verifier: &str,
+) -> Result<OidcTokenResponse, StorageError> {
+    let mut form = url::form_urlencoded::Serializer::new(String::new());
+    form.append_pair("grant_type", "authorization_code")
+        .append_pair("code", code)
+        .append_pair("redirect_uri", &settings.redirect_uri)
+        .append_pair("client_id", &settings.client_id)
+        .append_pair("code_verifier", code_verifier);
+    http.post_oidc_form(
+        &metadata.token_endpoint,
+        &settings.client_id,
+        &settings.client_secret,
+        &form.finish(),
+    )
+    .await
+}
+
+/// Fetch the provider's current signing keys from its discovered JWKS endpoint.
+pub(crate) async fn fetch_oidc_jwks(
+    metadata: &OidcProviderMetadata,
+    http: &DomainVerifier,
+) -> Result<serde_json::Value, StorageError> {
+    http.fetch_oidc_json(&metadata.jwks_uri).await
+}
+
+/// Verify an ES256 ID token and its security-critical OIDC claims.
+/// Only P-256 signing keys are accepted; no algorithm or key-type fallback is attempted.
+pub(crate) fn verify_oidc_id_token(
+    id_token: &str,
+    settings: &OidcSettings,
+    expected_nonce: &str,
+    jwks_document: &serde_json::Value,
+    now_unix: i64,
+) -> Result<OidcIdTokenClaims, &'static str> {
+    let mut segments = id_token.split('.');
+    let encoded_header = segments.next().ok_or("malformed ID token")?;
+    let encoded_claims = segments.next().ok_or("malformed ID token")?;
+    let encoded_signature = segments.next().ok_or("malformed ID token")?;
+    if segments.next().is_some() {
+        return Err("malformed ID token");
+    }
+
+    let header_bytes = URL_SAFE_NO_PAD
+        .decode(encoded_header)
+        .map_err(|_| "malformed ID token header")?;
+    let header: serde_json::Value =
+        serde_json::from_slice(&header_bytes).map_err(|_| "malformed ID token header")?;
+    if header.get("alg").and_then(|value| value.as_str()) != Some("ES256") {
+        return Err("ID token must use ES256");
+    }
+    let kid = header
+        .get("kid")
+        .and_then(|value| value.as_str())
+        .ok_or("ID token has no key identifier")?;
+
+    let jwks: OidcJwks =
+        serde_json::from_value(jwks_document.clone()).map_err(|_| "invalid OIDC JWKS")?;
+    let mut matching = jwks.keys.iter().filter(|key| {
+        key.kid.as_deref() == Some(kid)
+            && key.kty == "EC"
+            && key.crv.as_deref() == Some("P-256")
+            && key.alg.as_deref().is_none_or(|alg| alg == "ES256")
+            && key.key_use.as_deref().is_none_or(|usage| usage == "sig")
+    });
+    let jwk = matching.next().ok_or("no matching ES256 signing key")?;
+    if matching.next().is_some() {
+        return Err("ambiguous OIDC signing key identifier");
+    }
+
+    let x = URL_SAFE_NO_PAD
+        .decode(jwk.x.as_deref().ok_or("JWK is missing x coordinate")?)
+        .map_err(|_| "invalid JWK x coordinate")?;
+    let y = URL_SAFE_NO_PAD
+        .decode(jwk.y.as_deref().ok_or("JWK is missing y coordinate")?)
+        .map_err(|_| "invalid JWK y coordinate")?;
+    if x.len() != 32 || y.len() != 32 {
+        return Err("invalid P-256 JWK coordinate length");
+    }
+    let mut public_key = [0_u8; 64];
+    public_key[..32].copy_from_slice(&x);
+    public_key[32..].copy_from_slice(&y);
+
+    let signature = URL_SAFE_NO_PAD
+        .decode(encoded_signature)
+        .map_err(|_| "invalid ID token signature encoding")?;
+    if signature.len() != 64 {
+        return Err("invalid ES256 signature length");
+    }
+    let signed_data = format!("{encoded_header}.{encoded_claims}");
+    ring::signature::UnparsedPublicKey::new(
+        &ring::signature::ECDSA_P256_SHA256_FIXED,
+        public_key,
+    )
+    .verify(signed_data.as_bytes(), &signature)
+    .map_err(|_| "ID token signature verification failed")?;
+
+    let claims_bytes = URL_SAFE_NO_PAD
+        .decode(encoded_claims)
+        .map_err(|_| "malformed ID token claims")?;
+    let claims: OidcIdTokenClaims =
+        serde_json::from_slice(&claims_bytes).map_err(|_| "invalid ID token claims")?;
+
+    if claims.iss != settings.issuer {
+        return Err("ID token issuer mismatch");
+    }
+    if !claims.aud.contains(&settings.client_id) {
+        return Err("ID token audience mismatch");
+    }
+    if claims.aud.is_multiple() && claims.azp.as_deref() != Some(&settings.client_id) {
+        return Err("ID token authorized party mismatch");
+    }
+    if claims.azp.as_deref().is_some_and(|azp| azp != settings.client_id) {
+        return Err("ID token authorized party mismatch");
+    }
+    if claims.exp <= now_unix || claims.iat > now_unix + 60 {
+        return Err("ID token is expired or issued in the future");
+    }
+    if claims.nonce != expected_nonce {
+        return Err("ID token nonce mismatch");
+    }
+    if claims.sub.is_empty() || claims.email.is_empty() || !claims.email_verified {
+        return Err("ID token does not contain a verified user identity");
+    }
+    Ok(claims)
 }
 
 fn random_token() -> String {
