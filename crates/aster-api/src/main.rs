@@ -83,12 +83,15 @@ async fn main() -> anyhow::Result<()> {
         .context("could not open MaxMind GeoIP database")?;
 
     let domain_verifier = DomainVerifier::new().context("could not initialize DNS TXT verifier")?;
-    let oidc_metadata = settings
-        .oidc
-        .as_ref()
-        .map(|oidc| auth::discover_oidc_provider(oidc, &domain_verifier))
-        .transpose()
-        .context("could not discover or validate the configured OIDC provider")?;
+    let oidc_metadata = if let Some(oidc) = settings.oidc.as_ref() {
+        Some(
+            auth::discover_oidc_provider(oidc, &domain_verifier)
+                .await
+                .context("could not discover or validate the configured OIDC provider")?,
+        )
+    } else {
+        None
+    };
     if let Some(metadata) = &oidc_metadata {
         tracing::info!(issuer = %metadata.issuer, "OIDC provider discovery validated");
     }
