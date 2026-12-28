@@ -14,7 +14,8 @@ pub struct OidcSettings {
 
 impl fmt::Debug for OidcSettings {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("OidcSettings")
+        formatter
+            .debug_struct("OidcSettings")
             .field("issuer", &self.issuer)
             .field("client_id", &self.client_id)
             .field("client_secret", &"[REDACTED]")
@@ -132,27 +133,70 @@ fn oidc_settings() -> Result<Option<OidcSettings>, ConfigError> {
     let redirect_uri = optional_value("ASTER_OIDC_REDIRECT_URI");
     let session_secret = optional_value("ASTER_SESSION_SECRET");
 
-    let values = [issuer.is_some(), client_id.is_some(), client_secret.is_some(), redirect_uri.is_some(), session_secret.is_some()];
-    if values.iter().all(|configured| !configured) { return Ok(None); }
+    let values = [
+        issuer.is_some(),
+        client_id.is_some(),
+        client_secret.is_some(),
+        redirect_uri.is_some(),
+        session_secret.is_some(),
+    ];
+    if values.iter().all(|configured| !configured) {
+        return Ok(None);
+    }
     if !values.iter().all(|configured| *configured) {
-        return Err(ConfigError { variable: "ASTER_OIDC_ISSUER, ASTER_OIDC_CLIENT_ID, ASTER_OIDC_CLIENT_SECRET, ASTER_OIDC_REDIRECT_URI and ASTER_SESSION_SECRET must be configured together" });
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_ISSUER, ASTER_OIDC_CLIENT_ID, ASTER_OIDC_CLIENT_SECRET, ASTER_OIDC_REDIRECT_URI and ASTER_SESSION_SECRET must be configured together",
+        });
     }
     let issuer = issuer.expect("checked above");
     let client_id = client_id.expect("checked above");
     let client_secret = client_secret.expect("checked above");
     let redirect_uri = redirect_uri.expect("checked above");
     let session_secret = session_secret.expect("checked above");
-    let issuer_url = Url::parse(&issuer).map_err(|_| ConfigError { variable: "ASTER_OIDC_ISSUER" })?;
-    if issuer_url.scheme() != "https" || issuer_url.host_str().is_none() || issuer_url.query().is_some() || issuer_url.fragment().is_some() || !issuer_url.username().is_empty() || issuer_url.password().is_some() {
-        return Err(ConfigError { variable: "ASTER_OIDC_ISSUER" });
+    let issuer_url = Url::parse(&issuer).map_err(|_| ConfigError {
+        variable: "ASTER_OIDC_ISSUER",
+    })?;
+    if issuer_url.scheme() != "https"
+        || issuer_url.host_str().is_none()
+        || issuer_url.query().is_some()
+        || issuer_url.fragment().is_some()
+        || !issuer_url.username().is_empty()
+        || issuer_url.password().is_some()
+    {
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_ISSUER",
+        });
     }
-    let redirect = Url::parse(&redirect_uri).map_err(|_| ConfigError { variable: "ASTER_OIDC_REDIRECT_URI" })?;
-    let loopback_http = redirect.scheme() == "http" && matches!(redirect.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    if !(redirect.scheme() == "https" || loopback_http) || redirect.host_str().is_none() || redirect.fragment().is_some() || !redirect.username().is_empty() || redirect.password().is_some() {
-        return Err(ConfigError { variable: "ASTER_OIDC_REDIRECT_URI" });
+    let redirect = Url::parse(&redirect_uri).map_err(|_| ConfigError {
+        variable: "ASTER_OIDC_REDIRECT_URI",
+    })?;
+    let loopback_http = redirect.scheme() == "http"
+        && matches!(
+            redirect.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]")
+        );
+    if !(redirect.scheme() == "https" || loopback_http)
+        || redirect.host_str().is_none()
+        || redirect.fragment().is_some()
+        || !redirect.username().is_empty()
+        || redirect.password().is_some()
+    {
+        return Err(ConfigError {
+            variable: "ASTER_OIDC_REDIRECT_URI",
+        });
     }
-    if session_secret.len() < 32 { return Err(ConfigError { variable: "ASTER_SESSION_SECRET (must contain at least 32 bytes)" }); }
-    Ok(Some(OidcSettings { issuer, client_id, client_secret, redirect_uri, session_secret }))
+    if session_secret.len() < 32 {
+        return Err(ConfigError {
+            variable: "ASTER_SESSION_SECRET (must contain at least 32 bytes)",
+        });
+    }
+    Ok(Some(OidcSettings {
+        issuer,
+        client_id,
+        client_secret,
+        redirect_uri,
+        session_secret,
+    }))
 }
 fn optional_value(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.trim().is_empty())
