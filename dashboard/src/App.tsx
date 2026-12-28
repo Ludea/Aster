@@ -169,6 +169,7 @@ type TopItem = {
   pageviews: number;
   visitors: number;
   visits: number;
+  share: number;
 };
 
 type TopEvent = {
@@ -372,7 +373,9 @@ function TopList({
                   {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors
                 </small>
               </span>
-              <span className="top-count">{formatCount(item.pageviews)} pageviews</span>
+              <span className="top-count">
+                {formatCount(item.pageviews)} pageviews · {formatRate(item.share / 100)} of total
+              </span>
             </li>
           ))}
         </ol>
