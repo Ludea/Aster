@@ -97,8 +97,7 @@ async fn evaluate_scheduled_reports(
     now: chrono::DateTime<Utc>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let slack_enabled = alert.weekly_report_enabled || alert.monthly_report_enabled;
-    let email_enabled =
-        alert.weekly_email_report_enabled || alert.monthly_email_report_enabled;
+    let email_enabled = alert.weekly_email_report_enabled || alert.monthly_email_report_enabled;
     if !slack_enabled && !email_enabled {
         return Ok(());
     }
