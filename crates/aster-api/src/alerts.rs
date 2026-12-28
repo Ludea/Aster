@@ -140,12 +140,16 @@ async fn evaluate_scheduled_reports(
     }
 
     if email_enabled {
-        let api_key = state.email_api_key.as_deref().ok_or(
-            "scheduled email reports are enabled but ASTER_EMAIL_API_KEY is not configured",
-        )?;
-        let from_address = state.email_from.as_deref().ok_or(
-            "scheduled email reports are enabled but ASTER_EMAIL_FROM is not configured",
-        )?;
+        let api_key = state.email_api_key.as_deref().ok_or_else(|| {
+            std::io::Error::other(
+                "scheduled email reports are enabled but ASTER_EMAIL_API_KEY is not configured",
+            )
+        })?;
+        let from_address = state.email_from.as_deref().ok_or_else(|| {
+            std::io::Error::other(
+                "scheduled email reports are enabled but ASTER_EMAIL_FROM is not configured",
+            )
+        })?;
         if alert.weekly_email_report_enabled
             && let Some((from, to, period)) = weekly_report_range(today)
         {
@@ -466,6 +470,14 @@ async fn evaluate_project_alerts(
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn email_report_html_escapes_untrusted_page_paths() {
+        assert_eq!(
+            escape_html("<script>alert('x')</script>&\""),
+            "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;&amp;&quot;"
+        );
+    }
 
     #[test]
     fn weekly_report_covers_the_previous_monday_to_monday() {
