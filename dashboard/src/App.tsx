@@ -164,6 +164,7 @@ type GoalMetric = {
   goal_type: string;
   event_name: string | null;
   pathname: string | null;
+  property_filters: Record<string, string | number | boolean>;
   revenue: { currency: string; amount: number }[];
   events: number;
   visitors: number;
@@ -692,6 +693,13 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
                       ? `Revenue event: ${item.event_name}`
                       : item.event_name}
                 </small>
+                {Object.keys(item.property_filters ?? {}).length > 0 && (
+                  <small className="goal-event">
+                    {Object.entries(item.property_filters)
+                      .map(([key, value]) => `${key}=${String(value)}`)
+                      .join(" · ")}
+                  </small>
+                )}
                 {item.revenue.map((revenue) => (
                   <small className="goal-event" key={revenue.currency}>
                     {formatRevenue(revenue.amount, revenue.currency)}
