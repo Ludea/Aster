@@ -394,11 +394,21 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
         tracing::error!("failed to persist OIDC login transaction");
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    Redirect::temporary(request.authorization_url.as_str()).into_response()
+    let secure = if settings.redirect_uri.starts_with("https://") { "; Secure" } else { "" };
+    let cookie = format!("aster_oidc_state={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}", request.state);
+    let mut response = Redirect::temporary(request.authorization_url.as_str()).into_response();
+    match HeaderValue::from_str(&cookie) {
+        Ok(value) => {
+            response.headers_mut().insert(SET_COOKIE, value);
+            response
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
+    headers: HeaderMap,
     Query(query): Query<OidcCallbackQuery>,
 ) -> Response {
     let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
@@ -412,6 +422,9 @@ pub(crate) async fn oidc_callback(
     };
     if code.is_empty() || code.len() > 4096 || state_value.len() > 256 {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    if state_cookie(&headers) != Some(state_value.as_str()) {
+        return (StatusCode::UNAUTHORIZED, "Invalid OIDC browser state").into_response();
     }
 
     let state_digest = Sha256::digest(state_value.as_bytes());
@@ -527,15 +540,66 @@ pub(crate) async fn oidc_logout(
     response
 }
 
-fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get(COOKIE)?
         .to_str()
         .ok()?
         .split(';')
         .map(str::trim)
-        .find_map(|cookie| cookie.strip_prefix("aster_session="))
+        .find_map(|cookie| cookie.strip_prefix(&format!("{name}=")))
         .filter(|value| !value.is_empty() && value.len() <= 128)
+}
+
+fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+    cookie_value(headers, "aster_session")
+}
+
+fn state_cookie(headers: &HeaderMap) -> Option<&str> {
+    cookie_value(headers, "aster_oidc_state")
+}
+
+pub(crate) async fn oidc_me(
+    State(state): State<crate::ingestion::AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_cookie(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let digest = Sha256::digest(token.as_bytes());
+    let user_id = match state.postgres.authenticate_user_session(&digest).await {
+        Ok(Some(user_id)) => user_id,
+        Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+        Err(_) => {
+            tracing::error!("failed to authenticate browser session");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let user = match state.postgres.get_oidc_user(user_id).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+        Err(_) => {
+            tracing::error!("failed to load authenticated OIDC user");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let organizations = match state.postgres.list_user_organizations(user_id).await {
+        Ok(organizations) => organizations,
+        Err(_) => {
+            tracing::error!("failed to load user organization memberships");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    axum::Json(serde_json::json!({
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "email_verified": user.email_verified,
+            "display_name": user.display_name,
+        },
+        "organizations": organizations,
+    }))
+    .into_response()
 }
 
 #[cfg(test)]
