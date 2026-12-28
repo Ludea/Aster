@@ -554,6 +554,32 @@ LIMIT 50
 FORMAT JSONEachRow
 "#;
 
+const QUERY_PARAMETERS_QUERY: &str = r#"
+SELECT
+    concat(query_parameter.1, '=', JSONExtractString(query_parameter.2)) AS value,
+    count() AS pageviews,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+ARRAY JOIN JSONExtractKeysAndValuesRaw(JSONExtractRaw(properties, 'url_query')) AS query_parameter
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'pageview'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY value
+ORDER BY pageviews DESC, value ASC
+LIMIT 100
+FORMAT JSONEachRow
+"#;
+
 const SITE_SEARCH_QUERY: &str = r#"
 SELECT JSONExtractString(properties, 'search_query') AS value,
        count() AS searches,
@@ -2178,6 +2204,25 @@ pub async fn journeys(
     ))
 }
 
+pub async fn query_parameters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(QUERY_PARAMETERS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn site_search(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -2360,6 +2405,15 @@ mod tests {
         assert!(flexible.contains("step_4 AS"));
         assert!(flexible.contains("step_3 AS"));
         assert!(flexible.contains("candidate.event_index > previous.event_index"));
+    }
+
+    #[test]
+    fn query_parameter_report_reads_only_pageview_url_query_properties() {
+        assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractRaw(properties, 'url_query')"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractKeysAndValuesRaw"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("event_name = 'pageview'"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("country_code = {country:String}"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("region = {region:String}"));
     }
 
     #[test]
