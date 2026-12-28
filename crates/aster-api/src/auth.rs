@@ -789,7 +789,10 @@ async fn oidc_callback_inner(
         .get("aster_return_to")
         .and_then(|cookie| URL_SAFE_NO_PAD.decode(cookie.value()).ok())
         .and_then(|value| String::from_utf8(value).ok())
-        .filter(|value| safe_return_url(value, &state.allowed_origins))
+        .filter(|value| {
+            let api_origin = origin_from_url(&settings.redirect_uri);
+            safe_return_url(value, &state.allowed_origins, api_origin.as_deref())
+        })
         .unwrap_or_else(|| "/".to_owned());
     let mut response = Redirect::to(&return_to).into_response();
     match HeaderValue::from_str(&cookie) {
@@ -1173,6 +1176,11 @@ mod tests {
             "https://dashboard.example.test/projects?tab=overview",
             &allowed,
             None
+        ));
+        assert!(safe_return_url(
+            "https://api.example.test/projects",
+            &[],
+            Some("https://api.example.test")
         ));
         assert!(!safe_return_url(
             "https://evil.example/projects",
