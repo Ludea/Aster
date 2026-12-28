@@ -13,7 +13,10 @@ use chrono::{DateTime, Utc};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashSet, net::{IpAddr, SocketAddr}};
+use std::{
+    collections::HashSet,
+    net::{IpAddr, SocketAddr},
+};
 use uuid::Uuid;
 use woothee::parser::Parser as UserAgentParser;
 
