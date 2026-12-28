@@ -32,6 +32,19 @@ type SavedSegment = {
   updated_at: string;
 };
 
+type GoalDefinition = {
+  id: string;
+  project_id: string;
+  name: string;
+  goal_type: "event" | "pageview" | "revenue";
+  event_name: string | null;
+  pathname: string | null;
+  revenue_property: string | null;
+  currency_property: string | null;
+  property_filters: Record<string, string | number | boolean>;
+  created_at: string;
+};
+
 type SavedFunnel = {
   id: string;
   project_id: string;
@@ -787,6 +800,18 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [savedFunnelName, setSavedFunnelName] = useState("");
   const [savedFunnelLoading, setSavedFunnelLoading] = useState(false);
   const [savedFunnelError, setSavedFunnelError] = useState<string | null>(null);
+  const [goalDefinitions, setGoalDefinitions] = useState<GoalDefinition[]>([]);
+  const [goalRevision, setGoalRevision] = useState(0);
+  const [selectedGoalId, setSelectedGoalId] = useState("");
+  const [goalName, setGoalName] = useState("");
+  const [goalType, setGoalType] = useState<"event" | "pageview" | "revenue">("event");
+  const [goalEventName, setGoalEventName] = useState("");
+  const [goalPathname, setGoalPathname] = useState("");
+  const [goalRevenueProperty, setGoalRevenueProperty] = useState("");
+  const [goalCurrencyProperty, setGoalCurrencyProperty] = useState("");
+  const [goalPropertyFilters, setGoalPropertyFilters] = useState("{}");
+  const [goalManagementLoading, setGoalManagementLoading] = useState(false);
+  const [goalManagementError, setGoalManagementError] = useState<string | null>(null);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [draftFrom, setDraftFrom] = useState(() => {
     const today = new Date();
