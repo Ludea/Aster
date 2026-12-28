@@ -489,14 +489,17 @@ fn validate_excluded_ip_ranges(values: &[String]) -> Result<Vec<String>, Control
                 "excluded_ip_ranges must contain valid IPv4 or IPv6 addresses or CIDR ranges",
             ));
         }
-        let network = value
-            .parse::<IpNet>()
-            .or_else(|_| value.parse::<IpAddr>().map(IpNet::from))
-            .map_err(|_| {
-                ControlPlaneError::Invalid(
-                    "excluded_ip_ranges must contain valid IPv4 or IPv6 addresses or CIDR ranges",
-                )
-            })?;
+        let network = match value.parse::<IpNet>() {
+            Ok(network) => network,
+            Err(_) => {
+                let address = value.parse::<IpAddr>().map_err(|_| {
+                    ControlPlaneError::Invalid(
+                        "excluded_ip_ranges must contain valid IPv4 or IPv6 addresses or CIDR ranges",
+                    )
+                })?;
+                IpNet::from(address)
+            }
+        };
         let normalized = network.to_string();
         if !unique.insert(normalized.clone()) {
             return Err(ControlPlaneError::Invalid(
