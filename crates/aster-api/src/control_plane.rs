@@ -84,6 +84,7 @@ struct ErrorBody {
 #[derive(Debug)]
 pub enum ControlPlaneError {
     Unauthorized,
+    Forbidden,
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
     NotFound,
@@ -99,7 +100,8 @@ impl From<aster_storage::StorageError> for ControlPlaneError {
 impl IntoResponse for ControlPlaneError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid admin token".to_owned()),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication required".to_owned()),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "project permission denied".to_owned()),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             Self::NotFound => (StatusCode::NOT_FOUND, "project not found".to_owned()),
             Self::VerificationFailed => (
@@ -842,7 +844,13 @@ pub async fn set_project_domain(
     Path(project_id): Path<Uuid>,
     Json(input): Json<SetProjectDomain>,
 ) -> Result<(StatusCode, Json<DomainChallengeResponse>), ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     let domain = normalize_domain(&input.domain)?;
     let token = format!("aster-{}", Uuid::new_v4().simple());
     if !state
