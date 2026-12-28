@@ -1,4 +1,9 @@
+use aster_config::OidcSettings;
 use axum::http::{HeaderMap, header::AUTHORIZATION};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use sha2::{Digest, Sha256};
+use url::Url;
+use uuid::Uuid;
 
 pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let value = headers.get(AUTHORIZATION)?.to_str().ok()?;
@@ -8,10 +13,66 @@ pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
         .then_some(token)
 }
 
+/// Secrets that must be stored server-side and bound to the browser session before redirecting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OidcAuthorizationRequest {
+    pub authorization_url: Url,
+    pub state: String,
+    pub nonce: String,
+    pub code_verifier: String,
+}
+
+/// Build an OIDC Authorization Code + PKCE request.
+///
+/// The caller must persist state, nonce and code_verifier in a short-lived,
+/// single-use server-side transaction before returning the authorization URL.
+/// Never put the verifier or nonce in a browser-visible query parameter.
+pub(crate) fn build_oidc_authorization_request(
+    settings: &OidcSettings,
+    authorization_endpoint: &Url,
+) -> Result<OidcAuthorizationRequest, url::ParseError> {
+    let mut authorization_url = authorization_endpoint.clone();
+    let state = random_token();
+    let nonce = random_token();
+    let code_verifier = random_token();
+    let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
+
+    authorization_url.query_pairs_mut()
+        .append_pair("response_type", "code")
+        .append_pair("client_id", &settings.client_id)
+        .append_pair("redirect_uri", &settings.redirect_uri)
+        .append_pair("scope", "openid email profile")
+        .append_pair("state", &state)
+        .append_pair("nonce", &nonce)
+        .append_pair("code_challenge", &code_challenge)
+        .append_pair("code_challenge_method", "S256");
+
+    Ok(OidcAuthorizationRequest {
+        authorization_url,
+        state,
+        nonce,
+        code_verifier,
+    })
+}
+
+fn random_token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+
+    fn oidc_settings() -> OidcSettings {
+        OidcSettings {
+            issuer: "https://id.example.test".into(),
+            client_id: "aster-client".into(),
+            client_secret: "client-secret".into(),
+            redirect_uri: "https://aster.example.test/auth/callback".into(),
+            session_secret: "01234567890123456789012345678901".into(),
+        }
+    }
 
     #[test]
     fn accepts_bearer_scheme_without_case_sensitivity() {
@@ -36,5 +97,35 @@ mod tests {
         }
 
         assert_eq!(bearer_token(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn creates_authorization_code_request_with_s256_pkce() {
+        let endpoint = Url::parse("https://id.example.test/authorize").unwrap();
+        let request = build_oidc_authorization_request(&oidc_settings(), &endpoint).unwrap();
+        let query: std::collections::HashMap<_, _> =
+            request.authorization_url.query_pairs().into_owned().collect();
+
+        assert_eq!(query.get("response_type").map(String::as_str), Some("code"));
+        assert_eq!(query.get("client_id").map(String::as_str), Some("aster-client"));
+        assert_eq!(query.get("code_challenge_method").map(String::as_str), Some("S256"));
+        assert_eq!(query.get("state"), Some(&request.state));
+        assert_eq!(query.get("nonce"), Some(&request.nonce));
+        assert!(!query.contains_key("code_verifier"));
+        assert_eq!(request.code_verifier.len(), 64);
+
+        let expected = URL_SAFE_NO_PAD.encode(Sha256::digest(request.code_verifier.as_bytes()));
+        assert_eq!(query.get("code_challenge"), Some(&expected));
+    }
+
+    #[test]
+    fn each_authorization_request_uses_fresh_transaction_secrets() {
+        let endpoint = Url::parse("https://id.example.test/authorize").unwrap();
+        let first = build_oidc_authorization_request(&oidc_settings(), &endpoint).unwrap();
+        let second = build_oidc_authorization_request(&oidc_settings(), &endpoint).unwrap();
+
+        assert_ne!(first.state, second.state);
+        assert_ne!(first.nonce, second.nonce);
+        assert_ne!(first.code_verifier, second.code_verifier);
     }
 }
