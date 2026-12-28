@@ -310,38 +310,41 @@ static OIDC_JWKS_CACHE: OnceLock<RwLock<HashMap<String, (Instant, serde_json::Va
 /// Fetch signing keys with a short-lived cache. A missing key identifier triggers
 /// one forced refresh in the callback, allowing provider key rotation without
 /// trusting a stale JWKS indefinitely.
-pub(crate) async fn fetch_oidc_jwks(
+async fn load_oidc_jwks(
     metadata: &OidcProviderMetadata,
     http: &DomainVerifier,
+    force_refresh: bool,
 ) -> Result<serde_json::Value, StorageError> {
     let cache = OIDC_JWKS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     let cache_key = metadata.jwks_uri.as_str().to_owned();
-    if let Some(document) = cache
-        .read()
-        .await
-        .get(&cache_key)
-        .filter(|(expires_at, _)| *expires_at > Instant::now())
-        .map(|(_, document)| document.clone())
+    let mut entries = cache.write().await;
+    if !force_refresh
+        && let Some((expires_at, document)) = entries.get(&cache_key)
+        && *expires_at > Instant::now()
     {
-        return Ok(document);
+        return Ok(document.clone());
     }
 
     let document = http.fetch_oidc_json(&metadata.jwks_uri).await?;
-    cache.write().await.insert(
+    entries.insert(
         cache_key,
         (Instant::now() + OIDC_JWKS_CACHE_TTL, document.clone()),
     );
     Ok(document)
 }
 
+pub(crate) async fn fetch_oidc_jwks(
+    metadata: &OidcProviderMetadata,
+    http: &DomainVerifier,
+) -> Result<serde_json::Value, StorageError> {
+    load_oidc_jwks(metadata, http, false).await
+}
+
 pub(crate) async fn refresh_oidc_jwks(
     metadata: &OidcProviderMetadata,
     http: &DomainVerifier,
 ) -> Result<serde_json::Value, StorageError> {
-    if let Some(cache) = OIDC_JWKS_CACHE.get() {
-        cache.write().await.remove(metadata.jwks_uri.as_str());
-    }
-    fetch_oidc_jwks(metadata, http).await
+    load_oidc_jwks(metadata, http, true).await
 }
 
 /// Verify an ES256 ID token and its security-critical OIDC claims.
