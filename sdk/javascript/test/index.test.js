@@ -609,6 +609,8 @@ test("tracks custom events and properties declared with Plausible-compatible CSS
     else globalThis.document = originalDocument;
     if (originalAddEventListener === undefined) delete globalThis.addEventListener;
     else globalThis.addEventListener = originalAddEventListener;
+    if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
   }
 });
 
@@ -641,7 +643,7 @@ test("supports CSS event class syntax when a CMS replaces equals signs", async (
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
     if (originalAddEventListener === undefined) delete globalThis.addEventListener;
-    else globalThis.removeEventListener = originalRemoveEventListener;
+    else globalThis.addEventListener = originalAddEventListener;
     if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
     else globalThis.removeEventListener = originalRemoveEventListener;
   }
