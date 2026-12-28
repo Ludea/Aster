@@ -243,7 +243,9 @@ pub async fn update_member_role(
 ) -> Result<Json<aster_storage::OrganizationMembership>, OrganizationApiError> {
     let actor = require_user(&state, &headers).await?;
     if !matches!(input.role.as_str(), "admin" | "editor" | "viewer") {
-        return Err(OrganizationApiError::Invalid("role must be admin, editor, or viewer"));
+        return Err(OrganizationApiError::Invalid(
+            "role must be admin, editor, or viewer",
+        ));
     }
     Ok(Json(
         state
@@ -285,7 +287,6 @@ pub async fn transfer_ownership(
 pub struct TransferOwnership {
     new_owner_id: Uuid,
 }
-
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -347,9 +348,7 @@ pub async fn list_projects(
     {
         return Err(OrganizationApiError::Forbidden);
     }
-    Ok(Json(
-        state.postgres.list_projects(organization_id).await?,
-    ))
+    Ok(Json(state.postgres.list_projects(organization_id).await?))
 }
 
 pub async fn create_project(
@@ -383,7 +382,6 @@ pub async fn create_project(
         .await?;
     Ok((StatusCode::CREATED, Json(project)))
 }
-
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
