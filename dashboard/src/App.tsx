@@ -604,7 +604,11 @@ function SearchConsoleReport({
             <option value="searchAppearance">Search appearance</option>
           </select>
         </label>
-        <button type="button" onClick={() => void loadReport()} disabled={loading || (!apiKey && !projectId)}>
+        <button
+          type="button"
+          onClick={() => void loadReport()}
+          disabled={loading || (!apiKey && !projectId)}
+        >
           {loading ? "Loading…" : "Load Search Console"}
         </button>
       </div>
@@ -1286,11 +1290,19 @@ function AllSitesOverview({
   );
 }
 
-export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }: DashboardProps = {}) {
+export default function Dashboard({
+  apiBaseUrl,
+  analyticsKey,
+  projectId,
+  sites,
+}: DashboardProps = {}) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? projectId ?? "");
   const [sessionSites, setSessionSites] = useState<DashboardSite[]>([]);
   const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
-  const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
+  const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
+    /\/+$/,
+    "",
+  );
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -1404,12 +1416,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   ).replace(/\/+$/, "");
   const projectApiKey =
     shareToken ||
-    (activeSite?.analyticsKey || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "");
+    activeSite?.analyticsKey ||
+    analyticsKey ||
+    import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ||
+    "";
   const hasProjectAccess = Boolean(projectApiKey) || Boolean(activeSite?.id);
   const canEditProject =
     Boolean(projectApiKey) ||
-    (activeSite?.role !== undefined &&
-      ["owner", "admin", "editor"].includes(activeSite.role));
+    (activeSite?.role !== undefined && ["owner", "admin", "editor"].includes(activeSite.role));
   const projectRequestHeaders = {
     "X-Aster-Project-Id": activeSite?.id ?? projectId ?? "",
     ...(projectApiKey ? { Authorization: `Bearer ${projectApiKey}` } : {}),
@@ -1444,7 +1458,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         if (!response.ok) throw new Error("Sign in to load your Aster projects");
         setSessionAuthenticated(true);
         return (await response.json()) as {
-          organizations: Array<{ organization_id: string; role: "owner" | "admin" | "editor" | "viewer" }>;
+          organizations: Array<{
+            organization_id: string;
+            role: "owner" | "admin" | "editor" | "viewer";
+          }>;
         };
       })
       .then(async (identity) => {
@@ -1455,7 +1472,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
               { signal: controller.signal },
             );
             if (!response.ok) return [];
-            return (await response.json()) as Array<{ id: string; name: string; organization_id: string }>;
+            return (await response.json()) as Array<{
+              id: string;
+              name: string;
+              organization_id: string;
+            }>;
           }),
         );
         if (!controller.signal.aborted) {
@@ -1509,7 +1530,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         globalThis.location.assign(globalThis.location.pathname);
       })
       .catch((cause: unknown) => {
-        setInvitationStatus(cause instanceof Error ? cause.message : "Invitation acceptance failed");
+        setInvitationStatus(
+          cause instanceof Error ? cause.message : "Invitation acceptance failed",
+        );
       });
   }, [apiBase, invitationId, invitationToken]);
 
@@ -2179,7 +2202,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const updateFunnel = async () => {
-    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim())
+      return;
     const steps = currentFunnelSteps();
     if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
       setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
@@ -2188,11 +2212,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await apiFetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
-        method: "PUT",
-        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
-      });
+      const response = await apiFetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "PUT",
+          headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
+        },
+      );
       if (!response.ok) throw new Error("Update funnel API returned HTTP " + response.status);
       const saved = (await response.json()) as SavedFunnel;
       setSavedFunnels((current) => current.map((item) => (item.id === saved.id ? saved : item)));
@@ -2208,10 +2235,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await apiFetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
-        method: "DELETE",
-        headers: projectRequestHeaders,
-      });
+      const response = await apiFetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "DELETE",
+          headers: projectRequestHeaders,
+        },
+      );
       if (!response.ok) throw new Error("Delete funnel API returned HTTP " + response.status);
       setSavedFunnels((current) => current.filter((item) => item.id !== selectedSavedFunnelId));
       setSelectedSavedFunnelId("");
@@ -2914,7 +2944,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                 Sign in with your identity provider
               </a>
             </p>
-            <p>Project access is granted through organization membership. Project API keys remain available for integrations.</p>
+            <p>
+              Project access is granted through organization membership. Project API keys remain
+              available for integrations.
+            </p>
           </div>
         ) : analyticsLoading && !analytics ? (
           <p className="empty-state">Loading analytics…</p>
