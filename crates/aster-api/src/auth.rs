@@ -23,6 +23,12 @@ use tokio::sync::RwLock;
 use url::Url;
 use uuid::Uuid;
 
+fn origin_is_allowed(origin: &str, allowed_origins: &[String]) -> bool {
+    allowed_origins
+        .iter()
+        .any(|configured| configured.trim_end_matches('/') == origin)
+}
+
 /// Reject cross-origin state-changing requests carrying a browser session
 /// unless their Origin is explicitly configured. This complements SameSite=None
 /// cookies for dashboards hosted on a separate allowed origin.
@@ -54,11 +60,7 @@ pub(crate) async fn enforce_session_origin(
     }
 
     if let Some(origin) = request.headers().get(ORIGIN).and_then(|value| value.to_str().ok()) {
-        let allowed = state
-            .allowed_origins
-            .iter()
-            .any(|configured| configured.trim_end_matches('/') == origin);
-        if !allowed {
+        if !origin_is_allowed(origin, &state.allowed_origins) {
             return StatusCode::FORBIDDEN.into_response();
         }
     }
@@ -1116,6 +1118,18 @@ mod tests {
         ] {
             assert!(!safe_return_path(value));
         }
+    }
+
+    #[test]
+    fn session_mutation_origins_require_an_exact_allowlist_match() {
+        let allowed = vec![
+            "https://dashboard.example.test/".to_owned(),
+            "tauri://localhost".to_owned(),
+        ];
+        assert!(origin_is_allowed("https://dashboard.example.test", &allowed));
+        assert!(origin_is_allowed("tauri://localhost", &allowed));
+        assert!(!origin_is_allowed("https://dashboard.example.test.evil", &allowed));
+        assert!(!origin_is_allowed("null", &allowed));
     }
 
     #[test]
