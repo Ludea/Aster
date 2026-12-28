@@ -268,6 +268,7 @@ pub(crate) async fn import_historical_events(
         return Err(IngestError::Unauthorized);
     }
 
+    state.postgres.project_timezone(project_id).await?;
     validate_historical_batch(&batch.events)?;
 
     let records = batch
