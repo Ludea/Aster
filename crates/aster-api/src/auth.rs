@@ -2,11 +2,14 @@ use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::{
     extract::{Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header::{AUTHORIZATION, COOKIE, SET_COOKIE}},
+    http::{
+        HeaderMap, HeaderValue, StatusCode,
+        header::{AUTHORIZATION, COOKIE, SET_COOKIE},
+    },
     response::{IntoResponse, Redirect, Response},
 };
-use chrono::{Duration, Utc};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{Duration, Utc};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -363,7 +366,6 @@ fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-
 #[derive(Deserialize)]
 struct OidcCallbackQuery {
     code: Option<String>,
@@ -375,7 +377,8 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
         return (StatusCode::NOT_FOUND, "OIDC login is not configured").into_response();
     };
-    let request = match build_oidc_authorization_request(settings, &metadata.authorization_endpoint) {
+    let request = match build_oidc_authorization_request(settings, &metadata.authorization_endpoint)
+    {
         Ok(request) => request,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
@@ -394,7 +397,11 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
         tracing::error!("failed to persist OIDC login transaction");
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    let secure = if settings.redirect_uri.starts_with("https://") { "; Secure" } else { "" };
+    let secure = if settings.redirect_uri.starts_with("https://") {
+        "; Secure"
+    } else {
+        ""
+    };
     let cookie = format!("aster_oidc_state={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}", request.state);
     let mut response = Redirect::temporary(request.authorization_url.as_str()).into_response();
     match HeaderValue::from_str(&cookie) {
@@ -415,7 +422,11 @@ pub(crate) async fn oidc_callback(
         return StatusCode::NOT_FOUND.into_response();
     };
     if query.error.is_some() {
-        return (StatusCode::UNAUTHORIZED, "OIDC authentication was not completed").into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            "OIDC authentication was not completed",
+        )
+            .into_response();
     }
     let (Some(code), Some(state_value)) = (query.code, query.state) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -434,7 +445,9 @@ pub(crate) async fn oidc_callback(
         .await
     {
         Ok(Some(transaction)) => transaction,
-        Ok(None) => return (StatusCode::UNAUTHORIZED, "Invalid or expired OIDC state").into_response(),
+        Ok(None) => {
+            return (StatusCode::UNAUTHORIZED, "Invalid or expired OIDC state").into_response();
+        }
         Err(_) => {
             tracing::error!("failed to consume OIDC login transaction");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -450,7 +463,12 @@ pub(crate) async fn oidc_callback(
     )
     .await
     {
-        Ok(tokens) if tokens.token_type.eq_ignore_ascii_case("bearer") && !tokens.access_token.is_empty() => tokens,
+        Ok(tokens)
+            if tokens.token_type.eq_ignore_ascii_case("bearer")
+                && !tokens.access_token.is_empty() =>
+        {
+            tokens
+        }
         _ => {
             tracing::warn!("OIDC authorization-code exchange failed");
             return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
@@ -539,7 +557,11 @@ pub(crate) async fn oidc_logout(
         }
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    let clear_cookie = if state.oidc.as_ref().is_some_and(|settings| settings.redirect_uri.starts_with("https://")) {
+    let clear_cookie = if state
+        .oidc
+        .as_ref()
+        .is_some_and(|settings| settings.redirect_uri.starts_with("https://"))
+    {
         "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
     } else {
         "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
