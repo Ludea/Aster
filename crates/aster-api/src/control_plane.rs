@@ -131,7 +131,6 @@ fn authorize(headers: &HeaderMap, expected: &str) -> Result<(), ControlPlaneErro
     Ok(())
 }
 
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BootstrapOrganizationOwner {
@@ -147,7 +146,9 @@ pub async fn bootstrap_organization_owner(
     authorize(&headers, &state.admin_token)?;
     let email = input.email.trim();
     if email.is_empty() || email.len() > 320 || !email.contains('@') {
-        return Err(ControlPlaneError::Invalid("a valid owner email is required"));
+        return Err(ControlPlaneError::Invalid(
+            "a valid owner email is required",
+        ));
     }
     Ok(Json(
         state
