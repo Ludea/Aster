@@ -927,8 +927,10 @@ pub async fn create_api_key(
     )
     .await?;
     let scope = input.scope.as_deref().unwrap_or("ingest");
-    if !matches!(scope, "ingest" | "read") {
-        return Err(ControlPlaneError::Invalid("scope must be ingest or read"));
+    if !matches!(scope, "ingest" | "read" | "manage") {
+        return Err(ControlPlaneError::Invalid(
+            "scope must be ingest, read, or manage",
+        ));
     }
     let secret = generate_api_key();
     let key = state
