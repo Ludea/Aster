@@ -16,6 +16,24 @@ days. It sends the selected dates to all analytics endpoints.
 - The maximum range is 365 calendar days.
 - `from` must be on or before `to`.
 
+## Dimension filters
+
+All event-based analytics reports accept optional filters for device, browser,
+operating system, referrer source, UTM campaign, page path, hostname, country
+and region. Filters are combined with AND semantics. The `hostname` filter
+matches the exact hostname stored with the event; it is useful for separating
+traffic across subdomains of one project.
+
+Example:
+
+```http
+GET /api/v1/analytics/summary?from=2026-12-01&to=2026-12-27&hostname=shop.example.com
+Authorization: Bearer ast_live_...
+```
+
+The dashboard exposes the same filter and includes it in saved segments. An
+empty or omitted hostname leaves all project hostnames in the report.
+
 ## Summary
 
 ```http
