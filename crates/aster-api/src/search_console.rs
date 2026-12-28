@@ -115,7 +115,7 @@ fn validate_site_url(value: &str) -> Result<String, SearchConsoleError> {
     }
     if let Some(domain) = value.strip_prefix("sc-domain:") {
         if domain.is_empty()
-            || domain.contains(['/', ':', '?', '#', '@', ' '])
+            || domain.chars().any(|character| matches!(character, '/' | ':' | '?' | '#' | '@' | ' '))
             || Host::parse(domain).is_err()
         {
             return Err(SearchConsoleError::Invalid("site_url must be a valid sc-domain property or HTTP(S) URL-prefix property"));
@@ -211,14 +211,9 @@ pub async fn update_settings(
 ) -> Result<Json<Value>, SearchConsoleError> {
     authorize_admin(&headers, &state.admin_token)?;
     let site_url = validate_site_url(&input.site_url)?;
-    state
-        .postgres
-        .project_timezone(project_id)
-        .await
-        .map_err(|error| match error {
-            aster_storage::StorageError::Postgres(sqlx::Error::RowNotFound) => SearchConsoleError::NotFound,
-            other => SearchConsoleError::Storage(other),
-        })?;
+    if !state.postgres.project_exists(project_id).await? {
+        return Err(SearchConsoleError::NotFound);
+    }
     let site_url = state
         .postgres
         .set_project_search_console_site_url(project_id, &site_url)
