@@ -514,7 +514,13 @@ pub(crate) async fn oidc_callback(
     let mut response = Redirect::to("/").into_response();
     match HeaderValue::from_str(&cookie) {
         Ok(value) => {
-            response.headers_mut().insert(SET_COOKIE, value);
+            response.headers_mut().append(SET_COOKIE, value);
+            let clear_state = if settings.redirect_uri.starts_with("https://") {
+                "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+            } else {
+                "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+            };
+            response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_state));
             response
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -533,10 +539,12 @@ pub(crate) async fn oidc_logout(
         }
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response.headers_mut().insert(
-        SET_COOKIE,
-        HeaderValue::from_static("aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"),
-    );
+    let clear_cookie = if state.oidc.as_ref().is_some_and(|settings| settings.redirect_uri.starts_with("https://")) {
+        "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+    } else {
+        "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+    };
+    response.headers_mut().insert(SET_COOKIE, HeaderValue::from_static(clear_cookie));
     response
 }
 
@@ -725,6 +733,15 @@ mod tests {
             let endpoint = Url::parse(endpoint).unwrap();
             assert!(build_oidc_authorization_request(&settings, &endpoint).is_err());
         }
+    }
+
+    #[test]
+    fn session_token_digest_is_bound_to_the_server_secret() {
+        let first = session_token_digest("opaque-token", "01234567890123456789012345678901");
+        let second = session_token_digest("opaque-token", "abcdefghijklmnopqrstuvwxyz123456");
+        let third = session_token_digest("different-token", "01234567890123456789012345678901");
+        assert_ne!(first, second);
+        assert_ne!(first, third);
     }
 
     #[test]
