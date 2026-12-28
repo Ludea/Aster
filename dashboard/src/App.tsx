@@ -32,6 +32,16 @@ type SavedSegment = {
   updated_at: string;
 };
 
+type SavedFunnel = {
+  id: string;
+  project_id: string;
+  name: string;
+  steps: string[];
+  mode: "sequential" | "flexible" | "strict";
+  created_at: string;
+  updated_at: string;
+};
+
 type Health = {
   status: string;
   service: string;
@@ -759,6 +769,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [segmentName, setSegmentName] = useState("");
   const [segmentLoading, setSegmentLoading] = useState(false);
   const [segmentError, setSegmentError] = useState<string | null>(null);
+  const [savedFunnels, setSavedFunnels] = useState<SavedFunnel[]>([]);
+  const [selectedSavedFunnelId, setSelectedSavedFunnelId] = useState("");
+  const [savedFunnelName, setSavedFunnelName] = useState("");
+  const [savedFunnelLoading, setSavedFunnelLoading] = useState(false);
+  const [savedFunnelError, setSavedFunnelError] = useState<string | null>(null);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [draftFrom, setDraftFrom] = useState(() => {
     const today = new Date();
