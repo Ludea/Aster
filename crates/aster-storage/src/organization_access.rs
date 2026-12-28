@@ -120,7 +120,9 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+            "organization membership required",
+        ))?;
         if role != "owner" && role != "admin" {
             return Err(StorageError::OrganizationAccess("insufficient role to create projects"));
         }
@@ -182,7 +184,9 @@ impl PostgresStore {
         .await?
         .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
         if actor_role != "owner" && actor_role != "admin" {
-            return Err(StorageError::OrganizationAccess("insufficient role to list invitations"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to list invitations",
+            ));
         }
         Ok(sqlx::query_as::<_, OrganizationInvitation>(
             "SELECT id, organization_id, email, role, invited_by, status, expires_at, \
