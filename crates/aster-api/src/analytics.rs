@@ -1547,6 +1547,14 @@ pub(crate) async fn authenticate_project(
 }
 
 fn project_id_from_query(headers: &HeaderMap) -> Result<Uuid, AnalyticsError> {
+    if let Some(project_id) = headers
+        .get("x-aster-project-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<Uuid>().ok())
+    {
+        return Ok(project_id);
+    }
+
     let uri = headers
         .get("x-aster-request-uri")
         .and_then(|value| value.to_str().ok())
@@ -1562,7 +1570,7 @@ fn project_id_from_query(headers: &HeaderMap) -> Result<Uuid, AnalyticsError> {
                 .flatten()
         })
         .ok_or(AnalyticsError::Invalid(
-            "project_id query parameter is required for browser sessions",
+            "project_id is required for browser sessions",
         ))
 }
 
