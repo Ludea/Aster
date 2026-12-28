@@ -2107,8 +2107,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   </label>
                   <label>
                     Funnel type
-                    <select value={funnelMode} onChange={(event) => setFunnelMode(event.target.value as typeof funnelMode)}>
-                      <option value="sequential">Sequential — all steps, other activity allowed</option>
+                    <select
+                      value={funnelMode}
+                      onChange={(event) => setFunnelMode(event.target.value as typeof funnelMode)}
+                    >
+                      <option value="sequential">
+                        Sequential — all steps, other activity allowed
+                      </option>
                       <option value="flexible">Flexible — only first and last required</option>
                       <option value="strict">Strict — steps must be consecutive</option>
                     </select>

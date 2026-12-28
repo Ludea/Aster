@@ -754,7 +754,11 @@ pub async fn funnel(
         "sequential" => FunnelMode::Sequential,
         "flexible" => FunnelMode::Flexible,
         "strict" => FunnelMode::Strict,
-        _ => return Err(AnalyticsError::Invalid("funnel mode must be sequential, flexible or strict")),
+        _ => {
+            return Err(AnalyticsError::Invalid(
+                "funnel mode must be sequential, flexible or strict",
+            ));
+        }
     };
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
@@ -762,7 +766,9 @@ pub async fn funnel(
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
-    let names = ["step_0", "step_1", "step_2", "step_3", "step_4", "step_5", "step_6", "step_7"];
+    let names = [
+        "step_0", "step_1", "step_2", "step_3", "step_4", "step_5", "step_6", "step_7",
+    ];
     for (index, step) in steps.iter().enumerate() {
         parameters.push((names[index], *step));
     }
