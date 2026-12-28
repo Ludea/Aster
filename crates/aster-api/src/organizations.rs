@@ -60,7 +60,10 @@ impl IntoResponse for OrganizationApiError {
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "organization operation failed"),
             Self::Storage(error) => {
                 tracing::error!(%error, "organization operation failed");
-                (StatusCode::INTERNAL_SERVER_ERROR, "organization operation failed")
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "organization operation failed",
+                )
             }
         };
         (status, Json(serde_json::json!({"error": message}))).into_response()
@@ -114,10 +117,14 @@ pub async fn create_invitation(
     let actor = require_user(&state, &headers).await?;
     let email = input.email.trim().to_ascii_lowercase();
     if email.len() > 320 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') {
-        return Err(OrganizationApiError::Invalid("a valid email address is required"));
+        return Err(OrganizationApiError::Invalid(
+            "a valid email address is required",
+        ));
     }
     if !matches!(input.role.as_str(), "admin" | "editor" | "viewer") {
-        return Err(OrganizationApiError::Invalid("role must be admin, editor, or viewer"));
+        return Err(OrganizationApiError::Invalid(
+            "role must be admin, editor, or viewer",
+        ));
     }
 
     let (Some(api_key), Some(from), Some(oidc)) = (
@@ -143,8 +150,8 @@ pub async fn create_invitation(
         )
         .await?;
 
-    let mut invitation_url = Url::parse(&oidc.redirect_uri)
-        .map_err(|_| OrganizationApiError::Internal)?;
+    let mut invitation_url =
+        Url::parse(&oidc.redirect_uri).map_err(|_| OrganizationApiError::Internal)?;
     invitation_url.set_path("/");
     invitation_url.set_query(None);
     invitation_url.set_fragment(None);
