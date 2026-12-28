@@ -1,7 +1,9 @@
 //! PostgreSQL and ClickHouse storage adapters.
 
 mod organization_access;
-pub use organization_access::{OidcUser, OrganizationInvitation, OrganizationMembership};
+pub use organization_access::{
+    OidcLoginTransaction, OidcUser, OrganizationInvitation, OrganizationMembership, UserSession,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
