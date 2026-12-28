@@ -39,6 +39,7 @@ use control_plane::{
 };
 use geoip::GeoIpResolver;
 use ingestion::{AppState, import_historical_events, ingest_events};
+use search_console::{get_settings as get_search_console_settings, report as search_console_report, update_settings as update_search_console_settings};
 use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -126,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
             post(import_historical_events),
         )
         .route("/api/v1/analytics/settings", get(analytics_settings))
+        .route("/api/v1/analytics/search-console", get(search_console_report))
         .route("/api/v1/analytics/raw-events", get(raw_events))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
@@ -235,6 +237,10 @@ async fn main() -> anyhow::Result<()> {
             delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/search-console",
+            get(get_search_console_settings).put(update_search_console_settings),
+        )
         .route(
             "/api/v1/admin/projects/{project_id}/alerts",
             get(get_project_alert_settings).put(update_project_alert_settings),
