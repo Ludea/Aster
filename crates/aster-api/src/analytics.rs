@@ -2443,6 +2443,16 @@ mod tests {
     }
 
     #[test]
+    fn analytics_query_parameters_bind_the_project_timezone() {
+        let query = AnalyticsQuery {
+            timezone: Some("Europe/Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
+        assert_eq!(parameters[11], ("timezone", "Europe/Paris"));
+    }
+
+    #[test]
     fn query_parameter_report_reads_only_pageview_url_query_properties() {
         assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractRaw(properties, 'url_query')"));
         assert!(QUERY_PARAMETERS_QUERY.contains("JSONExtractKeysAndValuesRaw"));
