@@ -259,12 +259,48 @@ async fn access_token(state: &AppState) -> Result<String, SearchConsoleError> {
         })
 }
 
+async fn authorize_project_role(
+    state: &AppState,
+    headers: &HeaderMap,
+    project_id: Uuid,
+    write: bool,
+) -> Result<(), SearchConsoleError> {
+    if authorize_admin(headers, &state.admin_token).is_ok() {
+        return Ok(());
+    }
+
+    if let Some(token) = bearer_token(headers) {
+        let key = state
+            .postgres
+            .authenticate_api_key(token)
+            .await?
+            .ok_or(SearchConsoleError::Unauthorized)?;
+        if !write && key.scope == "read" && key.project_id == project_id {
+            return Ok(());
+        }
+        return Err(SearchConsoleError::Forbidden);
+    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
+        .await?
+        .ok_or(SearchConsoleError::Unauthorized)?;
+    let role = state
+        .postgres
+        .project_member_role(project_id, user_id)
+        .await?
+        .ok_or(SearchConsoleError::Forbidden)?;
+    if write && !matches!(role.as_str(), "owner" | "admin" | "editor") {
+        return Err(SearchConsoleError::Forbidden);
+    }
+    Ok(())
+}
+
 pub async fn get_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<Value>, SearchConsoleError> {
-    authorize_admin(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, false).await?;
     let site_url = state
         .postgres
         .project_search_console_site_url(project_id)
@@ -280,7 +316,7 @@ pub async fn update_settings(
     Path(project_id): Path<Uuid>,
     Json(input): Json<UpdateSearchConsoleSettings>,
 ) -> Result<Json<Value>, SearchConsoleError> {
-    authorize_admin(&headers, &state.admin_token)?;
+    authorize_project_role(&state, &headers, project_id, true).await?;
     let site_url = validate_site_url(&input.site_url)?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(SearchConsoleError::NotFound);
