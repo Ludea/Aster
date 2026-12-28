@@ -934,7 +934,6 @@ impl PostgresStore {
     }
 }
 
-
 #[cfg(test)]
 mod role_policy_tests {
     use super::{can_assign_member_role, can_invite, can_manage_member};
