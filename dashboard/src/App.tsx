@@ -1279,6 +1279,31 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     };
   }, [apiBase, projectApiKey, isSharedView]);
 
+  useEffect(() => {
+    if (!projectApiKey || isSharedView) return;
+    let active = true;
+    fetch(apiBase + "/api/v1/analytics/funnels", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Saved funnels API returned HTTP " + response.status);
+        return (await response.json()) as SavedFunnel[];
+      })
+      .then((funnels) => {
+        if (active) {
+          setSavedFunnels(funnels);
+          setSavedFunnelError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active)
+          setSavedFunnelError(cause instanceof Error ? cause.message : "Could not load saved funnels");
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, projectApiKey, isSharedView]);
+
   const applySavedSegment = (id: string) => {
     setSelectedSegmentId(id);
     const segment = savedSegments.find((item) => item.id === id);
