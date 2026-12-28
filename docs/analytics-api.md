@@ -336,3 +336,23 @@ Create one with `POST /api/v1/analytics/segments`, update it with
 `DELETE /api/v1/analytics/segments/{segment_id}`. Each segment stores the
 dashboard's device, browser, operating system, source, campaign, page, country
 and region filters. Mutations require a read-scoped project API key.
+
+
+## Additional automatically captured events
+
+The browser SDK can emit the following custom events, which are available through
+the top-events, goal-conversion and custom-property reports:
+
+- `Email Link: Click` and `Phone Link: Click` for `mailto:` and `tel:` links.
+  The link target is excluded by default; it is included only when the SDK's
+  `captureContactLinkTargets` option is enabled.
+- `Content: Impression` and `Content: Click` for selected blocks marked with
+  `data-content-name`. The `content` property contains the configured block
+  name. Impressions fire once per pageview after at least 50% visibility.
+- `Pretty URL: Click` for links marked with `data-aster-pretty-url`.
+- `404` when the not-found page calls the SDK's `notFound()` helper.
+
+These events use the standard event ingestion pipeline and require no ClickHouse
+schema migration. Configure matching project goals if you want them to appear
+as named conversion goals. Avoid putting personal data in content names or
+contact-link targets.
