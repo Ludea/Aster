@@ -430,7 +430,22 @@ pub(crate) struct OidcCallbackQuery {
     error: Option<String>,
 }
 
-pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) -> Response {
+#[derive(Deserialize)]
+pub(crate) struct OidcLoginQuery {
+    return_to: Option<String>,
+}
+
+fn safe_return_path(value: &str) -> bool {
+    value.starts_with('/')
+        && !value.starts_with("//")
+        && !value.contains('\\')
+        && !value.chars().any(char::is_control)
+}
+
+pub(crate) async fn oidc_login(
+    State(state): State<crate::ingestion::AppState>,
+    Query(query): Query<OidcLoginQuery>,
+) -> Response {
     let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return (StatusCode::NOT_FOUND, "OIDC login is not configured").into_response();
     };
@@ -463,13 +478,23 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
         "aster_oidc_state={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
         request.state
     );
+    let return_to = query
+        .return_to
+        .as_deref()
+        .filter(|value| safe_return_path(value))
+        .unwrap_or("/");
+    let return_cookie = format!(
+        "aster_return_to={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax{secure}",
+        URL_SAFE_NO_PAD.encode(return_to.as_bytes())
+    );
     let mut response = Redirect::temporary(request.authorization_url.as_str()).into_response();
-    match HeaderValue::from_str(&cookie) {
-        Ok(value) => {
-            response.headers_mut().insert(SET_COOKIE, value);
+    match (HeaderValue::from_str(&cookie), HeaderValue::from_str(&return_cookie)) {
+        (Ok(state_cookie), Ok(return_cookie)) => {
+            response.headers_mut().append(SET_COOKIE, state_cookie);
+            response.headers_mut().append(SET_COOKIE, return_cookie);
             response
         }
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
@@ -603,18 +628,33 @@ async fn oidc_callback_inner(
     let cookie = format!(
         "aster_session={session_token}; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax{secure}"
     );
-    let mut response = Redirect::to("/").into_response();
+    let return_to = cookies
+        .get("aster_return_to")
+        .and_then(|cookie| URL_SAFE_NO_PAD.decode(cookie.value()).ok())
+        .and_then(|value| String::from_utf8(value).ok())
+        .filter(|value| safe_return_path(value))
+        .unwrap_or_else(|| "/".to_owned());
+    let mut response = Redirect::to(&return_to).into_response();
     match HeaderValue::from_str(&cookie) {
         Ok(value) => {
             response.headers_mut().append(SET_COOKIE, value);
-            let clear_state = if settings.redirect_uri.starts_with("https://") {
-                "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+            let secure_suffix = if settings.redirect_uri.starts_with("https://") {
+                "; Secure"
             } else {
-                "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+                ""
             };
-            response
-                .headers_mut()
-                .append(SET_COOKIE, HeaderValue::from_static(clear_state));
+            let clear_state = format!(
+                "aster_oidc_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{secure_suffix}"
+            );
+            let clear_return = format!(
+                "aster_return_to=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{secure_suffix}"
+            );
+            if let Ok(value) = HeaderValue::from_str(&clear_state) {
+                response.headers_mut().append(SET_COOKIE, value);
+            }
+            if let Ok(value) = HeaderValue::from_str(&clear_return) {
+                response.headers_mut().append(SET_COOKIE, value);
+            }
             response
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
