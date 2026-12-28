@@ -478,6 +478,7 @@ struct FunnelStep {
     event_name: String,
     pathname: String,
     property_filters: String,
+    revenue_property: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -493,7 +494,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
         let current = index + 1;
         if index == 0 {
             sql.push_str(&format!(
-                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at, min(event_index) AS event_index, min(occurred_at) AS first_occurred_at FROM filtered_events WHERE event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) GROUP BY session_id)"
+                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at, min(event_index) AS event_index, min(occurred_at) AS first_occurred_at FROM filtered_events WHERE event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(properties, {{step_{index}_revenue:String}})) GROUP BY session_id)"
             ));
             continue;
         }
@@ -509,7 +510,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
@@ -802,6 +803,7 @@ pub async fn funnel(
                 event_name,
                 pathname,
                 property_filters: goal.property_filters.to_string(),
+                revenue_property: goal.revenue_property.clone().unwrap_or_default(),
             });
         } else {
             steps.push(FunnelStep {
@@ -809,6 +811,7 @@ pub async fn funnel(
                 event_name: raw_step.to_owned(),
                 pathname: String::new(),
                 property_filters: "{}".to_owned(),
+                revenue_property: String::new(),
             });
         }
     }
@@ -827,6 +830,10 @@ pub async fn funnel(
         parameters.push((
             format!("step_{index}_filters"),
             step.property_filters.clone(),
+        ));
+        parameters.push((
+            format!("step_{index}_revenue"),
+            step.revenue_property.clone(),
         ));
         parameters.push((format!("step_{index}_label"), step.label.clone()));
     }
