@@ -82,7 +82,7 @@ test("captures only explicitly allowlisted URL query parameters on pageviews", a
 
   try {
     const { client, requests } = createClient({
-      queryParams: ["campaign", "plan", "debug", "token", "long"],
+      queryParams: ["campaign", "plan", "debug", "long"],
       autoCapture: false,
     });
     client.pageview({ page_kind: "pricing" });
