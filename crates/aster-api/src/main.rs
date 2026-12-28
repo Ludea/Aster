@@ -35,7 +35,7 @@ use control_plane::{
     set_project_domain, update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
-use ingestion::{AppState, ingest_events};
+use ingestion::{AppState, import_historical_events, ingest_events};
 use ipnet::IpNet;
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -110,6 +110,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
+        .route(
+            "/api/v1/admin/projects/{project_id}/import-events",
+            post(import_historical_events),
+        )
         .route("/api/v1/analytics/settings", get(analytics_settings))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
