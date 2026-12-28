@@ -267,7 +267,6 @@ pub(crate) async fn exchange_oidc_code(
     form.append_pair("grant_type", "authorization_code")
         .append_pair("code", code)
         .append_pair("redirect_uri", &settings.redirect_uri)
-        .append_pair("client_id", &settings.client_id)
         .append_pair("code_verifier", code_verifier);
     http.post_oidc_form(
         &metadata.token_endpoint,
