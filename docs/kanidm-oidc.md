@@ -10,6 +10,9 @@ Create a dedicated confidential/basic OAuth2 client in Kanidm. Replace the examp
 host, client ID, URLs, and group with the values from your deployment.
 
 ```sh
+kanidm group create aster_users
+kanidm group add-members aster_users <username>
+
 kanidm system oauth2 create aster "Aster" https://aster.example.com
 kanidm system oauth2 add-redirect-url aster https://aster.example.com/api/v1/auth/oidc/callback
 kanidm system oauth2 update-scope-map aster aster_users openid email profile
