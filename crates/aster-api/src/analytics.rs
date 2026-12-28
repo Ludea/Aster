@@ -1318,6 +1318,14 @@ pub struct SavedSegmentRequest {
     filters: SavedSegmentFilters,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedFunnelRequest {
+    name: String,
+    steps: Vec<String>,
+    mode: Option<String>,
+}
+
 fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     let name = name.trim();
     if name.is_empty() || name.len() > 80 {
@@ -1327,6 +1335,68 @@ fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     }
     Ok(name)
 }
+fn validate_saved_funnel_name(name: &str) -> Result<&str, AnalyticsError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid(
+            "funnel name must contain 1 to 80 bytes",
+        ));
+    }
+    Ok(name)
+}
+
+fn validate_saved_funnel_steps(steps: &[String]) -> Result<(), AnalyticsError> {
+    if !(2..=8).contains(&steps.len())
+        || steps
+            .iter()
+            .any(|step| step.trim().is_empty() || step.len() > 100)
+    {
+        return Err(AnalyticsError::Invalid(
+            "saved funnel requires 2 to 8 non-empty steps of at most 100 bytes",
+        ));
+    }
+    for step in steps {
+        if let Some(raw_goal_id) = step.strip_prefix("goal:") {
+            Uuid::parse_str(raw_goal_id)
+                .map_err(|_| AnalyticsError::Invalid("goal steps must use goal:<uuid> syntax"))?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_saved_funnel_mode(mode: Option<&str>) -> Result<&str, AnalyticsError> {
+    match mode.unwrap_or("sequential") {
+        "sequential" | "flexible" | "strict" => Ok(mode.unwrap_or("sequential")),
+        _ => Err(AnalyticsError::Invalid(
+            "funnel mode must be sequential, flexible or strict",
+        )),
+    }
+}
+
+async fn validate_saved_funnel_goals(
+    state: &AppState,
+    project_id: Uuid,
+    steps: &[String],
+) -> Result<(), AnalyticsError> {
+    let goal_ids = steps
+        .iter()
+        .filter_map(|step| step.strip_prefix("goal:"))
+        .map(Uuid::parse_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| AnalyticsError::Invalid("goal steps must use goal:<uuid> syntax"))?;
+    if goal_ids.is_empty() {
+        return Ok(());
+    }
+    let goals = state.postgres.list_goals(project_id).await?;
+    if goal_ids
+        .iter()
+        .any(|goal_id| !goals.iter().any(|goal| goal.id == *goal_id))
+    {
+        return Err(AnalyticsError::NotFound("saved funnel goal not found"));
+    }
+    Ok(())
+}
+
 fn segment_filters_json(filters: SavedSegmentFilters) -> serde_json::Value {
     serde_json::json!({ "device": filters.device, "browser": filters.browser, "os": filters.os, "source": filters.source, "campaign": filters.campaign, "pathname": filters.pathname, "country": filters.country, "region": filters.region })
 }
@@ -1379,6 +1449,70 @@ pub async fn delete_saved_segment(
         .await?
     {
         return Err(AnalyticsError::NotFound("saved segment not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn saved_funnels(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::SavedFunnel>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    Ok(Json(state.postgres.list_saved_funnels(project_id).await?))
+}
+
+pub async fn create_saved_funnel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SavedFunnelRequest>,
+) -> Result<(StatusCode, Json<aster_storage::SavedFunnel>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_saved_funnel_name(&input.name)?;
+    validate_saved_funnel_steps(&input.steps)?;
+    validate_saved_funnel_goals(&state, project_id, &input.steps).await?;
+    let mode = validate_saved_funnel_mode(input.mode.as_deref())?;
+    let steps = serde_json::to_value(&input.steps)
+        .expect("serializing a vector of funnel steps cannot fail");
+    let funnel = state
+        .postgres
+        .create_saved_funnel(project_id, name, &steps, mode)
+        .await?;
+    Ok((StatusCode::CREATED, Json(funnel)))
+}
+
+pub async fn update_saved_funnel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(funnel_id): Path<Uuid>,
+    Json(input): Json<SavedFunnelRequest>,
+) -> Result<Json<aster_storage::SavedFunnel>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_saved_funnel_name(&input.name)?;
+    validate_saved_funnel_steps(&input.steps)?;
+    validate_saved_funnel_goals(&state, project_id, &input.steps).await?;
+    let mode = validate_saved_funnel_mode(input.mode.as_deref())?;
+    let steps = serde_json::to_value(&input.steps)
+        .expect("serializing a vector of funnel steps cannot fail");
+    let funnel = state
+        .postgres
+        .update_saved_funnel(project_id, funnel_id, name, &steps, mode)
+        .await?
+        .ok_or(AnalyticsError::NotFound("saved funnel not found"))?;
+    Ok(Json(funnel))
+}
+
+pub async fn delete_saved_funnel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(funnel_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .delete_saved_funnel(project_id, funnel_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("saved funnel not found"));
     }
     Ok(StatusCode::NO_CONTENT)
 }
