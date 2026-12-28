@@ -428,7 +428,9 @@ pub async fn get_project_alert_settings(
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
     authorize(&headers, &state.admin_token)?;
-    Ok(Json(state.postgres.project_alert_settings(project_id).await?))
+    Ok(Json(
+        state.postgres.project_alert_settings(project_id).await?,
+    ))
 }
 
 pub async fn update_project_alert_settings(
