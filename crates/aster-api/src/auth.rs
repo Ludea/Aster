@@ -1032,6 +1032,22 @@ mod tests {
     }
 
     #[test]
+    fn return_paths_cannot_redirect_away_from_aster() {
+        assert!(safe_return_path("/"));
+        assert!(safe_return_path("/?invitation_id=123&invitation_token=abc"));
+        assert!(safe_return_path("/dashboard/projects"));
+        for value in [
+            "https://evil.example/",
+            "//evil.example/",
+            "/\\\\evil.example/",
+            "/dashboard\\\\evil",
+            "/dashboard\\r\\nLocation: https://evil.example",
+        ] {
+            assert!(!safe_return_path(value));
+        }
+    }
+
+    #[test]
     fn session_token_digest_is_bound_to_the_server_secret() {
         let first = session_token_digest("opaque-token", "01234567890123456789012345678901");
         let second = session_token_digest("opaque-token", "abcdefghijklmnopqrstuvwxyz123456");
