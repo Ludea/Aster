@@ -14,6 +14,12 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    sync::OnceLock,
+    time::{Duration as StdDuration, Instant},
+};
+use tokio::sync::RwLock;
 use url::Url;
 use uuid::Uuid;
 
@@ -297,13 +303,45 @@ pub(crate) async fn exchange_oidc_code(
     .await
 }
 
-/// Fetch the provider's current signing keys from its discovered JWKS endpoint.
-#[allow(dead_code)] // Consumed by the callback once the route is enabled.
+const OIDC_JWKS_CACHE_TTL: StdDuration = StdDuration::from_secs(300);
+static OIDC_JWKS_CACHE: OnceLock<RwLock<HashMap<String, (Instant, serde_json::Value)>>> =
+    OnceLock::new();
+
+/// Fetch signing keys with a short-lived cache. A missing key identifier triggers
+/// one forced refresh in the callback, allowing provider key rotation without
+/// trusting a stale JWKS indefinitely.
 pub(crate) async fn fetch_oidc_jwks(
     metadata: &OidcProviderMetadata,
     http: &DomainVerifier,
 ) -> Result<serde_json::Value, StorageError> {
-    http.fetch_oidc_json(&metadata.jwks_uri).await
+    let cache = OIDC_JWKS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    let cache_key = metadata.jwks_uri.as_str().to_owned();
+    if let Some(document) = cache
+        .read()
+        .await
+        .get(&cache_key)
+        .filter(|(expires_at, _)| *expires_at > Instant::now())
+        .map(|(_, document)| document.clone())
+    {
+        return Ok(document);
+    }
+
+    let document = http.fetch_oidc_json(&metadata.jwks_uri).await?;
+    cache.write().await.insert(
+        cache_key,
+        (Instant::now() + OIDC_JWKS_CACHE_TTL, document.clone()),
+    );
+    Ok(document)
+}
+
+pub(crate) async fn refresh_oidc_jwks(
+    metadata: &OidcProviderMetadata,
+    http: &DomainVerifier,
+) -> Result<serde_json::Value, StorageError> {
+    if let Some(cache) = OIDC_JWKS_CACHE.get() {
+        cache.write().await.remove(metadata.jwks_uri.as_str());
+    }
+    fetch_oidc_jwks(metadata, http).await
 }
 
 /// Verify an ES256 ID token and its security-critical OIDC claims.
