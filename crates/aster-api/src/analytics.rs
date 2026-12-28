@@ -1147,6 +1147,7 @@ impl FunnelComparisonQuery {
             steps: self.steps.clone(),
             mode: self.mode.clone(),
             timezone: self.timezone.clone(),
+            granularity: None,
         }
     }
 }
