@@ -163,6 +163,57 @@ export class AsterClient {
     this.handleClick = (event) => {
       const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
       if (!target || target.closest?.("[data-aster-ignore]")) return;
+      const taggedElement = target.closest?.(
+        '[class*="plausible-event-name="], [class*="plausible-event-name--"]',
+      );
+      if (taggedElement) {
+        const classValue =
+          taggedElement.getAttribute?.("class") ||
+          (typeof taggedElement.className === "string" ? taggedElement.className : "");
+        const tokens = classValue.split(/\\s+/).filter(Boolean);
+        const nameToken = tokens.find((token) =>
+          token.startsWith("plausible-event-name=") ||
+          token.startsWith("plausible-event-name--"),
+        );
+        if (nameToken) {
+          const delimiter = nameToken.includes("=") ? "=" : "--";
+          const eventName = nameToken
+            .slice(nameToken.indexOf(delimiter) + delimiter.length)
+            .replace(/\\+/g, " ")
+            .trim();
+          if (eventName && utf8Length(eventName) <= 100) {
+            const properties = {};
+            for (const token of tokens) {
+              if (!token.startsWith("plausible-event-") || token === nameToken) continue;
+              const equals = token.indexOf("=");
+              const doubleDash = token.indexOf("--", "plausible-event-".length);
+              const splitAt = equals >= 0 ? equals : doubleDash;
+              if (splitAt < 0) continue;
+              const key = token.slice("plausible-event-".length, splitAt);
+              const value = token
+                .slice(splitAt + (equals >= 0 ? 1 : 2))
+                .replace(/\\+/g, " ");
+              if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || utf8Length(value) > 256) continue;
+              if (Object.keys(properties).length >= 30) break;
+              properties[key] = value;
+            }
+            const taggedAnchor = target.closest?.("a");
+            const taggedHref = taggedAnchor?.href || taggedAnchor?.getAttribute?.("href");
+            if (taggedHref) {
+              try {
+                const taggedUrl = new URL(taggedHref, globalThis.location?.href || "http://localhost");
+                if (taggedUrl.protocol === "http:" || taggedUrl.protocol === "https:") {
+                  properties.url = taggedUrl.origin + taggedUrl.pathname;
+                }
+              } catch {
+                // Ignore malformed link targets and still record the custom event.
+              }
+            }
+            this.capture(eventName, properties);
+          }
+        }
+      }
+
       const contentBlock = target.closest?.("[data-content-name]");
       const contentName = contentBlock?.getAttribute?.("data-content-name")?.trim();
       if (contentName && utf8Length(contentName) <= 256) {
