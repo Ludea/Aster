@@ -470,7 +470,15 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+
+#[derive(Debug, Clone)]
+struct FunnelStep {
+    label: String,
+    event_name: String,
+    pathname: String,
+    property_filters: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FunnelMode {
@@ -485,7 +493,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
         let current = index + 1;
         if index == 0 {
             sql.push_str(&format!(
-                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at, min(event_index) AS event_index, min(occurred_at) AS first_occurred_at FROM filtered_events WHERE event_name = {{step_{index}:String}} GROUP BY session_id)"
+                ", step_{current} AS (SELECT session_id, min(occurred_at) AS occurred_at, min(event_index) AS event_index, min(occurred_at) AS first_occurred_at FROM filtered_events WHERE event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) GROUP BY session_id)"
             ));
             continue;
         }
@@ -501,7 +509,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}:String}} AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
@@ -511,7 +519,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
         }
         let current = index + 1;
         sql.push_str(&format!(
-            "SELECT {current} AS step, {{step_{index}:String}} AS value, count() AS sessions, if((SELECT count() FROM step_1) = 0, 0, count() / (SELECT count() FROM step_1)) AS conversion_rate FROM step_{current}"
+            "SELECT {current} AS step, {{step_{index}_label:String}} AS value, count() AS sessions, if((SELECT count() FROM step_1) = 0, 0, count() / (SELECT count() FROM step_1)) AS conversion_rate FROM step_{current}"
         ));
     }
     sql.push_str(" ORDER BY step FORMAT JSONEachRow");
@@ -742,12 +750,14 @@ pub async fn funnel(
         .steps
         .as_deref()
         .ok_or(AnalyticsError::Invalid("steps is required"))?;
-    let steps = raw_steps.split(',').map(str::trim).collect::<Vec<_>>();
-    if !(2..=8).contains(&steps.len())
-        || steps.iter().any(|step| step.is_empty() || step.len() > 100)
+    let raw_steps = raw_steps.split(',').map(str::trim).collect::<Vec<_>>();
+    if !(2..=8).contains(&raw_steps.len())
+        || raw_steps
+            .iter()
+            .any(|step| step.is_empty() || step.len() > 100)
     {
         return Err(AnalyticsError::Invalid(
-            "funnel requires 2 to 8 non-empty event names of at most 100 bytes",
+            "funnel requires 2 to 8 non-empty event names or goal IDs of at most 100 bytes",
         ));
     }
     let mode = match query.mode.as_deref().unwrap_or("sequential") {
@@ -761,19 +771,76 @@ pub async fn funnel(
         }
     };
     let project_id = authenticate_project(&state, &headers).await?;
+    let goals = if raw_steps.iter().any(|step| step.starts_with("goal:")) {
+        state.postgres.list_goals(project_id).await?
+    } else {
+        Vec::new()
+    };
+
+    let mut steps = Vec::with_capacity(raw_steps.len());
+    for raw_step in raw_steps {
+        if let Some(raw_goal_id) = raw_step.strip_prefix("goal:") {
+            let goal_id = Uuid::parse_str(raw_goal_id)
+                .map_err(|_| AnalyticsError::Invalid("goal steps must use goal:<uuid> syntax"))?;
+            let goal = goals
+                .iter()
+                .find(|goal| goal.id == goal_id)
+                .ok_or(AnalyticsError::NotFound("funnel goal not found"))?;
+            let (event_name, pathname) = if goal.goal_type == "pageview" {
+                (
+                    "pageview".to_owned(),
+                    goal.pathname.clone().unwrap_or_default(),
+                )
+            } else {
+                (
+                    goal.event_name.clone().unwrap_or_default(),
+                    String::new(),
+                )
+            };
+            steps.push(FunnelStep {
+                label: goal.name.clone(),
+                event_name,
+                pathname,
+                property_filters: goal.property_filters.to_string(),
+            });
+        } else {
+            steps.push(FunnelStep {
+                label: raw_step.to_owned(),
+                event_name: raw_step.to_owned(),
+                pathname: String::new(),
+                property_filters: "{}".to_owned(),
+            });
+        }
+    }
+
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
-    let names = [
-        "step_0", "step_1", "step_2", "step_3", "step_4", "step_5", "step_6", "step_7",
-    ];
+    let mut parameters = query_parameters(&project_id, &from, &to, &query)
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect::<Vec<_>>();
     for (index, step) in steps.iter().enumerate() {
-        parameters.push((names[index], *step));
+        parameters.push((format!("step_{index}_event"), step.event_name.clone()));
+        parameters.push((format!("step_{index}_path"), step.pathname.clone()));
+        parameters.push((
+            format!("step_{index}_filters"),
+            step.property_filters.clone(),
+        ));
+        parameters.push((format!("step_{index}_label"), step.label.clone()));
     }
+    let parameter_refs = parameters
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect::<Vec<_>>();
     let sql = build_funnel_query(steps.len(), mode);
-    Ok(Json(state.clickhouse.query_json(&sql, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(&sql, &parameter_refs)
+            .await?,
+    ))
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
