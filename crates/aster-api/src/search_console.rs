@@ -105,25 +105,41 @@ async fn authenticate_project(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, SearchConsoleError> {
-    let token = bearer_token(headers).ok_or(SearchConsoleError::Unauthorized)?;
-    if token.starts_with("ast_share_") {
+    if let Some(token) = bearer_token(headers) {
+        if token.starts_with("ast_share_") {
+            return state
+                .postgres
+                .authenticate_share_link(token)
+                .await?
+                .ok_or(SearchConsoleError::Unauthorized);
+        }
+        if let Some(key) = state.postgres.authenticate_api_key(token).await? {
+            if key.scope != "read" {
+                return Err(SearchConsoleError::Forbidden);
+            }
+            return Ok(key.project_id);
+        }
         return state
             .postgres
             .authenticate_share_link(token)
             .await?
             .ok_or(SearchConsoleError::Unauthorized);
     }
-    if let Some(key) = state.postgres.authenticate_api_key(token).await? {
-        if key.scope != "read" {
-            return Err(SearchConsoleError::Forbidden);
-        }
-        return Ok(key.project_id);
-    }
+
+    let user_id = crate::auth::authenticated_user_id(state, headers)
+        .await?
+        .ok_or(SearchConsoleError::Unauthorized)?;
+    let project_id = headers
+        .get("x-aster-project-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<Uuid>().ok())
+        .ok_or(SearchConsoleError::Unauthorized)?;
     state
         .postgres
-        .authenticate_share_link(token)
+        .project_member_role(project_id, user_id)
         .await?
-        .ok_or(SearchConsoleError::Unauthorized)
+        .ok_or(SearchConsoleError::Forbidden)?;
+    Ok(project_id)
 }
 
 fn validate_site_url(value: &str) -> Result<String, SearchConsoleError> {
