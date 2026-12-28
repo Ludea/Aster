@@ -286,6 +286,45 @@ LIMIT 50
 FORMAT JSONEachRow
 "#;
 
+const CHANNELS_QUERY: &str = r#"
+SELECT
+    multiIf(
+        lowerUTF8(utm_medium) IN ('cpc', 'ppc', 'paidsearch', 'paid-search', 'paid_search', 'sem'), 'Paid Search',
+        lowerUTF8(utm_medium) IN ('paid_social', 'paid-social', 'paidsocial', 'social-paid'), 'Paid Social',
+        lowerUTF8(utm_medium) IN ('email', 'e-mail'), 'Email',
+        lowerUTF8(utm_medium) IN ('display', 'banner', 'cpm'), 'Display',
+        lowerUTF8(utm_medium) = 'affiliate', 'Affiliate',
+        multiSearchAny(lowerUTF8(referrer_source), ['chatgpt.com', 'openai.com', 'claude.ai', 'perplexity.ai', 'gemini.google.com', 'copilot.microsoft.com', 'poe.com', 'you.com']) > 0, 'AI Assistants',
+        lowerUTF8(utm_medium) IN ('social', 'organic_social', 'organic-social')
+            OR multiSearchAny(lowerUTF8(referrer_source), ['facebook.com', 'instagram.com', 'linkedin.com', 'reddit.com', 'tiktok.com', 'twitter.com', 'x.com', 'pinterest.com', 'youtube.com', 't.co']) > 0, 'Organic Social',
+        lowerUTF8(utm_medium) IN ('organic', 'seo')
+            OR multiSearchAny(lowerUTF8(referrer_source), ['google.', 'bing.', 'yahoo.', 'duckduckgo.', 'baidu.', 'yandex.', 'ecosia.', 'qwant.']) > 0, 'Organic Search',
+        utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '', 'Other Campaigns',
+        referrer_source != '', 'Referral',
+        'Direct / None'
+    ) AS value,
+    countIf(event_name = 'pageview') AS pageviews,
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND event_name = 'pageview'
+GROUP BY value
+ORDER BY pageviews DESC, value ASC
+LIMIT 20
+FORMAT JSONEachRow
+"#;
+
 const DEVICES_QUERY: &str = r#"
 SELECT
     device_type AS value,
@@ -1951,6 +1990,25 @@ pub async fn property_values(
     ))
 }
 
+pub async fn channels(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(CHANNELS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn campaigns(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1973,6 +2031,29 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channels_query_classifies_utm_and_referrer_sources() {
+        for channel in [
+            "Paid Search",
+            "Paid Social",
+            "Email",
+            "Display",
+            "Affiliate",
+            "AI Assistants",
+            "Organic Social",
+            "Organic Search",
+            "Other Campaigns",
+            "Referral",
+            "Direct / None",
+        ] {
+            assert!(CHANNELS_QUERY.contains(channel));
+        }
+        assert!(CHANNELS_QUERY.contains("GROUP BY value"));
+        assert!(CHANNELS_QUERY.contains("uniqCombined64If(distinct_id, event_name = 'pageview')"));
+        assert!(CHANNELS_QUERY.contains("{country:String}"));
+        assert!(CHANNELS_QUERY.contains("{region:String}"));
+    }
 
     #[test]
     fn journey_query_follows_pageview_order_and_geographic_filters() {
