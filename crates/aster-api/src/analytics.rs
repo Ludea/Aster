@@ -1601,6 +1601,9 @@ pub async fn settings(
 ) -> Result<Json<AnalyticsSettings>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
     let timezone = state.postgres.project_timezone(project_id).await?;
+    timezone
+        .parse::<Tz>()
+        .map_err(|_| AnalyticsError::Invalid("project timezone is not a valid IANA timezone"))?;
     Ok(Json(AnalyticsSettings { timezone }))
 }
 
