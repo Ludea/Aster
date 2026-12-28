@@ -1223,6 +1223,57 @@ impl DomainVerifier {
         Ok(serde_json::from_slice(&body)?)
     }
 
+    /// Exchange an authorization code using confidential-client HTTP Basic auth.
+    /// Responses are bounded and the entire request is subject to a timeout.
+    pub async fn post_oidc_form<T: DeserializeOwned>(
+        &self,
+        endpoint: &Url,
+        client_id: &str,
+        client_secret: &str,
+        form: &str,
+    ) -> Result<T, StorageError> {
+        if endpoint.scheme() != "https"
+            || endpoint.host_str().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err(StorageError::UnsafeOidcEndpoint);
+        }
+
+        let credentials = STANDARD.encode(format!("{client_id}:{client_secret}"));
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Basic {credentials}"))
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("accept", "application/json")
+            .body(Full::new(Bytes::from(form.to_owned())))?;
+        let (status, body) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let response = self.client.request(request).await?;
+            let status = response.status();
+            let mut response_body = response.into_body();
+            let mut body = Vec::new();
+            while let Some(frame) = response_body.frame().await {
+                let frame = frame?;
+                if let Ok(data) = frame.into_data() {
+                    if body.len() + data.len() > 1024 * 1024 {
+                        return Err(StorageError::OidcProviderResponseTooLarge);
+                    }
+                    body.extend_from_slice(&data);
+                }
+            }
+            Ok::<_, StorageError>((status, body))
+        })
+        .await
+        .map_err(|_| StorageError::OidcProviderTimeout)??;
+        if !status.is_success() {
+            return Err(StorageError::OidcProviderRejected {
+                status,
+                body: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
+            });
+        }
+        Ok(serde_json::from_slice(&body)?)
+    }
+
     /// Check a TXT record through Cloudflare's DNS-over-HTTPS JSON endpoint.
     pub async fn verify_txt_record(
         &self,
