@@ -1,0 +1,108 @@
+# Organization access control
+
+## Status
+
+This document defines the implementation contract for multi-user organization access.
+The current control plane is protected by a single `ASTER_ADMIN_TOKEN`; it does not
+yet authenticate human users. Organization roles must not be presented as enforced
+until the user-authentication layer and authorization checks are deployed together.
+
+## Goals
+
+- Allow an organization to be managed by multiple people.
+- Keep organization membership separate from project API keys.
+- Enforce authorization on the server for every organization and project operation.
+- Support invitations, role changes, revocation, and auditable membership changes.
+- Preserve existing single-operator deployments during migration.
+
+## Identity boundary
+
+Aster needs a stable authenticated principal before it can safely authorize a member.
+The principal must contain a verified, normalized email address and a stable subject
+identifier from the configured identity provider. Email alone is not a durable user ID:
+it can change, and an invitation must not grant access merely because a request supplies
+an email string.
+
+The first implementation should use OIDC Authorization Code flow with PKCE in the
+dashboard and validate issuer, audience, signature, expiry, nonce, and state in the API.
+Provider configuration must be explicit. Do not silently trust forwarded identity
+headers or accept an email claim without a verified-email assertion.
+
+## Roles
+
+| Role | Organization settings | Projects | Members | Billing |
+| --- | --- | --- | --- | --- |
+| Owner | Manage | Full access | Invite, change roles, remove | Manage |
+| Admin | Manage | Full access | Invite, change Editor/Viewer | View |
+| Editor | View | Read analytics and manage analytics configuration | None | None |
+| Viewer | View | Read analytics | None | None |
+
+There must be exactly one active Owner per organization. Ownership transfer is an
+explicit operation; deleting or suspending the last Owner is rejected. Admins cannot
+grant Owner, promote themselves, or remove an Owner.
+
+Project API keys remain machine credentials with their existing scopes. They must not
+be treated as human sessions and must never inherit organization membership implicitly.
+
+## Persistence model
+
+Introduce:
+
+- `users`: internal UUID, unique OIDC issuer/subject pair, verified email, timestamps.
+- `organization_memberships`: organization/user pair, role, inviter, timestamps.
+- `organization_invitations`: organization, normalized email, role, token digest,
+  inviter, expiry, accepted/revoked timestamps.
+- `organization_audit_log`: actor, organization, action, target, metadata, timestamp.
+
+Use foreign keys with deliberate delete behavior, unique constraints for one membership
+per user and one pending invitation per organization/email, and indexes for membership
+lookup by user and organization. Store only a cryptographic digest of invitation tokens.
+Tokens are single-use, high entropy, expire, and are returned only once at creation.
+
+## API contract
+
+All routes below require a validated human session, except invitation acceptance, which
+requires a single-use invitation token and a matching verified email identity.
+
+- `GET /api/v1/me`
+- `GET /api/v1/organizations/{organization_id}/members`
+- `POST /api/v1/organizations/{organization_id}/invitations`
+- `DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}`
+- `POST /api/v1/invitations/accept`
+- `PATCH /api/v1/organizations/{organization_id}/members/{user_id}`
+- `DELETE /api/v1/organizations/{organization_id}/members/{user_id}`
+- `POST /api/v1/organizations/{organization_id}/transfer-ownership`
+
+Authorization is checked inside the API handler/service layer, not in the dashboard.
+Every project-scoped handler resolves the project's organization and checks the caller's
+membership role. Unknown organizations and unauthorized organizations should not leak
+existence through distinguishable responses.
+
+## Migration and compatibility
+
+1. Add OIDC configuration and session validation without changing existing admin routes.
+2. Add user, membership, invitation, and audit tables.
+3. Add role checks to new organization routes and then to project administration routes.
+4. Provide an explicit bootstrap path that assigns the configured initial administrator
+   as Owner; never infer ownership from the first arbitrary request.
+5. Keep `/api/v1/admin/*` behind `ASTER_ADMIN_TOKEN` for service administration.
+6. Only after all human routes enforce membership should the dashboard switch from the
+   admin token to user sessions.
+
+## Security and test requirements
+
+- Reject unverified email claims, issuer/subject mismatches, expired sessions, and replayed
+  invitation tokens.
+- Test every role against every mutation and read boundary (including direct API calls).
+- Test last-Owner protection, ownership transfer, invitation expiry, revocation, duplicate
+  invitations, and concurrent acceptance.
+- Ensure audit records are written in the same database transaction as the mutation.
+- Never put bearer tokens, invitation secrets, or OIDC tokens in logs.
+- Do not expose admin credentials to browser code.
+
+## Rollout constraint
+
+This is a security-sensitive cross-cutting change. A schema-only migration or dashboard-only
+role selector is not a functioning access-control implementation. The feature is complete
+only when identity, persistence, API authorization, dashboard session handling, and tests
+are delivered together.
