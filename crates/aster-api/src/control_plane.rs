@@ -131,6 +131,32 @@ fn authorize(headers: &HeaderMap, expected: &str) -> Result<(), ControlPlaneErro
     Ok(())
 }
 
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BootstrapOrganizationOwner {
+    email: String,
+}
+
+pub async fn bootstrap_organization_owner(
+    State(state): State<AppState>,
+    Path(organization_id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(input): Json<BootstrapOrganizationOwner>,
+) -> Result<Json<aster_storage::OidcUser>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let email = input.email.trim();
+    if email.is_empty() || email.len() > 320 || !email.contains('@') {
+        return Err(ControlPlaneError::Invalid("a valid owner email is required"));
+    }
+    Ok(Json(
+        state
+            .postgres
+            .bootstrap_organization_owner(organization_id, email)
+            .await?,
+    ))
+}
+
 pub async fn list_organizations(
     State(state): State<AppState>,
     headers: HeaderMap,
