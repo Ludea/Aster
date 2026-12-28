@@ -3197,12 +3197,7 @@ mod tests {
     #[test]
     fn hourly_timeseries_skips_nonexistent_spring_forward_hour() {
         let date = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
-        let points = fill_hourly_timeseries(
-            Vec::new(),
-            date,
-            date,
-            chrono_tz::Europe::Paris,
-        );
+        let points = fill_hourly_timeseries(Vec::new(), date, date, chrono_tz::Europe::Paris);
 
         assert_eq!(points.len(), 23);
         assert_eq!(points[0].date, "2026-03-29T00:00:00+01:00");
@@ -3248,7 +3243,11 @@ mod tests {
         let to = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
         let points = fill_hourly_timeseries(
             vec![TimeSeriesPoint {
-                date: Utc.with_ymd_and_hms(2026, 12, 28, 1, 0, 0).unwrap().timestamp().to_string(),
+                date: Utc
+                    .with_ymd_and_hms(2026, 12, 28, 1, 0, 0)
+                    .unwrap()
+                    .timestamp()
+                    .to_string(),
                 pageviews: 3,
                 visitors: 2,
             }],
