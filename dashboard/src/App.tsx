@@ -1323,7 +1323,7 @@ function OrganizationAccessPanel({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     const [memberResponse, invitationResponse] = await Promise.all([
       apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/members`),
       apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/invitations`),
@@ -1333,23 +1333,19 @@ function OrganizationAccessPanel({
     }
     setMembers((await memberResponse.json()) as OrganizationMember[]);
     setInvitations((await invitationResponse.json()) as OrganizationInvitation[]);
-  }
+  }, [apiBase, organizationId]);
 
   useEffect(() => {
-    let active = true;
     void load().catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : "Unable to load members");
+      setError(cause instanceof Error ? cause.message : "Unable to load members");
     });
-    return () => {
-      active = false;
-    };
-  }, [apiBase, organizationId]);
+  }, [load]);
 
   async function perform(
     path: string,
     init: RequestInit,
     successMessage: string,
-  ) {
+  ): Promise<boolean> {
     setLoading(true);
     setError(null);
     setMessage(null);
@@ -1361,8 +1357,13 @@ function OrganizationAccessPanel({
       }
       setMessage(successMessage);
       await load();
+      if (path.endsWith("/transfer-ownership")) {
+        globalThis.location.assign(globalThis.location.pathname);
+      }
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Organization update failed");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -1386,7 +1387,9 @@ function OrganizationAccessPanel({
               body: JSON.stringify({ email: email.trim(), role: inviteRole }),
             },
             "Invitation sent",
-          ).then(() => setEmail(""));
+          ).then((sent) => {
+            if (sent) setEmail("");
+          });
         }}
       >
         <label>
@@ -1532,7 +1535,7 @@ function OrganizationOnboarding({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError(null);
