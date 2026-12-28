@@ -65,6 +65,89 @@ pub struct UserSession {
 }
 
 impl PostgresStore {
+    /// Create an organization and its first Owner atomically.
+    pub async fn create_organization_for_owner(
+        &self,
+        owner_user_id: Uuid,
+        name: &str,
+        slug: &str,
+    ) -> Result<crate::Organization, StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let organization = sqlx::query_as::<_, crate::Organization>(
+            "INSERT INTO organizations (name, slug) VALUES ($1, $2) \
+             RETURNING id, name, slug, created_at",
+        )
+        .bind(name)
+        .bind(slug)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_memberships (organization_id, user_id, role) \
+             VALUES ($1, $2, 'owner')",
+        )
+        .bind(organization.id)
+        .bind(owner_user_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) \
+             VALUES ($1, $2, 'organization.created', $3)",
+        )
+        .bind(organization.id)
+        .bind(owner_user_id)
+        .bind(json!({"slug": slug}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(organization)
+    }
+
+    /// Create a project only for an organization Owner or Admin.
+    pub async fn create_project_for_member(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+        name: &str,
+        platform: &str,
+        timezone: &str,
+    ) -> Result<crate::Project, StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships \
+             WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        if role != "owner" && role != "admin" {
+            return Err(StorageError::OrganizationAccess("insufficient role to create projects"));
+        }
+        let project = sqlx::query_as::<_, crate::Project>(
+            "INSERT INTO projects (organization_id, name, platform, timezone) \
+             VALUES ($1, $2, $3, $4) \
+             RETURNING id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at",
+        )
+        .bind(organization_id)
+        .bind(name)
+        .bind(platform)
+        .bind(timezone)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) \
+             VALUES ($1, $2, 'project.created', $3)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .bind(json!({"project_id": project.id, "name": name}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(project)
+    }
+
     /// Resolve the caller's organization role through a project. No project
     /// details are returned for non-members.
     pub async fn project_member_role(
