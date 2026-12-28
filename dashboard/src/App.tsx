@@ -157,6 +157,14 @@ type TopEvent = {
   visitors: number;
 };
 
+type ContentPerformanceMetric = {
+  content: string;
+  impressions: number;
+  clicks: number;
+  visitors: number;
+  ctr: number;
+};
+
 type CampaignMetric = {
   source: string;
   medium: string;
@@ -208,6 +216,7 @@ type AnalyticsData = {
   outboundLinks: TopEvent[];
   fileDownloads: TopEvent[];
   formSubmissions: TopEvent[];
+  contentPerformance: ContentPerformanceMetric[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
   channels: DimensionMetric[];
@@ -383,6 +392,41 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function ContentPerformanceReport({
+  items,
+  rangeLabel,
+}: {
+  items: ContentPerformanceMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Content performance</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.content}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.content}>
+                {item.content}
+              </span>
+              <span className="top-count">
+                {formatCount(item.impressions)} impressions · {formatCount(item.clicks)} clicks ·{" "}
+                {item.ctr.toFixed(1)}% CTR · {formatCount(item.visitors)} visitors
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No content activity for this period yet.</p>
       )}
     </section>
   );
@@ -1043,6 +1087,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`outbound-links${query}&limit=10`),
       getJson<TopEvent[]>(`file-downloads${query}&limit=10`),
       getJson<TopEvent[]>(`form-submissions${query}&limit=10`),
+      getJson<ContentPerformanceMetric[]>(`content-performance${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
       getJson<DimensionMetric[]>(`channels${query}`),
@@ -1072,6 +1117,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           outboundLinks,
           fileDownloads,
           formSubmissions,
+          contentPerformance,
           goals,
           campaigns,
           channels,
@@ -1100,6 +1146,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             outboundLinks,
             fileDownloads,
             formSubmissions,
+            contentPerformance,
             goals,
             campaigns,
             channels,
@@ -2386,6 +2433,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <InteractionReportList
                 title="Form submissions"
                 items={analytics.formSubmissions}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <ContentPerformanceReport
+                items={analytics.contentPerformance}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
