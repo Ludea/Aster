@@ -198,6 +198,8 @@ pub enum StorageError {
     HttpBody(#[from] hyper::Error),
     #[error("invalid ClickHouse endpoint URL: {0}")]
     Endpoint(#[from] url::ParseError),
+    #[error("unsafe Slack webhook URL")]
+    UnsafeWebhookUrl,
     #[error("invalid ClickHouse HTTP request: {0}")]
     HttpRequest(#[from] hyper::http::Error),
     #[error("event serialization failed: {0}")]
@@ -1011,7 +1013,7 @@ impl ClickHouseStore {
             || !endpoint.username().is_empty()
             || endpoint.password().is_some()
         {
-            return Err(StorageError::Endpoint(url::ParseError::InvalidUrl));
+            return Err(StorageError::UnsafeWebhookUrl);
         }
         let request = Request::post(endpoint.as_str())
             .header(CONTENT_TYPE, "application/json")
