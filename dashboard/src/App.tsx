@@ -1085,6 +1085,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     apiBase,
     projectApiKey,
     projectTimezone,
+    goalRevision,
     rangeDays,
     customRange?.from,
     customRange?.to,
