@@ -3309,7 +3309,7 @@ export default function Dashboard({
             )}
           </div>
         )}
-        {!hasProjectAccess ? (
+        {!hasProjectAccess && !sessionAuthenticated ? (
           <div className="analytics-notice">
             <strong>Sign in to Aster</strong>
             <p>
@@ -3326,7 +3326,7 @@ export default function Dashboard({
               available for integrations.
             </p>
           </div>
-        ) : analyticsLoading && !analytics ? (
+        ) : !hasProjectAccess ? null : analyticsLoading && !analytics ? (
           <p className="empty-state">Loading analytics…</p>
         ) : analyticsError ? (
           <p className="analytics-error" role="alert">
