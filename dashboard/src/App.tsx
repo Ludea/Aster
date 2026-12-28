@@ -613,6 +613,37 @@ function SearchConsoleReport({
           {loading ? "Loading…" : "Load Search Console"}
         </button>
       </div>
+      <form
+        className="filter-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(
+            `/api/v1/organizations/${organizationId}/projects`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
+            },
+            "Project created",
+          ).then((created) => {
+            if (created) globalThis.location.assign(globalThis.location.pathname);
+          });
+        }}
+      >
+        <label>
+          New project
+          <input
+            value={projectName}
+            required
+            maxLength={120}
+            onChange={(event) => setProjectName(event.target.value)}
+            placeholder="example.com"
+          />
+        </label>
+        <button type="submit" disabled={loading || !projectName.trim()}>
+          Create project
+        </button>
+      </form>
       {error && (
         <p className="analytics-error" role="alert">
           {error}
@@ -1317,6 +1348,7 @@ function OrganizationAccessPanel({
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
   const [email, setEmail] = useState("");
+  const [projectName, setProjectName] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "editor" | "viewer">("editor");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
