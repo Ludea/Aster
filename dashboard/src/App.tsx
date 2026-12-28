@@ -905,6 +905,70 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
 
+  const exportCsv = () => {
+    if (!analytics) return;
+    const rows: Record<string, unknown>[] = [
+      {
+        section: "metadata",
+        from: analyticsDateRange?.from ?? "",
+        to: analyticsDateRange?.to ?? "",
+        filters: JSON.stringify(filters),
+      },
+      ...Object.entries(analytics.summary).map(([metric, value]) => ({
+        section: "summary",
+        metric,
+        value,
+      })),
+    ];
+    const addRows = (section: string, items: unknown[]) => {
+      for (const item of items) {
+        if (typeof item === "object" && item !== null) {
+          rows.push({ section, ...(item as Record<string, unknown>) });
+        }
+      }
+    };
+    addRows("timeseries", analytics.timeseries);
+    addRows("pages", analytics.topPages);
+    addRows("referrers", analytics.topReferrers);
+    addRows("events", analytics.topEvents);
+    addRows("campaigns", analytics.campaigns);
+    addRows("goals", analytics.goals);
+    addRows("entry_pages", analytics.entryPages);
+    addRows("exit_pages", analytics.exitPages);
+    addRows("devices", analytics.devices);
+    addRows("browsers", analytics.browsers);
+    addRows("operating_systems", analytics.operatingSystems);
+    addRows("cities", analytics.cities);
+    addRows("regions", analytics.regions);
+    addRows("countries", analytics.countries);
+    addRows("properties", analytics.properties);
+
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    const escapeCell = (value: unknown) => {
+      const text =
+        value == null
+          ? ""
+          : typeof value === "string"
+            ? value
+            : typeof value === "number" || typeof value === "boolean"
+              ? value.toString()
+              : (JSON.stringify(value) ?? "");
+      const safeText = typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
+      return '"' + safeText.replaceAll('"', '""') + '"';
+    };
+    const csv = [
+      columns.map(escapeCell).join(","),
+      ...rows.map((row) => columns.map((column) => escapeCell(row[column])).join(",")),
+    ].join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `aster-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const runFunnel = async () => {
     if (!projectApiKey || !analyticsDateRange) return;
     const steps = funnelStepsInput
@@ -942,7 +1006,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <span className="brand-mark">✳</span>
           <span>aster</span>
         </div>
-        <span className="environment">PRODUCT ANALYTICS</span>
+        <div className="topbar-actions">
+          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
+            Export CSV
+          </button>
+          <span className="environment">PRODUCT ANALYTICS</span>
+        </div>
       </header>
       <section className="welcome">
         <p className="eyebrow">PRIVACY-FIRST ANALYTICS</p>
