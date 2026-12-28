@@ -613,37 +613,6 @@ function SearchConsoleReport({
           {loading ? "Loading…" : "Load Search Console"}
         </button>
       </div>
-      <form
-        className="filter-fields"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void perform(
-            `/api/v1/organizations/${organizationId}/projects`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
-            },
-            "Project created",
-          ).then((created) => {
-            if (created) globalThis.location.assign(globalThis.location.pathname);
-          });
-        }}
-      >
-        <label>
-          New project
-          <input
-            value={projectName}
-            required
-            maxLength={120}
-            onChange={(event) => setProjectName(event.target.value)}
-            placeholder="example.com"
-          />
-        </label>
-        <button type="submit" disabled={loading || !projectName.trim()}>
-          Create project
-        </button>
-      </form>
       {error && (
         <p className="analytics-error" role="alert">
           {error}
@@ -1447,6 +1416,37 @@ function OrganizationAccessPanel({
         </label>
         <button type="submit" disabled={loading || !email.trim()}>
           Send invitation
+        </button>
+      </form>
+      <form
+        className="filter-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(
+            `/api/v1/organizations/${organizationId}/projects`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
+            },
+            "Project created",
+          ).then((created) => {
+            if (created) globalThis.location.assign(globalThis.location.pathname);
+          });
+        }}
+      >
+        <label>
+          New project
+          <input
+            value={projectName}
+            required
+            maxLength={120}
+            onChange={(event) => setProjectName(event.target.value)}
+            placeholder="example.com"
+          />
+        </label>
+        <button type="submit" disabled={loading || !projectName.trim()}>
+          Create project
         </button>
       </form>
       {error && (
