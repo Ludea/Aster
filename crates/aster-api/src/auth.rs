@@ -1,4 +1,5 @@
 use aster_config::OidcSettings;
+use aster_storage::{DomainVerifier, StorageError};
 use axum::http::{HeaderMap, header::AUTHORIZATION};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
@@ -95,6 +96,19 @@ pub(crate) fn validate_oidc_provider_metadata(
     }
 
     Ok(())
+}
+
+/// Retrieve and validate provider metadata before constructing an authorization URL.
+pub(crate) async fn discover_oidc_provider(
+    settings: &OidcSettings,
+    http: &DomainVerifier,
+) -> Result<OidcProviderMetadata, StorageError> {
+    let discovery_url = oidc_discovery_url(settings)
+        .map_err(StorageError::OrganizationAccess)?;
+    let metadata = http.fetch_oidc_json(&discovery_url).await?;
+    validate_oidc_provider_metadata(settings, &metadata)
+        .map_err(StorageError::OrganizationAccess)?;
+    Ok(metadata)
 }
 
 /// Build an OIDC Authorization Code + PKCE request.
