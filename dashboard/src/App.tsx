@@ -743,6 +743,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
   const [funnelMode, setFunnelMode] = useState<"sequential" | "flexible" | "strict">("sequential");
+  const [selectedFunnelGoalId, setSelectedFunnelGoalId] = useState("");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
   const [funnelLoading, setFunnelLoading] = useState(false);
@@ -1196,6 +1197,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     link.download = `aster-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const appendFunnelGoal = () => {
+    if (!selectedFunnelGoalId) return;
+    setFunnelStepsInput((current) =>
+      current.trim() ? `${current.trim()},goal:${selectedFunnelGoalId}` : `goal:${selectedFunnelGoalId}`,
+    );
   };
 
   const runFunnel = async () => {
@@ -2126,6 +2134,23 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                       <option value="strict">Strict — steps must be consecutive</option>
                     </select>
                   </label>
+                  <label>
+                    Add configured goal
+                    <select
+                      value={selectedFunnelGoalId}
+                      onChange={(event) => setSelectedFunnelGoalId(event.target.value)}
+                    >
+                      <option value="">Select a goal</option>
+                      {(analytics?.goals ?? []).map((goal) => (
+                        <option key={goal.id} value={goal.id}>
+                          {goal.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" onClick={appendFunnelGoal} disabled={!selectedFunnelGoalId}>
+                    Add goal step
+                  </button>
                   <button type="button" onClick={() => void runFunnel()} disabled={funnelLoading}>
                     {funnelLoading ? "Loading…" : "Run funnel"}
                   </button>
