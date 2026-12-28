@@ -83,6 +83,7 @@ export class AsterClient {
     onError = () => {},
     autoCapture = true,
     searchParams = [],
+    captureContactLinkTargets = false,
   } = {}) {
     if (typeof apiKey !== "string" || apiKey.trim() === "") {
       throw new TypeError("apiKey is required");
@@ -98,6 +99,9 @@ export class AsterClient {
     }
     if (typeof contextProvider !== "function") {
       throw new TypeError("contextProvider must be a function");
+    }
+    if (typeof captureContactLinkTargets !== "boolean") {
+      throw new TypeError("captureContactLinkTargets must be a boolean");
     }
     if (typeof autoCapture !== "boolean") {
       throw new TypeError("autoCapture must be a boolean");
@@ -137,6 +141,9 @@ export class AsterClient {
     this.onError = onError;
     this.autoCapture = autoCapture;
     this.searchParams = [...new Set(searchParams.map((parameter) => parameter.trim()))];
+    this.captureContactLinkTargets = captureContactLinkTargets;
+    this.contentObserver = null;
+    this.contentImpressions = new WeakSet();
     this.pageviewActive = false;
     this.scrollDepths = new Set();
     this.queue = [];
@@ -156,20 +163,92 @@ export class AsterClient {
     this.handleClick = (event) => {
       const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
       if (!target || target.closest?.("[data-aster-ignore]")) return;
+      const taggedElement = target.closest?.(
+        '[class*="plausible-event-name="], [class*="plausible-event-name--"]',
+      );
+      if (taggedElement) {
+        const classValue =
+          taggedElement.getAttribute?.("class") ||
+          (typeof taggedElement.className === "string" ? taggedElement.className : "");
+        const tokens = classValue.split(/\s+/).filter(Boolean);
+        const nameToken = tokens.find((token) =>
+          token.startsWith("plausible-event-name=") ||
+          token.startsWith("plausible-event-name--"),
+        );
+        if (nameToken) {
+          const delimiter = nameToken.includes("=") ? "=" : "--";
+          const eventName = nameToken
+            .slice(nameToken.indexOf(delimiter) + delimiter.length)
+            .replace(/\+/g, " ")
+            .trim();
+          if (eventName && utf8Length(eventName) <= 100) {
+            const properties = {};
+            for (const token of tokens) {
+              if (!token.startsWith("plausible-event-") || token === nameToken) continue;
+              const equals = token.indexOf("=");
+              const doubleDash = token.indexOf("--", "plausible-event-".length);
+              const splitAt = equals >= 0 ? equals : doubleDash;
+              if (splitAt < 0) continue;
+              const key = token.slice("plausible-event-".length, splitAt);
+              const value = token
+                .slice(splitAt + (equals >= 0 ? 1 : 2))
+                .replace(/\+/g, " ");
+              if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || utf8Length(value) > 256) continue;
+              if (Object.keys(properties).length >= 30) break;
+              properties[key] = value;
+            }
+            const taggedAnchor = target.closest?.("a");
+            const taggedHref = taggedAnchor?.href || taggedAnchor?.getAttribute?.("href");
+            if (taggedHref) {
+              try {
+                const taggedUrl = new URL(taggedHref, globalThis.location?.href || "http://localhost");
+                if (taggedUrl.protocol === "http:" || taggedUrl.protocol === "https:") {
+                  properties.url = taggedUrl.origin + taggedUrl.pathname;
+                }
+              } catch {
+                // Ignore malformed link targets and still record the custom event.
+              }
+            }
+            this.capture(eventName, properties);
+          }
+        }
+      }
+
+      const contentBlock = target.closest?.("[data-content-name]");
+      const contentName = contentBlock?.getAttribute?.("data-content-name")?.trim();
+      if (contentName && utf8Length(contentName) <= 256) {
+        this.capture("Content: Click", { content: contentName });
+      }
+
       const anchor = target.closest?.("a");
       if (!anchor) return;
 
       const href = anchor.href || anchor.getAttribute?.("href");
       if (!href) return;
+      const normalizedHref = String(href).trim();
+      const scheme = normalizedHref.slice(0, normalizedHref.indexOf(":")).toLowerCase();
+      if (scheme === "mailto" || scheme === "tel") {
+        const eventName = scheme === "mailto" ? "Email Link: Click" : "Phone Link: Click";
+        const properties = { link_type: scheme };
+        if (this.captureContactLinkTargets) properties.url = normalizedHref.slice(scheme.length + 1);
+        this.capture(eventName, properties);
+        return;
+      }
+
       let url;
       try {
-        url = new URL(href, globalThis.location?.href || "http://localhost");
+        url = new URL(normalizedHref, globalThis.location?.href || "http://localhost");
       } catch {
         return;
       }
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
       const safeUrl = url.origin + url.pathname;
+      if (anchor.hasAttribute?.("data-aster-pretty-url")) {
+        this.capture("Pretty URL: Click", { url: safeUrl });
+        return;
+      }
+
       const fileName = url.pathname.split("/").filter(Boolean).pop() || "";
       if (anchor.hasAttribute?.("download") || DOWNLOAD_EXTENSION.test(url.pathname)) {
         this.capture("File Download", {
@@ -245,6 +324,32 @@ export class AsterClient {
     }
   }
 
+  observeContentBlocks() {
+    this.contentObserver?.disconnect();
+    this.contentObserver = null;
+    this.contentImpressions = new WeakSet();
+    const document = globalThis.document;
+    const Observer = globalThis.IntersectionObserver;
+    if (!this.autoCapture || typeof Observer !== "function" || !document?.querySelectorAll) return;
+
+    const blocks = document.querySelectorAll("[data-content-name]");
+    if (!blocks.length) return;
+    this.contentObserver = new Observer((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5) continue;
+        const block = entry.target;
+        if (this.contentImpressions.has(block)) continue;
+        this.contentImpressions.add(block);
+        const name = block.getAttribute?.("data-content-name")?.trim();
+        if (name && utf8Length(name) <= 256) {
+          this.capture("Content: Impression", { content: name });
+        }
+        this.contentObserver?.unobserve(block);
+      }
+    }, { threshold: 0.5 });
+    for (const block of blocks) this.contentObserver.observe(block);
+  }
+
   track(eventName, properties = {}) {
     if (this.destroyed) {
       throw new Error("Aster client has been destroyed");
@@ -308,6 +413,7 @@ export class AsterClient {
     this.pageviewActive = true;
     this.scrollDepths.clear();
     const eventId = this.track("pageview", properties);
+    if (this.autoCapture) this.observeContentBlocks();
     if (this.autoCapture && this.searchParams.length > 0) {
       const search = new URLSearchParams(globalThis.location?.search || "");
       for (const parameter of this.searchParams) {
@@ -321,6 +427,10 @@ export class AsterClient {
       }
     }
     return eventId;
+  }
+
+  notFound(properties = {}) {
+    return this.track("404", properties);
   }
 
   async flush() {
@@ -393,6 +503,8 @@ export class AsterClient {
       "visibilitychange",
       this.handleVisibilityChange,
     );
+    this.contentObserver?.disconnect();
+    this.contentObserver = null;
     if (this.autoCapture) {
       globalThis.document?.removeEventListener?.("click", this.handleClick, true);
       globalThis.document?.removeEventListener?.("submit", this.handleFormSubmit, true);

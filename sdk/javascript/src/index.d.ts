@@ -34,6 +34,8 @@ export interface AsterOptions {
   autoCapture?: boolean;
   /** URL query parameter names to capture as Site Search events. Opt-in; search terms may contain personal data. */
   searchParams?: string[];
+  /** Include mail addresses and phone numbers in contact-link event properties. Disabled by default to avoid collecting personal data. */
+  captureContactLinkTargets?: boolean;
   /** Receives errors from automatic background flushes. */
   onError?: (error: unknown) => void;
 }
@@ -44,6 +46,8 @@ export declare class AsterClient {
   readonly sessionId: string;
   track(eventName: string, properties?: EventProperties): string;
   pageview(properties?: EventProperties): string;
+  /** Record a visit to a not-found page using the `404` event name. */
+  notFound(properties?: EventProperties): string;
   flush(): Promise<void>;
   destroy(options?: { flush?: boolean }): Promise<void>;
 }
