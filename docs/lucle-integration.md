@@ -19,7 +19,30 @@ The development remote entry is `http://localhost:5174/remoteEntry.js`. The expo
 
 For production, run `vp build` in `dashboard` and publish the complete `dashboard/dist` directory. Set `ASTER_DASHBOARD_BASE` to the public base path before building if the remote is served below a path prefix.
 
-The remote accepts optional `apiBaseUrl` and `analyticsKey` props. `analyticsKey` must be a read-scoped project API key created through the control plane; never pass `ASTER_ADMIN_TOKEN` to the browser. If `apiBaseUrl` is omitted, the remote uses `VITE_ASTER_API_BASE_URL` at build time or same-origin routes. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
+The remote accepts optional `apiBaseUrl` and `analyticsKey` props for a single site. For a multi-site host, pass a `sites` array; each entry has a stable `id`, display `name`, a read-scoped `analyticsKey`, and an optional per-site `apiBaseUrl`. The dashboard displays a site selector and reloads all reports using the selected site's credentials. The host must obtain these read-only credentials through its own authenticated server-side flow. Never expose `ASTER_ADMIN_TOKEN` in the browser or use one site's key for another site.
+
+Example:
+
+```tsx
+<AsterDashboard
+  sites={[
+    {
+      id: "marketing",
+      name: "Marketing website",
+      apiBaseUrl: "https://analytics.example.com",
+      analyticsKey: marketingReadKey,
+    },
+    {
+      id: "docs",
+      name: "Documentation",
+      apiBaseUrl: "https://analytics.example.com",
+      analyticsKey: docsReadKey,
+    },
+  ]}
+/>
+```
+
+When `sites` is omitted, the original single-site props and build-time environment variables continue to work. A share-link URL remains bound to its original site context and does not display the site selector. Copy `dashboard/.env.example` to `dashboard/.env.local` to configure the standalone remote.
 
 ## Lucle host configuration
 
