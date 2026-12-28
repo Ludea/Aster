@@ -195,6 +195,18 @@ Include a `property_filters` object in the request, for example:
 Property names must be 1–128 bytes. Values must be non-empty strings of at most
 256 bytes, numbers or booleans. Null, arrays and objects are rejected.
 
+
+## Raw event export
+
+`GET /api/v1/analytics/raw-events` returns the underlying event records for the authenticated project. It uses the standard inclusive date range and report filters (device, browser, OS, source, campaign, pathname, country and region). The response includes event identifiers and timestamps, visitor/session identifiers, page/referrer fields, custom properties and UTM attribution. It does not expose internal ingestion timestamps, client IP addresses or raw user-agent strings.
+
+The endpoint is read-only and accepts the same project read key or read-only shared-dashboard token as other analytics reports. Results are ordered newest first, with event ID as a deterministic tie-breaker. Use `export_limit` (1–1000, default 500) and `export_offset` (0–100000, default 0) to page through results. The standard date-range limit of 365 days applies.
+
+```http
+GET /api/v1/analytics/raw-events?from=2026-12-01&to=2026-12-27&export_limit=500&export_offset=0
+Authorization: Bearer ast_live_...
+```
+
 ## Counting and errors
 
 Unique visitor and session metrics use ClickHouse's `uniqCombined64`
