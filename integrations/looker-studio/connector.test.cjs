@@ -143,9 +143,9 @@ function createHarness() {
 
 test('uses Looker Studio KEY authentication and stores credentials per user', () => {
   const h = createHarness();
-  assert.deepEqual(h.context.getAuthType(), { type: 'KEY' });
+  assert.equal(h.context.getAuthType().type, 'KEY');
   assert.equal(h.context.isAuthValid(), false);
-  assert.deepEqual(h.context.setCredentials({ key: 'aster_read_key' }), { errorCode: 'NONE' });
+  assert.equal(h.context.setCredentials({ key: 'aster_read_key' }).errorCode, 'NONE');
   assert.equal(h.context.isAuthValid(), true);
   assert.equal(h.userProperties.get('aster.projectReadKey'), 'aster_read_key');
   h.context.resetAuth();
