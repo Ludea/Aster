@@ -614,3 +614,35 @@
   padding: 9px 10px;
   font: inherit;
 }
+
+
+.aster-dashboard .topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.aster-dashboard .export-button {
+  min-height: 34px;
+  padding: 8px 12px;
+  border: 1px solid #34414d;
+  border-radius: 4px;
+  color: #dce5ec;
+  background: #1b2631;
+  font-size: 11px;
+}
+.aster-dashboard .export-button:hover:not(:disabled) {
+  border-color: #80e0bd;
+  color: #80e0bd;
+}
+.aster-dashboard .export-button:focus-visible {
+  outline: 2px solid #80e0bd;
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .aster-dashboard .topbar-actions {
+    gap: 6px;
+  }
+  .aster-dashboard .environment {
+    display: none;
+  }
+}
