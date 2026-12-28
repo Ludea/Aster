@@ -156,6 +156,7 @@ pub(crate) fn build_oidc_authorization_request(
 }
 
 
+#[allow(dead_code)] // Consumed by the callback once the route is enabled.
 #[derive(Deserialize)]
 pub(crate) struct OidcTokenResponse {
     pub access_token: String,
@@ -179,7 +180,6 @@ struct OidcJwk {
     y: Option<String>,
     kid: Option<String>,
     alg: Option<String>,
-    use_: Option<String>,
     #[serde(rename = "use")]
     key_use: Option<String>,
 }
@@ -219,6 +219,7 @@ pub(crate) struct OidcIdTokenClaims {
 
 /// Exchange the authorization code at the discovered token endpoint.
 /// Kanidm confidential clients authenticate with HTTP Basic; PKCE remains mandatory.
+#[allow(dead_code)] // Consumed by the callback once the route is enabled.
 pub(crate) async fn exchange_oidc_code(
     settings: &OidcSettings,
     metadata: &OidcProviderMetadata,
@@ -242,6 +243,7 @@ pub(crate) async fn exchange_oidc_code(
 }
 
 /// Fetch the provider's current signing keys from its discovered JWKS endpoint.
+#[allow(dead_code)] // Consumed by the callback once the route is enabled.
 pub(crate) async fn fetch_oidc_jwks(
     metadata: &OidcProviderMetadata,
     http: &DomainVerifier,
@@ -251,6 +253,7 @@ pub(crate) async fn fetch_oidc_jwks(
 
 /// Verify an ES256 ID token and its security-critical OIDC claims.
 /// Only P-256 signing keys are accepted; no algorithm or key-type fallback is attempted.
+#[allow(dead_code)] // Consumed by the callback once the route is enabled.
 pub(crate) fn verify_oidc_id_token(
     id_token: &str,
     settings: &OidcSettings,
@@ -332,10 +335,10 @@ pub(crate) fn verify_oidc_id_token(
     if !claims.aud.contains(&settings.client_id) {
         return Err("ID token audience mismatch");
     }
-    if claims.aud.is_multiple() && claims.azp.as_deref() != Some(&settings.client_id) {
+    if claims.aud.is_multiple() && claims.azp.as_deref() != Some(settings.client_id.as_str()) {
         return Err("ID token authorized party mismatch");
     }
-    if claims.azp.as_deref().is_some_and(|azp| azp != settings.client_id) {
+    if claims.azp.as_deref().is_some_and(|azp| azp != settings.client_id.as_str()) {
         return Err("ID token authorized party mismatch");
     }
     if claims.exp <= now_unix || claims.iat > now_unix + 60 {
