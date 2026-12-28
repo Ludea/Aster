@@ -384,6 +384,41 @@ pub async fn create_project(
     Ok((StatusCode::CREATED, Json(project)))
 }
 
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateProjectTimezone {
+    timezone: String,
+}
+
+pub async fn update_project_timezone(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
+    Json(input): Json<UpdateProjectTimezone>,
+) -> Result<Json<aster_storage::Project>, OrganizationApiError> {
+    let user_id = require_user(&state, &headers).await?;
+    if input.timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(OrganizationApiError::Invalid(
+            "timezone must be a valid IANA timezone",
+        ));
+    }
+    let role = state
+        .postgres
+        .project_member_role(project_id, user_id)
+        .await?
+        .ok_or(OrganizationApiError::Forbidden)?;
+    if !matches!(role.as_str(), "owner" | "admin" | "editor") {
+        return Err(OrganizationApiError::Forbidden);
+    }
+    let project = state
+        .postgres
+        .update_project_timezone(project_id, &input.timezone)
+        .await?
+        .ok_or(OrganizationApiError::Forbidden)?;
+    Ok(Json(project))
+}
+
 fn escape_html(value: &str) -> String {
     value
         .replace('&', "&amp;")
