@@ -6,7 +6,7 @@ mod ingestion;
 
 use analytics::{
     browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, funnel, goals, journeys,
-    operating_systems, properties, property_values, realtime, regions, scroll_depth, summary, timeseries,
+    operating_systems, properties, property_values, realtime, regions, scroll_depth, site_search, summary, timeseries,
     top_events, top_pages, top_referrers,
 };
 use anyhow::Context;
@@ -122,6 +122,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/regions", get(regions))
         .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
+        .route("/api/v1/analytics/site-search", get(site_search))
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
