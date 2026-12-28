@@ -2340,11 +2340,8 @@ mod tests {
         assert!(validate_saved_funnel_name(&"x".repeat(81)).is_err());
         assert!(validate_saved_funnel_steps(&["pageview".to_owned()]).is_err());
         assert!(
-            validate_saved_funnel_steps(&[
-                "pageview".to_owned(),
-                "goal:not-a-uuid".to_owned()
-            ])
-            .is_err()
+            validate_saved_funnel_steps(&["pageview".to_owned(), "goal:not-a-uuid".to_owned()])
+                .is_err()
         );
         assert!(validate_saved_funnel_mode(Some("unordered")).is_err());
     }

@@ -1266,7 +1266,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   };
 
   const currentFunnelSteps = () =>
-    funnelStepsInput.split(",").map((step) => step.trim()).filter(Boolean);
+    funnelStepsInput
+      .split(",")
+      .map((step) => step.trim())
+      .filter(Boolean);
 
   const saveFunnel = async () => {
     if (!projectApiKey || isSharedView || !savedFunnelName.trim()) return;
@@ -1307,19 +1310,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await fetch(
-        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
-        {
-          method: "PUT",
-          headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
-          body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
-        },
-      );
+      const response = await fetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
+      });
       if (!response.ok) throw new Error("Update funnel API returned HTTP " + response.status);
       const saved = (await response.json()) as SavedFunnel;
-      setSavedFunnels((current) =>
-        current.map((item) => (item.id === saved.id ? saved : item)),
-      );
+      setSavedFunnels((current) => current.map((item) => (item.id === saved.id ? saved : item)));
     } catch (cause) {
       setSavedFunnelError(cause instanceof Error ? cause.message : "Could not update funnel");
     } finally {
@@ -1332,17 +1330,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
-      const response = await fetch(
-        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
-        {
-          method: "DELETE",
-          headers: { Authorization: "Bearer " + projectApiKey },
-        },
-      );
+      const response = await fetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
       if (!response.ok) throw new Error("Delete funnel API returned HTTP " + response.status);
-      setSavedFunnels((current) =>
-        current.filter((item) => item.id !== selectedSavedFunnelId),
-      );
+      setSavedFunnels((current) => current.filter((item) => item.id !== selectedSavedFunnelId));
       setSelectedSavedFunnelId("");
       setSavedFunnelName("");
     } catch (cause) {
@@ -1395,7 +1388,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       })
       .catch((cause) => {
         if (active)
-          setSavedFunnelError(cause instanceof Error ? cause.message : "Could not load saved funnels");
+          setSavedFunnelError(
+            cause instanceof Error ? cause.message : "Could not load saved funnels",
+          );
       });
     return () => {
       active = false;
@@ -2331,7 +2326,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                       <button
                         type="button"
                         onClick={() => void updateFunnel()}
-                        disabled={savedFunnelLoading || !selectedSavedFunnelId || !savedFunnelName.trim()}
+                        disabled={
+                          savedFunnelLoading || !selectedSavedFunnelId || !savedFunnelName.trim()
+                        }
                       >
                         Update
                       </button>
