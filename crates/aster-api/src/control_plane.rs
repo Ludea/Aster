@@ -170,14 +170,15 @@ fn validate_goal_property_filters(
         ));
     }
     for (key, value) in &filters {
-        if key.trim().is_empty() || key.len() > 128 {
+        if key.trim().is_empty() || key.trim() != key || key.len() > 128 {
             return Err(ControlPlaneError::Invalid(
                 "goal property names must contain 1 to 128 bytes",
             ));
         }
         match value {
             serde_json::Value::String(value) if !value.is_empty() && value.len() <= 256 => {}
-            serde_json::Value::Number(_) | serde_json::Value::Bool(_) => {}
+            serde_json::Value::Number(value) if value.to_string().len() <= 256 => {}
+            serde_json::Value::Bool(_) => {}
             _ => {
                 return Err(ControlPlaneError::Invalid(
                     "goal property values must be non-empty strings, numbers or booleans of at most 256 bytes",
