@@ -2113,14 +2113,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           </span>
         </div>
       </header>
-      {(
-        !isSharedView ||
+      {(!isSharedView ||
         shareMessage ||
         shareError ||
         shareUrl ||
         shareLinksError ||
-        shareLinks.length > 0
-      ) && (
+        shareLinks.length > 0) && (
         <section className="share-link-panel" aria-live="polite">
           {!isSharedView && (
             <div className="share-link-options">
