@@ -5,9 +5,12 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, funnel, goals,
-    operating_systems, properties, property_values, realtime, regions, summary, timeseries,
-    top_events, top_pages, top_referrers,
+    ai_traffic, annotations, browsers, campaigns, cities, countries, create_annotation,
+    create_saved_segment, create_share_link, delete_annotation, delete_saved_segment, devices,
+    entry_pages, exit_pages, funnel, goals, journeys, list_share_links, operating_systems,
+    properties, property_values, realtime, regions, revoke_share_link, saved_segments,
+    scroll_depth, site_search, summary, timeseries, top_events, top_pages, top_referrers,
+    update_saved_segment,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -121,9 +124,37 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/countries", get(countries))
         .route("/api/v1/analytics/regions", get(regions))
         .route("/api/v1/analytics/cities", get(cities))
+        .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
+        .route("/api/v1/analytics/site-search", get(site_search))
+        .route("/api/v1/analytics/ai-traffic", get(ai_traffic))
+        .route(
+            "/api/v1/analytics/share-links",
+            get(list_share_links).post(create_share_link),
+        )
+        .route(
+            "/api/v1/analytics/share-links/{link_id}",
+            delete(revoke_share_link),
+        )
+        .route(
+            "/api/v1/analytics/annotations",
+            get(annotations).post(create_annotation),
+        )
+        .route(
+            "/api/v1/analytics/annotations/{annotation_id}",
+            delete(delete_annotation),
+        )
+        .route(
+            "/api/v1/analytics/segments",
+            get(saved_segments).post(create_saved_segment),
+        )
+        .route(
+            "/api/v1/analytics/segments/{segment_id}",
+            put(update_saved_segment).delete(delete_saved_segment),
+        )
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
+        .route("/api/v1/analytics/journeys", get(journeys))
         .route("/api/v1/analytics/funnel", get(funnel))
         .route(
             "/api/v1/admin/organizations",

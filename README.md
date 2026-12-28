@@ -6,11 +6,16 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 
 - Rust API with authenticated batch event ingestion and UTM campaign attribution.
 - Campaign analytics reports with source, medium, campaign, content and term dimensions.
+- AI assistant referral traffic reports.
+- Project timeline annotations and saved traffic segments.
 - Visitor breakdowns by device, browser and operating system, with crawler filtering.
 - Optional MaxMind GeoIP enrichment and country visitor reports, with forwarded IP headers accepted only from configured trusted proxies.
 - Real-time visitor and page activity for the preceding five minutes.
+- Opt-in site search tracking and search-term reports.
+- Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
 - Custom event property reports with key and value breakdowns.
 - Event, pageview and revenue conversion goals, with sequential funnel analysis.
+- Page-to-page user journey exploration within sessions.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.

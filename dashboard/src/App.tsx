@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import "./styles.css";
 
 type AnalyticsFilters = {
@@ -21,6 +21,15 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   pathname: "",
   country: "",
   region: "",
+};
+
+type SavedSegment = {
+  id: string;
+  project_id: string;
+  name: string;
+  filters: AnalyticsFilters;
+  created_at: string;
+  updated_at: string;
 };
 
 type Health = {
@@ -53,9 +62,45 @@ type RealtimeData = {
   generated_at: string;
 };
 
+type Annotation = {
+  id: string;
+  project_id: string;
+  annotation_date: string;
+  label: string;
+  created_at: string;
+};
+
+type ShareLink = {
+  id: string;
+  name: string;
+  token_prefix: string;
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+};
+
+type AiTrafficMetric = {
+  value: string;
+  pageviews: number;
+  visitors: number;
+};
+
+type SiteSearchMetric = {
+  value: string;
+  searches: number;
+  visitors: number;
+};
+
 type TimeSeriesPoint = {
   date: string;
   pageviews: number;
+  visitors: number;
+};
+
+type ScrollDepthMetric = {
+  percent: number;
+  events: number;
   visitors: number;
 };
 
@@ -107,6 +152,12 @@ type FunnelStepMetric = {
   conversion_rate: number;
 };
 
+type JourneyMetric = {
+  value: string;
+  visits: number;
+  visitors: number;
+};
+
 type GoalMetric = {
   id: string;
   name: string;
@@ -132,9 +183,13 @@ type AnalyticsData = {
   devices: DimensionMetric[];
   browsers: DimensionMetric[];
   operatingSystems: DimensionMetric[];
+  scrollDepth: ScrollDepthMetric[];
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
+  annotations: Annotation[];
+  siteSearch: SiteSearchMetric[];
+  aiTraffic: AiTrafficMetric[];
   properties: PropertyMetric[];
 };
 
@@ -414,6 +469,99 @@ function SessionPageList({
   );
 }
 
+function ScrollDepthReport({
+  items,
+  rangeLabel,
+}: {
+  items: ScrollDepthMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Scroll depth</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item) => (
+            <li key={item.percent}>
+              <span className="top-value">{item.percent}%</span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {formatCount(item.events)} events
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No scroll depth data for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+function AiTrafficReport({ items, rangeLabel }: { items: AiTrafficMetric[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>AI assistant referrals</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {formatCount(item.pageviews)} pageviews
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No AI assistant referrals for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+function SiteSearchReport({
+  items,
+  rangeLabel,
+}: {
+  items: SiteSearchMetric[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Site search</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.searches)} searches · {formatCount(item.visitors)} visitors
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No site search data for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
 function PropertyReport({
   properties,
   selectedProperty,
@@ -567,6 +715,23 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
+  const [annotationDate, setAnnotationDate] = useState(new Date().toISOString().slice(0, 10));
+  const [annotationLabel, setAnnotationLabel] = useState("");
+  const [annotationError, setAnnotationError] = useState<string | null>(null);
+  const [annotationLoading, setAnnotationLoading] = useState(false);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
+  const [shareLinksError, setShareLinksError] = useState<string | null>(null);
+  const [shareLinkActionId, setShareLinkActionId] = useState<string | null>(null);
+  const [journeyStart, setJourneyStart] = useState("/pricing");
+  const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");
+  const [journeyDepth, setJourneyDepth] = useState(1);
+  const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
+  const [journeyLoading, setJourneyLoading] = useState(false);
   const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
@@ -578,6 +743,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [rangeDays, setRangeDays] = useState(30);
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [draftFilters, setDraftFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
+  const [savedSegments, setSavedSegments] = useState<SavedSegment[]>([]);
+  const [selectedSegmentId, setSelectedSegmentId] = useState("");
+  const [segmentName, setSegmentName] = useState("");
+  const [segmentLoading, setSegmentLoading] = useState(false);
+  const [segmentError, setSegmentError] = useState<string | null>(null);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [draftFrom, setDraftFrom] = useState(() => {
     const today = new Date();
@@ -602,7 +772,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
-  const projectApiKey = analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "";
+  const shareToken = new URLSearchParams(globalThis.location?.search || "").get("share");
+  const projectApiKey =
+    shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
+  const isSharedView = Boolean(shareToken);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -732,6 +905,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<Annotation[]>(`annotations${query}`),
+      getJson<AiTrafficMetric[]>(`ai-traffic${query}`),
+      getJson<SiteSearchMetric[]>(`site-search${query}`),
+      getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -752,6 +929,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           countries,
           regions,
           cities,
+          annotations,
+          aiTraffic,
+          siteSearch,
+          scrollDepth,
           properties,
         ]) => {
           setAnalytics({
@@ -768,9 +949,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             devices,
             browsers,
             operatingSystems,
+            scrollDepth,
             countries,
             regions,
             cities,
+            annotations,
+            aiTraffic,
+            siteSearch,
             properties,
           });
           setSelectedProperty((current) =>
@@ -905,6 +1090,100 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
 
+  const runJourney = async () => {
+    if (!projectApiKey || !analyticsDateRange) return;
+    if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
+      setJourneyError("Enter an absolute page path starting with /.");
+      return;
+    }
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      ...Object.fromEntries(
+        Object.entries(filters).filter(([key, value]) => key !== "pathname" && value.trim() !== ""),
+      ),
+      pathname: journeyStart,
+      direction: journeyDirection,
+      depth: String(journeyDepth),
+    });
+    setJourneyLoading(true);
+    setJourneyError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Journey API returned HTTP " + response.status);
+      setJourneyResults((await response.json()) as JourneyMetric[]);
+    } catch (cause) {
+      setJourneyError(cause instanceof Error ? cause.message : "Journey report unavailable");
+    } finally {
+      setJourneyLoading(false);
+    }
+  };
+
+  const exportCsv = () => {
+    if (!analytics) return;
+    const rows: Record<string, unknown>[] = [
+      {
+        section: "metadata",
+        from: analyticsDateRange?.from ?? "",
+        to: analyticsDateRange?.to ?? "",
+        filters: JSON.stringify(filters),
+      },
+      ...Object.entries(analytics.summary).map(([metric, value]) => ({
+        section: "summary",
+        metric,
+        value,
+      })),
+    ];
+    const addRows = (section: string, items: unknown[]) => {
+      for (const item of items) {
+        if (typeof item === "object" && item !== null) {
+          rows.push({ section, ...(item as Record<string, unknown>) });
+        }
+      }
+    };
+    addRows("timeseries", analytics.timeseries);
+    addRows("pages", analytics.topPages);
+    addRows("referrers", analytics.topReferrers);
+    addRows("events", analytics.topEvents);
+    addRows("campaigns", analytics.campaigns);
+    addRows("goals", analytics.goals);
+    addRows("entry_pages", analytics.entryPages);
+    addRows("exit_pages", analytics.exitPages);
+    addRows("devices", analytics.devices);
+    addRows("browsers", analytics.browsers);
+    addRows("operating_systems", analytics.operatingSystems);
+    addRows("cities", analytics.cities);
+    addRows("regions", analytics.regions);
+    addRows("countries", analytics.countries);
+    addRows("properties", analytics.properties);
+
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    const escapeCell = (value: unknown) => {
+      const text =
+        value == null
+          ? ""
+          : typeof value === "string"
+            ? value
+            : typeof value === "number" || typeof value === "boolean"
+              ? value.toString()
+              : (JSON.stringify(value) ?? "");
+      const safeText = typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
+      return '"' + safeText.replaceAll('"', '""') + '"';
+    };
+    const csv = [
+      columns.map(escapeCell).join(","),
+      ...rows.map((row) => columns.map((column) => escapeCell(row[column])).join(",")),
+    ].join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `aster-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const runFunnel = async () => {
     if (!projectApiKey || !analyticsDateRange) return;
     const steps = funnelStepsInput
@@ -935,6 +1214,252 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
   };
 
+  useEffect(() => {
+    if (!projectApiKey || isSharedView) return;
+    let active = true;
+    fetch(apiBase + "/api/v1/analytics/segments", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
+        return (await response.json()) as SavedSegment[];
+      })
+      .then((segments) => {
+        if (active) {
+          setSavedSegments(segments);
+          setSegmentError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active)
+          setSegmentError(cause instanceof Error ? cause.message : "Could not load saved segments");
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, projectApiKey, isSharedView]);
+
+  const applySavedSegment = (id: string) => {
+    setSelectedSegmentId(id);
+    const segment = savedSegments.find((item) => item.id === id);
+    if (!segment) return;
+    const nextFilters = { ...EMPTY_FILTERS, ...segment.filters };
+    setDraftFilters(nextFilters);
+    setFilters(nextFilters);
+    setSegmentName(segment.name);
+    setCustomRange(null);
+  };
+
+  const saveSegment = async () => {
+    if (!projectApiKey || isSharedView || !segmentName.trim()) return;
+    setSegmentLoading(true);
+    setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
+      });
+      if (!response.ok) throw new Error("Save segment API returned HTTP " + response.status);
+      const segment = (await response.json()) as SavedSegment;
+      setSavedSegments((current) =>
+        [...current, segment].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setSelectedSegmentId(segment.id);
+      setSegmentName(segment.name);
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not save segment");
+    } finally {
+      setSegmentLoading(false);
+    }
+  };
+
+  const updateSegment = async () => {
+    if (!projectApiKey || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
+    setSegmentLoading(true);
+    setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
+      });
+      if (!response.ok) throw new Error("Update segment API returned HTTP " + response.status);
+      const segment = (await response.json()) as SavedSegment;
+      setSavedSegments((current) =>
+        current.map((item) => (item.id === segment.id ? segment : item)),
+      );
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not update segment");
+    } finally {
+      setSegmentLoading(false);
+    }
+  };
+
+  const deleteSegment = async () => {
+    if (!projectApiKey || isSharedView || !selectedSegmentId) return;
+    setSegmentLoading(true);
+    setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Delete segment API returned HTTP " + response.status);
+      setSavedSegments((current) => current.filter((item) => item.id !== selectedSegmentId));
+      setSelectedSegmentId("");
+      setSegmentName("");
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not delete segment");
+    } finally {
+      setSegmentLoading(false);
+    }
+  };
+
+  const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!projectApiKey || isSharedView || !annotationLabel.trim()) return;
+    setAnnotationLoading(true);
+    setAnnotationError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/annotations", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ date: annotationDate, label: annotationLabel.trim() }),
+      });
+      if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
+      const annotation = (await response.json()) as Annotation;
+      setAnalytics((current) =>
+        current
+          ? {
+              ...current,
+              annotations: [...current.annotations, annotation].sort((a, b) =>
+                a.annotation_date.localeCompare(b.annotation_date),
+              ),
+            }
+          : current,
+      );
+      setAnnotationLabel("");
+    } catch (cause) {
+      setAnnotationError(cause instanceof Error ? cause.message : "Could not save annotation");
+    } finally {
+      setAnnotationLoading(false);
+    }
+  };
+
+  const removeAnnotation = async (id: string) => {
+    if (!projectApiKey || isSharedView) return;
+    setAnnotationError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/annotations/" + id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
+      setAnalytics((current) =>
+        current
+          ? { ...current, annotations: current.annotations.filter((item) => item.id !== id) }
+          : current,
+      );
+    } catch (cause) {
+      setAnnotationError(cause instanceof Error ? cause.message : "Could not delete annotation");
+    }
+  };
+
+  const refreshShareLinks = async () => {
+    if (!projectApiKey || isSharedView) return;
+    const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    });
+    if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
+    setShareLinks((await response.json()) as ShareLink[]);
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (projectApiKey && !isSharedView) {
+      fetch(apiBase + "/api/v1/analytics/share-links", {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
+          return (await response.json()) as ShareLink[];
+        })
+        .then((items) => {
+          if (active) {
+            setShareLinks(items);
+            setShareLinksError(null);
+          }
+        })
+        .catch((cause) => {
+          if (active)
+            setShareLinksError(
+              cause instanceof Error ? cause.message : "Could not load share links",
+            );
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [apiBase, projectApiKey, isSharedView]);
+
+  const revokeShareLink = async (id: string) => {
+    if (!projectApiKey || isSharedView) return;
+    setShareLinkActionId(id);
+    setShareLinksError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/share-links/" + id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Share link revoke API returned HTTP " + response.status);
+      await refreshShareLinks();
+    } catch (cause) {
+      setShareLinksError(cause instanceof Error ? cause.message : "Could not revoke share link");
+    } finally {
+      setShareLinkActionId(null);
+    }
+  };
+
+  const createShareLink = async () => {
+    if (!projectApiKey || isSharedView) return;
+    setShareLoading(true);
+    setShareError(null);
+    setShareMessage(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ expires_in_days: 30 }),
+      });
+      if (!response.ok) throw new Error("Share link API returned HTTP " + response.status);
+      const result = (await response.json()) as { token: string; expires_at: string };
+      const url = new URL(globalThis.location?.href || "http://localhost");
+      url.searchParams.set("share", result.token);
+      setShareUrl(url.toString());
+      try {
+        await refreshShareLinks();
+      } catch (cause) {
+        setShareLinksError(
+          cause instanceof Error ? cause.message : "Could not refresh share links",
+        );
+      }
+      const clipboard = globalThis.navigator?.clipboard;
+      if (clipboard?.writeText) {
+        try {
+          await clipboard.writeText(url.toString());
+          setShareMessage("Share link copied. It expires in 30 days.");
+        } catch {
+          setShareMessage("Copy the share link below. It expires in 30 days.");
+        }
+      } else setShareMessage("Copy the share link below. It expires in 30 days.");
+    } catch (cause) {
+      setShareError(cause instanceof Error ? cause.message : "Could not create share link");
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
   return (
     <main className="aster-dashboard">
       <header className="topbar">
@@ -942,8 +1467,59 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <span className="brand-mark">✳</span>
           <span>aster</span>
         </div>
-        <span className="environment">PRODUCT ANALYTICS</span>
+        <div className="topbar-actions">
+          {!isSharedView && (
+            <button
+              className="share-button"
+              type="button"
+              onClick={() => void createShareLink()}
+              disabled={shareLoading || !projectApiKey}
+            >
+              {shareLoading ? "Creating…" : "Share dashboard"}
+            </button>
+          )}
+          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
+            Export CSV
+          </button>
+          <span className="environment">
+            {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
+          </span>
+        </div>
       </header>
+      {(shareMessage || shareError || shareUrl || shareLinksError || shareLinks.length > 0) && (
+        <section className="share-link-panel" aria-live="polite">
+          {shareMessage && <p>{shareMessage}</p>}
+          {shareError && <p className="analytics-error">{shareError}</p>}
+          {shareUrl && <input aria-label="Share link" readOnly value={shareUrl} />}
+          {shareLinksError && <p className="analytics-error">{shareLinksError}</p>}
+          {shareLinks.length > 0 && (
+            <ul className="share-link-list">
+              {shareLinks.map((link) => (
+                <li key={link.id}>
+                  <span>
+                    {link.name} · {link.token_prefix} · expires{" "}
+                    {new Date(link.expires_at).toLocaleDateString()}
+                    {link.revoked_at
+                      ? " · revoked"
+                      : new Date(link.expires_at).getTime() < Date.now()
+                        ? " · expired"
+                        : ""}
+                  </span>
+                  {!link.revoked_at && (
+                    <button
+                      type="button"
+                      onClick={() => void revokeShareLink(link.id)}
+                      disabled={shareLinkActionId === link.id}
+                    >
+                      {shareLinkActionId === link.id ? "Revoking…" : "Revoke"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <section className="welcome">
         <p className="eyebrow">PRIVACY-FIRST ANALYTICS</p>
         <h1>
@@ -1059,6 +1635,61 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 <h3>Filters</h3>
                 <span>Combine dimensions to segment your traffic</span>
               </div>
+              {!isSharedView && (
+                <div className="saved-segment-controls">
+                  <label>
+                    Saved segment
+                    <select
+                      value={selectedSegmentId}
+                      onChange={(event) => applySavedSegment(event.target.value)}
+                    >
+                      <option value="">Choose a saved segment</option>
+                      {savedSegments.map((segment) => (
+                        <option key={segment.id} value={segment.id}>
+                          {segment.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Segment name
+                    <input
+                      value={segmentName}
+                      maxLength={80}
+                      placeholder="Returning mobile visitors"
+                      onChange={(event) => setSegmentName(event.target.value)}
+                    />
+                  </label>
+                  <div className="saved-segment-actions">
+                    <button
+                      type="button"
+                      onClick={() => void saveSegment()}
+                      disabled={segmentLoading || !segmentName.trim()}
+                    >
+                      Save as new
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void updateSegment()}
+                      disabled={segmentLoading || !selectedSegmentId || !segmentName.trim()}
+                    >
+                      Update
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSegment()}
+                      disabled={segmentLoading || !selectedSegmentId}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+              {segmentError && (
+                <p className="analytics-error" role="alert">
+                  {segmentError}
+                </p>
+              )}
               <div className="filter-fields">
                 <label>
                   Device
@@ -1187,6 +1818,17 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                           <span className="chart-value">{formatCount(point.pageviews)}</span>
                           <div className="chart-track">
                             <div className="chart-bar" style={{ height: `${height}%` }} />
+                            {analytics.annotations.some(
+                              (annotation) => annotation.annotation_date === point.date,
+                            ) && (
+                              <span
+                                className="chart-annotation-marker"
+                                title={analytics.annotations
+                                  .filter((annotation) => annotation.annotation_date === point.date)
+                                  .map((item) => item.label)
+                                  .join("; ")}
+                              />
+                            )}
                           </div>
                           <span className="chart-label">{label}</span>
                         </div>
@@ -1195,6 +1837,65 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   </div>
                 ) : (
                   <p className="empty-state">No pageviews for this period yet.</p>
+                )}
+              </section>
+              <section className="analytics-card annotation-card">
+                <div className="card-heading">
+                  <h3>Annotations</h3>
+                  <span>Mark important changes on your timeline</span>
+                </div>
+                {!isSharedView && (
+                  <form
+                    className="annotation-form"
+                    onSubmit={(event) => void createAnnotation(event)}
+                  >
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={annotationDate}
+                        onChange={(event) => setAnnotationDate(event.target.value)}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Note
+                      <input
+                        value={annotationLabel}
+                        maxLength={160}
+                        placeholder="Campaign launch, product update…"
+                        onChange={(event) => setAnnotationLabel(event.target.value)}
+                        required
+                      />
+                    </label>
+                    <button type="submit" disabled={annotationLoading || !annotationLabel.trim()}>
+                      {annotationLoading ? "Saving…" : "Add annotation"}
+                    </button>
+                  </form>
+                )}
+                {annotationError && (
+                  <p className="analytics-error" role="alert">
+                    {annotationError}
+                  </p>
+                )}
+                {analytics.annotations.length > 0 && (
+                  <ul className="annotation-list">
+                    {analytics.annotations.map((annotation) => (
+                      <li key={annotation.id}>
+                        <span className="annotation-date">{annotation.annotation_date}</span>
+                        <span className="annotation-label">{annotation.label}</span>
+                        {!isSharedView && (
+                          <button
+                            type="button"
+                            aria-label={"Delete annotation " + annotation.label}
+                            onClick={() => void removeAnnotation(annotation.id)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </section>
               <TopList
@@ -1278,6 +1979,87 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <DimensionList
                 title="Operating systems"
                 items={analytics.operatingSystems}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <ScrollDepthReport
+                items={analytics.scrollDepth}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <section className="analytics-card">
+                <div className="card-heading">
+                  <h3>User journeys</h3>
+                  <span>Adjacent pages in the same visit</span>
+                </div>
+                <div className="filter-fields">
+                  <label>
+                    Starting page
+                    <input
+                      value={journeyStart}
+                      placeholder="/pricing"
+                      onChange={(event) => setJourneyStart(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Direction
+                    <select
+                      value={journeyDirection}
+                      onChange={(event) =>
+                        setJourneyDirection(event.target.value as "forward" | "backward")
+                      }
+                    >
+                      <option value="forward">What happened next</option>
+                      <option value="backward">What happened before</option>
+                    </select>
+                  </label>
+                  <label>
+                    Path depth
+                    <select
+                      value={journeyDepth}
+                      onChange={(event) => setJourneyDepth(Number(event.target.value))}
+                    >
+                      <option value={1}>1 page</option>
+                      <option value={2}>2 pages</option>
+                      <option value={3}>3 pages</option>
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => void runJourney()} disabled={journeyLoading}>
+                    {journeyLoading ? "Loading…" : "Explore journey"}
+                  </button>
+                </div>
+                {journeyError && (
+                  <p className="analytics-error" role="alert">
+                    {journeyError}
+                  </p>
+                )}
+                {journeyResults.length > 0 ? (
+                  <ol className="top-list">
+                    {journeyResults.map((item) => (
+                      <li key={item.value}>
+                        <span className="top-value" title={item.value}>
+                          {item.value}
+                        </span>
+                        <span className="top-count">
+                          {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="empty-state">Run a journey report to explore adjacent pages.</p>
+                )}
+              </section>
+              <AiTrafficReport
+                items={analytics.aiTraffic}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <SiteSearchReport
+                items={analytics.siteSearch}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

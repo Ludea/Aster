@@ -241,6 +241,15 @@ The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
 
 
+## Scroll depth
+
+`GET /api/v1/analytics/scroll-depth` reports the number of visitors and
+captured events reaching each scroll-depth threshold. The JavaScript SDK
+automatically records 25%, 50%, 75% and 100% milestones when automatic capture
+is enabled. The endpoint accepts the standard date range and report filters.
+Only events collected after scroll-depth capture was enabled are included.
+
+
 ## Conversion funnels
 
 `GET /api/v1/analytics/funnel?steps=pageview,signup,purchase` reports a
@@ -250,3 +259,80 @@ the selected date range. Results include each step's session count and its
 conversion rate relative to the first step. Standard date and report filters,
 including country and region, apply. The dashboard exposes the report through a
 comma-separated event-step input.
+
+
+## Dashboard CSV export
+
+The dashboard's **Export CSV** action exports the currently loaded report data,
+including the selected date range and active filters. It includes summary,
+timeseries, pages, referrers, events, campaigns, goals, entry/exit pages,
+devices, browsers, operating systems, countries, regions, cities and custom
+properties. Paginated tables include only the rows currently loaded in the
+dashboard.
+
+
+## User journeys
+
+`GET /api/v1/analytics/journeys?pathname=/pricing&direction=forward` shows
+the page paths viewed immediately before or after a selected page in the same
+session. Set `direction=backward` to explore preceding pages; the default is
+`forward`. The optional `depth` parameter accepts 1–3 pages and defaults to 1.
+Results include visits and approximate unique visitors, and accept the standard
+date, device, browser, source, campaign, country and region filters.
+
+
+## Site search
+
+`GET /api/v1/analytics/site-search` returns the most common captured search
+terms, with search counts and approximate unique visitors. The browser SDK
+captures this report only when the integrator explicitly configures
+`searchParams` (for example, `searchParams: ["q"]`). Terms are not collected
+by default because search queries can contain personal data. The endpoint
+accepts the standard date range and report filters.
+
+
+## AI assistant referrals
+
+`GET /api/v1/analytics/ai-traffic` reports pageviews and approximate unique
+visitors referred by recognized AI assistant domains, including ChatGPT,
+Claude, Perplexity, Gemini, Copilot, Poe, and others. Subdomains are matched
+against the configured domain suffixes. The endpoint accepts the standard
+date range and report filters. This report relies on browser referrer data;
+direct visits and referrers hidden by browsers or privacy tools are not
+attributed.
+
+
+## Shared dashboard links
+
+A read-scoped project API key can create a share link with
+`POST /api/v1/analytics/share-links`. The default lifetime is 30 days; set
+`expires_in_days` from 1 to 365. The raw `ast_share_...` token is returned
+only once. It is stored as a SHA-256 hash, can be listed and revoked through
+the same endpoint family, and grants read-only access to that project until
+expiry or revocation.
+
+The dashboard's **Share dashboard** action creates a 30-day link and copies it
+to the clipboard when browser permissions allow. The token is carried in the
+`share` query parameter and is used only for analytics reads; it cannot ingest
+events or create further share links. Treat the URL as a bearer secret.
+
+
+## Analytics annotations
+
+`GET /api/v1/analytics/annotations` lists project annotations within the
+selected date range. Create one with
+`POST /api/v1/analytics/annotations` and a JSON body containing an ISO date
+and a label (1–160 bytes). Delete an annotation with
+`DELETE /api/v1/analytics/annotations/{annotation_id}`. Annotations are
+project-scoped, stored in PostgreSQL and shown as markers on the daily
+pageviews chart.
+
+
+## Saved segments
+
+`GET /api/v1/analytics/segments` lists project-scoped saved filter sets.
+Create one with `POST /api/v1/analytics/segments`, update it with
+`PUT /api/v1/analytics/segments/{segment_id}`, and delete it with
+`DELETE /api/v1/analytics/segments/{segment_id}`. Each segment stores the
+dashboard's device, browser, operating system, source, campaign, page, country
+and region filters. Mutations require a read-scoped project API key.

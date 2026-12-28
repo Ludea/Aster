@@ -82,6 +82,7 @@ export class AsterClient {
     contextProvider = readPageContext,
     onError = () => {},
     autoCapture = true,
+    searchParams = [],
   } = {}) {
     if (typeof apiKey !== "string" || apiKey.trim() === "") {
       throw new TypeError("apiKey is required");
@@ -100,6 +101,18 @@ export class AsterClient {
     }
     if (typeof autoCapture !== "boolean") {
       throw new TypeError("autoCapture must be a boolean");
+    }
+    if (
+      !Array.isArray(searchParams) ||
+      searchParams.length > 10 ||
+      searchParams.some(
+        (parameter) =>
+          typeof parameter !== "string" ||
+          parameter.trim() === "" ||
+          utf8Length(parameter) > 64,
+      )
+    ) {
+      throw new TypeError("searchParams must contain at most 10 non-empty parameter names of 64 bytes or fewer");
     }
     if (typeof onError !== "function") {
       throw new TypeError("onError must be a function");
@@ -123,6 +136,7 @@ export class AsterClient {
     this.campaignContext = {};
     this.onError = onError;
     this.autoCapture = autoCapture;
+    this.searchParams = [...new Set(searchParams.map((parameter) => parameter.trim()))];
     this.pageviewActive = false;
     this.scrollDepths = new Set();
     this.queue = [];
@@ -293,7 +307,20 @@ export class AsterClient {
   pageview(properties = {}) {
     this.pageviewActive = true;
     this.scrollDepths.clear();
-    return this.track("pageview", properties);
+    const eventId = this.track("pageview", properties);
+    if (this.autoCapture && this.searchParams.length > 0) {
+      const search = new URLSearchParams(globalThis.location?.search || "");
+      for (const parameter of this.searchParams) {
+        const value = search.get(parameter)?.trim();
+        if (!value || utf8Length(value) > 256) continue;
+        this.capture("Site Search", {
+          search_query: value,
+          search_parameter: parameter,
+        });
+        break;
+      }
+    }
+    return eventId;
   }
 
   async flush() {

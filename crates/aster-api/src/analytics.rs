@@ -1,7 +1,7 @@
 use crate::{auth::bearer_token, ingestion::AppState};
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -461,6 +461,117 @@ fn build_funnel_query(step_count: usize) -> String {
     sql
 }
 
+const AI_TRAFFIC_QUERY: &str = r#"
+SELECT referrer_source AS value, count() AS pageviews,
+       uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'pageview' AND device_type != 'bot'
+  AND referrer_source != ''
+  AND arrayExists(domain -> referrer_source = domain OR endsWith(referrer_source, concat('.', domain)),
+      ['chatgpt.com','chat.openai.com','claude.ai','perplexity.ai','gemini.google.com',
+       'copilot.microsoft.com','you.com','poe.com','phind.com','meta.ai','mistral.ai',
+       'deepseek.com','grok.com'])
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY referrer_source
+ORDER BY visitors DESC, pageviews DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const SITE_SEARCH_QUERY: &str = r#"
+SELECT JSONExtractString(properties, 'search_query') AS value,
+       count() AS searches,
+       uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'Site Search'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND JSONExtractString(properties, 'search_query') != ''
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY value
+ORDER BY searches DESC, value ASC
+LIMIT 50
+FORMAT JSONEachRow
+"#;
+
+const JOURNEYS_QUERY: &str = r#"
+WITH page_sequence AS (
+    SELECT distinct_id, session_id, pathname,
+        lagInFrame(pathname, 1, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS previous_1,
+        lagInFrame(pathname, 2, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS previous_2,
+        lagInFrame(pathname, 3, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS previous_3,
+        leadInFrame(pathname, 1, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_1,
+        leadInFrame(pathname, 2, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_2,
+        leadInFrame(pathname, 3, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_3
+    FROM events
+    WHERE project_id = {project_id:UUID} AND event_name = 'pageview' AND device_type != 'bot'
+      AND session_id IS NOT NULL AND session_id != ''
+      AND ({device:String} = '' OR device_type = {device:String})
+      AND ({browser:String} = '' OR browser = {browser:String})
+      AND ({os:String} = '' OR operating_system = {os:String})
+      AND ({source:String} = '' OR referrer_source = {source:String})
+      AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+      AND ({country:String} = '' OR country_code = {country:String})
+      AND ({region:String} = '' OR region = {region:String})
+      AND occurred_at >= toDateTime({from:Date}, 'UTC')
+      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+), journey_steps AS (
+    SELECT distinct_id, session_id,
+        arrayStringConcat(arrayFilter(page -> page != '',
+            arraySlice(if({direction:String} = 'forward', [next_1, next_2, next_3], [previous_1, previous_2, previous_3]), 1, {depth:UInt8})
+        ), if({direction:String} = 'forward', ' → ', ' ← ')) AS journey_path
+    FROM page_sequence WHERE pathname = {start:String}
+)
+SELECT journey_path AS value, uniqCombined64(session_id) AS visits,
+       uniqCombined64(distinct_id) AS visitors
+FROM journey_steps WHERE journey_path != ''
+GROUP BY value ORDER BY visits DESC, value ASC
+LIMIT {limit:UInt8}
+FORMAT JSONEachRow
+"#;
+
+const SCROLL_DEPTH_QUERY: &str = r#"
+SELECT
+    toUInt64(JSONExtractUInt(properties, 'percent_scrolled')) AS percent,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name = 'Scroll Depth'
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND JSONExtractUInt(properties, 'percent_scrolled') IN (25, 50, 75, 100)
+  AND occurred_at >= toDateTime({from:Date}, 'UTC')
+  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+GROUP BY percent
+ORDER BY percent ASC
+FORMAT JSONEachRow
+"#;
+
 const TOP_PROPERTIES_QUERY: &str = r#"
 SELECT
     property AS value,
@@ -551,6 +662,8 @@ pub struct AnalyticsQuery {
     property: Option<String>,
     country: Option<String>,
     region: Option<String>,
+    direction: Option<String>,
+    depth: Option<u8>,
     steps: Option<String>,
 }
 
@@ -660,6 +773,34 @@ pub struct DimensionMetric {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct ScrollDepthMetric {
+    pub percent: u64,
+    pub events: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct JourneyMetric {
+    pub value: String,
+    pub visits: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SiteSearchMetric {
+    pub value: String,
+    pub searches: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AiTrafficMetric {
+    pub value: String,
+    pub pageviews: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct PropertyMetric {
     pub value: String,
     pub events: u64,
@@ -704,6 +845,7 @@ struct GoalRevenueRow {
 pub(crate) enum AnalyticsError {
     Unauthorized,
     Forbidden,
+    NotFound(&'static str),
     Invalid(&'static str),
     Storage(aster_storage::StorageError),
 }
@@ -718,6 +860,7 @@ impl IntoResponse for AnalyticsError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "invalid API key".to_owned()),
+            Self::NotFound(message) => (StatusCode::NOT_FOUND, message.to_owned()),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "API key does not allow analytics queries".to_owned(),
@@ -735,12 +878,11 @@ impl IntoResponse for AnalyticsError {
     }
 }
 
-async fn authenticate_project(
+async fn authenticate_read_api_key(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-
     let api_key = state
         .postgres
         .authenticate_api_key(token)
@@ -750,6 +892,31 @@ async fn authenticate_project(
         return Err(AnalyticsError::Forbidden);
     }
     Ok(api_key.project_id)
+}
+
+async fn authenticate_project(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Uuid, AnalyticsError> {
+    let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
+    if token.starts_with("ast_share_") {
+        return state
+            .postgres
+            .authenticate_share_link(token)
+            .await?
+            .ok_or(AnalyticsError::Unauthorized);
+    }
+    if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
+        if api_key.scope != "read" {
+            return Err(AnalyticsError::Forbidden);
+        }
+        return Ok(api_key.project_id);
+    }
+    state
+        .postgres
+        .authenticate_share_link(token)
+        .await?
+        .ok_or(AnalyticsError::Unauthorized)
 }
 
 fn resolve_date_range(
@@ -851,6 +1018,221 @@ fn fill_timeseries(
     }
 
     filled
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateShareLinkRequest {
+    expires_in_days: Option<i64>,
+    name: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreatedShareLink {
+    pub id: Uuid,
+    pub name: String,
+    pub token: String,
+    pub expires_at: chrono::DateTime<Utc>,
+}
+
+pub async fn create_share_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateShareLinkRequest>,
+) -> Result<(StatusCode, Json<CreatedShareLink>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let expires_in_days = input.expires_in_days.unwrap_or(30);
+    if !(1..=365).contains(&expires_in_days) {
+        return Err(AnalyticsError::Invalid(
+            "expires_in_days must be between 1 and 365",
+        ));
+    }
+    let name = input.name.as_deref().unwrap_or("Shared dashboard").trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid("name must contain 1 to 80 bytes"));
+    }
+    let token = format!(
+        "ast_share_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let expires_at = Utc::now() + Duration::days(expires_in_days);
+    let link = state
+        .postgres
+        .create_share_link(project_id, name, &token, expires_at)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedShareLink {
+            id: link.id,
+            name: link.name,
+            token,
+            expires_at: link.expires_at,
+        }),
+    ))
+}
+
+pub async fn list_share_links(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::ShareLink>>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    Ok(Json(state.postgres.list_share_links(project_id).await?))
+}
+
+pub async fn revoke_share_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(link_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .revoke_share_link(project_id, link_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("share link not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAnnotationRequest {
+    date: NaiveDate,
+    label: String,
+}
+
+pub async fn annotations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    Ok(Json(
+        state
+            .postgres
+            .list_annotations(project_id, from, to)
+            .await?,
+    ))
+}
+
+pub async fn create_annotation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateAnnotationRequest>,
+) -> Result<(StatusCode, Json<aster_storage::AnalyticsAnnotation>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let label = input.label.trim();
+    if label.is_empty() || label.len() > 160 {
+        return Err(AnalyticsError::Invalid("label must contain 1 to 160 bytes"));
+    }
+    let annotation = state
+        .postgres
+        .create_annotation(project_id, input.date, label)
+        .await?;
+    Ok((StatusCode::CREATED, Json(annotation)))
+}
+
+pub async fn delete_annotation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(annotation_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .delete_annotation(project_id, annotation_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("annotation not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SavedSegmentFilters {
+    pub device: String,
+    pub browser: String,
+    pub os: String,
+    pub source: String,
+    pub campaign: String,
+    pub pathname: String,
+    pub country: String,
+    pub region: String,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedSegmentRequest {
+    name: String,
+    filters: SavedSegmentFilters,
+}
+
+fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid(
+            "segment name must contain 1 to 80 bytes",
+        ));
+    }
+    Ok(name)
+}
+fn segment_filters_json(filters: SavedSegmentFilters) -> serde_json::Value {
+    serde_json::json!({ "device": filters.device, "browser": filters.browser, "os": filters.os, "source": filters.source, "campaign": filters.campaign, "pathname": filters.pathname, "country": filters.country, "region": filters.region })
+}
+pub async fn saved_segments(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::SavedSegment>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    Ok(Json(state.postgres.list_saved_segments(project_id).await?))
+}
+pub async fn create_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_segment_name(&input.name)?;
+    let filters = segment_filters_json(input.filters);
+    let segment = state
+        .postgres
+        .create_saved_segment(project_id, name, &filters)
+        .await?;
+    Ok((StatusCode::CREATED, Json(segment)))
+}
+pub async fn update_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let name = validate_segment_name(&input.name)?;
+    let filters = segment_filters_json(input.filters);
+    let segment = state
+        .postgres
+        .update_saved_segment(project_id, segment_id, name, &filters)
+        .await?
+        .ok_or(AnalyticsError::NotFound("saved segment not found"))?;
+    Ok(Json(segment))
+}
+pub async fn delete_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if !state
+        .postgres
+        .delete_saved_segment(project_id, segment_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("saved segment not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn realtime(
@@ -1399,6 +1781,126 @@ pub async fn cities(
     ))
 }
 
+fn fill_scroll_depth(rows: Vec<ScrollDepthMetric>) -> Vec<ScrollDepthMetric> {
+    let mut by_percent = rows
+        .into_iter()
+        .map(|row| (row.percent, row))
+        .collect::<HashMap<_, _>>();
+
+    [25, 50, 75, 100]
+        .into_iter()
+        .map(|percent| {
+            by_percent.remove(&percent).unwrap_or(ScrollDepthMetric {
+                percent,
+                events: 0,
+                visitors: 0,
+            })
+        })
+        .collect()
+}
+
+pub async fn scroll_depth(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<ScrollDepthMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    let rows = state
+        .clickhouse
+        .query_json(SCROLL_DEPTH_QUERY, &parameters)
+        .await?;
+    Ok(Json(fill_scroll_depth(rows)))
+}
+
+pub async fn journeys(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<JourneyMetric>>, AnalyticsError> {
+    let start = query
+        .pathname
+        .as_deref()
+        .filter(|value| value.starts_with('/') && value.len() <= 2048)
+        .ok_or(AnalyticsError::Invalid(
+            "pathname must be an absolute page path of at most 2048 bytes",
+        ))?;
+    let direction = query.direction.as_deref().unwrap_or("forward");
+    if !matches!(direction, "forward" | "backward") {
+        return Err(AnalyticsError::Invalid(
+            "direction must be either forward or backward",
+        ));
+    }
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let limit = resolve_limit(query.limit)?;
+    let depth = query.depth.unwrap_or(1);
+    if !(1..=3).contains(&depth) {
+        return Err(AnalyticsError::Invalid(
+            "journey depth must be between 1 and 3",
+        ));
+    }
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters[8] = ("pathname", "");
+    parameters.push(("start", start));
+    parameters.push(("direction", direction));
+    let depth = depth.to_string();
+    parameters.push(("depth", &depth));
+    parameters.push(("limit", &limit));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(JOURNEYS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn site_search(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<SiteSearchMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(SITE_SEARCH_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn ai_traffic(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<AiTrafficMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(AI_TRAFFIC_QUERY, &parameters)
+            .await?,
+    ))
+}
+
 pub async fn properties(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1473,6 +1975,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn journey_query_follows_pageview_order_and_geographic_filters() {
+        assert!(JOURNEYS_QUERY.contains("leadInFrame(pathname, 3"));
+        assert!(JOURNEYS_QUERY.contains("lagInFrame(pathname, 3"));
+        assert!(JOURNEYS_QUERY.contains("{depth:UInt8}"));
+        assert!(JOURNEYS_QUERY.contains("country_code = {country:String}"));
+        assert!(JOURNEYS_QUERY.contains("region = {region:String}"));
+        assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
+    }
+
+    #[test]
+    fn fills_missing_scroll_depth_milestones_with_zeroes() {
+        let rows = fill_scroll_depth(vec![
+            ScrollDepthMetric {
+                percent: 25,
+                events: 12,
+                visitors: 10,
+            },
+            ScrollDepthMetric {
+                percent: 100,
+                events: 3,
+                visitors: 3,
+            },
+        ]);
+        assert_eq!(
+            rows.iter().map(|row| row.percent).collect::<Vec<_>>(),
+            vec![25, 50, 75, 100]
+        );
+        assert_eq!(rows[0].events, 12);
+        assert_eq!(rows[1].events, 0);
+        assert_eq!(rows[2].visitors, 0);
+        assert_eq!(rows[3].events, 3);
+    }
+
+    #[test]
     fn funnel_query_builds_a_sequential_chain_for_each_step() {
         let two_steps = build_funnel_query(2);
         assert!(two_steps.contains("step_1 AS"));
@@ -1512,6 +2048,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
@@ -1530,6 +2068,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
@@ -1553,6 +2093,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert_eq!(
@@ -1574,6 +2116,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert_eq!(
@@ -1599,6 +2143,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         let to_only = AnalyticsQuery {
@@ -1615,6 +2161,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
 
@@ -1714,6 +2262,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
@@ -1741,6 +2291,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert!(
