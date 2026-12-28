@@ -940,6 +940,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   const [annotationError, setAnnotationError] = useState<string | null>(null);
   const [annotationLoading, setAnnotationLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
+  const [shareName, setShareName] = useState("Shared dashboard");
+  const [shareExpiryDays, setShareExpiryDays] = useState(30);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -2043,7 +2045,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
         method: "POST",
         headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ expires_in_days: 30 }),
+        body: JSON.stringify({
+          name: shareName.trim() || "Shared dashboard",
+          expires_in_days: shareExpiryDays,
+        }),
       });
       if (!response.ok) throw new Error("Share link API returned HTTP " + response.status);
       const result = (await response.json()) as { token: string; expires_at: string };
@@ -2062,11 +2067,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       if (clipboard?.writeText) {
         try {
           await clipboard.writeText(url.toString());
-          setShareMessage("Share link copied. It expires in 30 days.");
+          setShareMessage(`Share link copied. It expires in ${shareExpiryDays} days.`);
         } catch {
-          setShareMessage("Copy the share link below. It expires in 30 days.");
+          setShareMessage(`Copy the share link below. It expires in ${shareExpiryDays} days.`);
         }
-      } else setShareMessage("Copy the share link below. It expires in 30 days.");
+      } else setShareMessage(`Copy the share link below. It expires in ${shareExpiryDays} days.`);
     } catch (cause) {
       setShareError(cause instanceof Error ? cause.message : "Could not create share link");
     } finally {
@@ -2103,8 +2108,37 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           </span>
         </div>
       </header>
-      {(shareMessage || shareError || shareUrl || shareLinksError || shareLinks.length > 0) && (
+      {(!isSharedView || shareMessage || shareError || shareUrl || shareLinksError || shareLinks.length > 0) && (
         <section className="share-link-panel" aria-live="polite">
+          {!isSharedView && (
+            <div className="share-link-options">
+              <label>
+                Link name
+                <input
+                  aria-label="Share link name"
+                  maxLength={80}
+                  value={shareName}
+                  onChange={(event) => setShareName(event.target.value)}
+                  placeholder="Shared dashboard"
+                />
+              </label>
+              <label>
+                Expires after
+                <select
+                  aria-label="Share link expiration"
+                  value={shareExpiryDays}
+                  onChange={(event) => setShareExpiryDays(Number(event.target.value))}
+                >
+                  <option value={1}>1 day</option>
+                  <option value={7}>7 days</option>
+                  <option value={30}>30 days</option>
+                  <option value={90}>90 days</option>
+                  <option value={180}>180 days</option>
+                  <option value={365}>365 days</option>
+                </select>
+              </label>
+            </div>
+          )}
           {shareMessage && <p>{shareMessage}</p>}
           {shareError && <p className="analytics-error">{shareError}</p>}
           {shareUrl && <input aria-label="Share link" readOnly value={shareUrl} />}
