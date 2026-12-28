@@ -1711,6 +1711,15 @@ pub async fn delete_goal_definition(
     Path(goal_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if state
+        .postgres
+        .goal_used_by_saved_funnel(project_id, goal_id)
+        .await?
+    {
+        return Err(AnalyticsError::Invalid(
+            "goal is used by a saved funnel; remove it from the funnel before deleting the goal",
+        ));
+    }
     if !state.postgres.delete_goal(project_id, goal_id).await? {
         return Err(AnalyticsError::NotFound("goal not found"));
     }
