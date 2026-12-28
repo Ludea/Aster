@@ -209,7 +209,6 @@ impl PostgresStore {
         .fetch_one(&self.pool)
         .await?)
     }
-
     pub async fn get_oidc_user(&self, user_id: Uuid) -> Result<Option<OidcUser>, StorageError> {
         Ok(sqlx::query_as::<_, OidcUser>(
             "SELECT id, oidc_issuer, oidc_subject, email, email_verified, display_name, created_at, updated_at FROM users WHERE id = $1",
