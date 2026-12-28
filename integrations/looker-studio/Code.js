@@ -223,8 +223,8 @@ function normalizeApiBaseUrl(value) {
     throw new Error('Aster API base URL is required.');
   }
   var match = /^https:\/\/([^/?#]+)(\/[^?#]*)?$/i.exec(input);
-  if (!match || match[1].indexOf('@') !== -1 || /[\\s\\\\]/.test(input) ||
-      !/^(?:\\[[0-9a-f:]+\\]|[a-z0-9.-]+)(?::[0-9]{1,5})?$/i.test(match[1])) {
+  if (!match || match[1].indexOf('@') !== -1 || /[\s\\]/.test(input) ||
+      !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+)(?::[0-9]{1,5})?$/i.test(match[1])) {
     throw new Error('Aster API base URL must use HTTPS and cannot contain credentials, query parameters or fragments.');
   }
   return input.replace(/\/+$/, '');
