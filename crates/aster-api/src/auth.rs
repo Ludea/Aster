@@ -31,13 +31,9 @@ pub(crate) async fn enforce_session_origin(
     request: axum::extract::Request,
     next: Next,
 ) -> Response {
-    let method = request.method();
-    let unsafe_method = !matches!(
-        *method,
-        axum::http::Method::GET
-            | axum::http::Method::HEAD
-            | axum::http::Method::OPTIONS
-    );
+    let unsafe_method = request.method() != axum::http::Method::GET
+        && request.method() != axum::http::Method::HEAD
+        && request.method() != axum::http::Method::OPTIONS;
     if !unsafe_method {
         return next.run(request).await;
     }
