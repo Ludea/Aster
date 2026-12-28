@@ -324,9 +324,9 @@ pub async fn create_project(
             "platform must be web, native or server",
         ));
     }
-    if timezone.is_empty() || timezone.len() > 64 {
+    if timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(ControlPlaneError::Invalid(
-            "timezone must contain 1 to 64 bytes",
+            "timezone must be a valid IANA timezone such as Europe/Paris",
         ));
     }
     let project = state
@@ -340,6 +340,12 @@ pub async fn create_project(
 #[serde(deny_unknown_fields)]
 pub struct SetProjectDomain {
     domain: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetProjectTimezone {
+    timezone: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -383,6 +389,27 @@ fn normalize_domain(input: &str) -> Result<String, ControlPlaneError> {
         ));
     }
     Ok(domain)
+}
+
+pub async fn update_project_timezone(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<SetProjectTimezone>,
+) -> Result<Json<aster_storage::Project>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    let timezone = input.timezone.trim();
+    if timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(ControlPlaneError::Invalid(
+            "timezone must be a valid IANA timezone such as Europe/Paris",
+        ));
+    }
+    let project = state
+        .postgres
+        .update_project_timezone(project_id, timezone)
+        .await?
+        .ok_or(ControlPlaneError::NotFound)?;
+    Ok(Json(project))
 }
 
 pub async fn set_project_domain(
