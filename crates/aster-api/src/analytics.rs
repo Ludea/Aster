@@ -29,8 +29,8 @@ session_metrics AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -64,8 +64,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 FORMAT JSONEachRow
 "#;
 
@@ -115,7 +115,7 @@ FORMAT JSONEachRow
 
 const TIMESERIES_QUERY: &str = r#"
 SELECT
-    toString(toDate(occurred_at)) AS date,
+    toString(toDate(occurred_at, {timezone:String})) AS date,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
 FROM events
@@ -129,10 +129,10 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
-GROUP BY toDate(occurred_at)
-ORDER BY toDate(occurred_at)
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY toDate(occurred_at, {timezone:String})
+ORDER BY toDate(occurred_at, {timezone:String})
 FORMAT JSONEachRow
 "#;
 
@@ -153,8 +153,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY pathname
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -178,8 +178,8 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -213,8 +213,8 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
       AND session_id IS NOT NULL
       AND session_id != ''
@@ -249,8 +249,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND referrer_source != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY referrer_source
 ORDER BY pageviews DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -278,8 +278,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
 GROUP BY utm_source, utm_medium, utm_campaign, utm_content, utm_term
 ORDER BY pageviews DESC, source ASC, medium ASC, campaign ASC
@@ -317,8 +317,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND event_name = 'pageview'
 GROUP BY value
 ORDER BY pageviews DESC, value ASC
@@ -343,8 +343,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY device_type
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -369,8 +369,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND browser != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY browser
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -395,8 +395,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND operating_system != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY operating_system
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -421,8 +421,8 @@ WHERE project_id = {project_id:UUID}
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview'
   AND country_code != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY country_code
 ORDER BY pageviews DESC, value ASC
 LIMIT 50
@@ -443,8 +443,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview' AND region != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
@@ -465,13 +465,13 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND event_name = 'pageview' AND city != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, 'UTC') AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY)";
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, {timezone:String}) AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY)";
 
 #[derive(Debug, Clone)]
 struct FunnelStep {
@@ -511,7 +511,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, 'UTC') = toDate(previous.first_occurred_at, 'UTC') AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, {timezone:String}) = toDate(previous.first_occurred_at, {timezone:String}) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
@@ -547,8 +547,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY referrer_source
 ORDER BY visitors DESC, pageviews DESC, value ASC
 LIMIT 50
@@ -573,8 +573,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY pageviews DESC, value ASC
 LIMIT 100
@@ -598,8 +598,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND JSONExtractString(properties, 'search_query') != ''
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY searches DESC, value ASC
 LIMIT 50
@@ -625,8 +625,8 @@ WITH page_sequence AS (
       AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
       AND ({country:String} = '' OR country_code = {country:String})
       AND ({region:String} = '' OR region = {region:String})
-      AND occurred_at >= toDateTime({from:Date}, 'UTC')
-      AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 ), journey_steps AS (
     SELECT distinct_id, session_id,
         arrayStringConcat(arrayFilter(page -> page != '',
@@ -658,8 +658,8 @@ WHERE project_id = {project_id:UUID}
   AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND JSONExtractUInt(properties, 'percent_scrolled') IN (25, 50, 75, 100)
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY percent
 ORDER BY percent ASC
 FORMAT JSONEachRow
@@ -682,8 +682,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY property
 ORDER BY events DESC, value ASC
 LIMIT 50
@@ -707,8 +707,8 @@ WHERE project_id = {project_id:UUID}
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
   AND JSONHas(properties, {property:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
 ORDER BY events DESC, value ASC
 LIMIT 50
@@ -731,8 +731,8 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
-  AND occurred_at >= toDateTime({from:Date}, 'UTC')
-  AND occurred_at < toDateTime({to:Date}, 'UTC') + INTERVAL 1 DAY
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY event_name
 ORDER BY events DESC, value ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
@@ -1712,6 +1712,10 @@ pub async fn goals(
             "region".to_owned(),
             query.region.clone().unwrap_or_default(),
         ),
+        (
+            "timezone".to_owned(),
+            query.timezone.clone().unwrap_or_else(|| "UTC".to_owned()),
+        ),
     ];
 
     let event_rows = if event_goals.is_empty() {
@@ -1739,8 +1743,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1790,8 +1794,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = 'pageview' AND pathname = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1844,8 +1848,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 AND JSONHas(properties, goal.3) \\
              AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.5, key), JSONExtractKeys(goal.5)) \\
-             AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
-             AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
              GROUP BY goal_id, currency FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
