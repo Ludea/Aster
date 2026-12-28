@@ -1254,6 +1254,104 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
   };
 
+  const applySavedFunnel = (id: string) => {
+    setSelectedSavedFunnelId(id);
+    const saved = savedFunnels.find((item) => item.id === id);
+    if (!saved) return;
+    setSavedFunnelName(saved.name);
+    setFunnelStepsInput(saved.steps.join(","));
+    setFunnelMode(saved.mode);
+    setFunnelError(null);
+    setFunnelResults([]);
+  };
+
+  const currentFunnelSteps = () =>
+    funnelStepsInput.split(",").map((step) => step.trim()).filter(Boolean);
+
+  const saveFunnel = async () => {
+    if (!projectApiKey || isSharedView || !savedFunnelName.trim()) return;
+    const steps = currentFunnelSteps();
+    if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
+      setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
+      return;
+    }
+    setSavedFunnelLoading(true);
+    setSavedFunnelError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/funnels", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
+      });
+      if (!response.ok) throw new Error("Save funnel API returned HTTP " + response.status);
+      const saved = (await response.json()) as SavedFunnel;
+      setSavedFunnels((current) =>
+        [...current, saved].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setSelectedSavedFunnelId(saved.id);
+      setSavedFunnelName(saved.name);
+    } catch (cause) {
+      setSavedFunnelError(cause instanceof Error ? cause.message : "Could not save funnel");
+    } finally {
+      setSavedFunnelLoading(false);
+    }
+  };
+
+  const updateFunnel = async () => {
+    if (!projectApiKey || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim()) return;
+    const steps = currentFunnelSteps();
+    if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
+      setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
+      return;
+    }
+    setSavedFunnelLoading(true);
+    setSavedFunnelError(null);
+    try {
+      const response = await fetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "PUT",
+          headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
+        },
+      );
+      if (!response.ok) throw new Error("Update funnel API returned HTTP " + response.status);
+      const saved = (await response.json()) as SavedFunnel;
+      setSavedFunnels((current) =>
+        current.map((item) => (item.id === saved.id ? saved : item)),
+      );
+    } catch (cause) {
+      setSavedFunnelError(cause instanceof Error ? cause.message : "Could not update funnel");
+    } finally {
+      setSavedFunnelLoading(false);
+    }
+  };
+
+  const deleteFunnel = async () => {
+    if (!projectApiKey || isSharedView || !selectedSavedFunnelId) return;
+    setSavedFunnelLoading(true);
+    setSavedFunnelError(null);
+    try {
+      const response = await fetch(
+        apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId,
+        {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + projectApiKey },
+        },
+      );
+      if (!response.ok) throw new Error("Delete funnel API returned HTTP " + response.status);
+      setSavedFunnels((current) =>
+        current.filter((item) => item.id !== selectedSavedFunnelId),
+      );
+      setSelectedSavedFunnelId("");
+      setSavedFunnelName("");
+    } catch (cause) {
+      setSavedFunnelError(cause instanceof Error ? cause.message : "Could not delete funnel");
+    } finally {
+      setSavedFunnelLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!projectApiKey || isSharedView) return;
     let active = true;
