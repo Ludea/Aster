@@ -3220,6 +3220,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn entry_and_exit_page_reports_include_session_engagement_metrics() {
+        for query in [ENTRY_PAGES_QUERY, EXIT_PAGES_QUERY] {
+            assert!(query.contains("count() AS pageviews"));
+            assert!(query.contains("dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds"));
+            assert!(query.contains("countIf(pageviews = 1) / count()) AS bounce_rate"));
+            assert!(query.contains("avg(duration_seconds) AS visit_duration"));
+        }
+    }
+
+    #[test]
     fn top_list_and_realtime_reports_include_unique_visit_counts() {
         for query in [
             TOP_PAGES_QUERY,
