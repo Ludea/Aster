@@ -10,6 +10,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, Utc};
+use chrono::{Duration, Utc};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -374,7 +375,6 @@ pub(crate) fn verify_oidc_id_token(
 fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
-
 #[derive(Deserialize)]
 struct OidcCallbackQuery {
     code: Option<String>,
@@ -535,7 +535,11 @@ pub(crate) async fn oidc_callback(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
-    let secure = if settings.redirect_uri.starts_with("https://") { "; Secure" } else { "" };
+    let secure = if settings.redirect_uri.starts_with("https://") {
+        "; Secure"
+    } else {
+        ""
+    };
     let cookie = format!(
         "aster_session={session_token}; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax{secure}"
     );
