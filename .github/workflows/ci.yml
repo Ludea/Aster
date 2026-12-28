@@ -111,6 +111,6 @@ jobs:
           node-version: "24"
           run-install: false
       - run: vp install
-      - run: vp fmt package.json src vite.config.ts tsconfig.json && git diff -- src/App.tsx src/styles.css
+      - run: vp fmt --check package.json src vite.config.ts tsconfig.json
       - run: vp check --no-fmt --continue-on-error
       - run: vp build
