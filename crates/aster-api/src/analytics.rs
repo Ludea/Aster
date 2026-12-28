@@ -883,9 +883,14 @@ async fn authenticate_read_api_key(
     headers: &HeaderMap,
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
-    let api_key = state.postgres.authenticate_api_key(token).await?
+    let api_key = state
+        .postgres
+        .authenticate_api_key(token)
+        .await?
         .ok_or(AnalyticsError::Unauthorized)?;
-    if api_key.scope != "read" { return Err(AnalyticsError::Forbidden); }
+    if api_key.scope != "read" {
+        return Err(AnalyticsError::Forbidden);
+    }
     Ok(api_key.project_id)
 }
 
@@ -895,14 +900,22 @@ async fn authenticate_project(
 ) -> Result<Uuid, AnalyticsError> {
     let token = bearer_token(headers).ok_or(AnalyticsError::Unauthorized)?;
     if token.starts_with("ast_share_") {
-        return state.postgres.authenticate_share_link(token).await?
+        return state
+            .postgres
+            .authenticate_share_link(token)
+            .await?
             .ok_or(AnalyticsError::Unauthorized);
     }
     if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
-        if api_key.scope != "read" { return Err(AnalyticsError::Forbidden); }
+        if api_key.scope != "read" {
+            return Err(AnalyticsError::Forbidden);
+        }
         return Ok(api_key.project_id);
     }
-    state.postgres.authenticate_share_link(token).await?
+    state
+        .postgres
+        .authenticate_share_link(token)
+        .await?
         .ok_or(AnalyticsError::Unauthorized)
 }
 
@@ -1009,45 +1022,75 @@ fn fill_timeseries(
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CreateShareLinkRequest { expires_in_days: Option<i64>, name: Option<String> }
+pub struct CreateShareLinkRequest {
+    expires_in_days: Option<i64>,
+    name: Option<String>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct CreatedShareLink {
-    pub id: Uuid, pub name: String, pub token: String, pub expires_at: chrono::DateTime<Utc>,
+    pub id: Uuid,
+    pub name: String,
+    pub token: String,
+    pub expires_at: chrono::DateTime<Utc>,
 }
 
 pub async fn create_share_link(
-    State(state): State<AppState>, headers: HeaderMap, Json(input): Json<CreateShareLinkRequest>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateShareLinkRequest>,
 ) -> Result<(StatusCode, Json<CreatedShareLink>), AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
     let expires_in_days = input.expires_in_days.unwrap_or(30);
     if !(1..=365).contains(&expires_in_days) {
-        return Err(AnalyticsError::Invalid("expires_in_days must be between 1 and 365"));
+        return Err(AnalyticsError::Invalid(
+            "expires_in_days must be between 1 and 365",
+        ));
     }
     let name = input.name.as_deref().unwrap_or("Shared dashboard").trim();
     if name.is_empty() || name.len() > 80 {
         return Err(AnalyticsError::Invalid("name must contain 1 to 80 bytes"));
     }
-    let token = format!("ast_share_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let token = format!(
+        "ast_share_{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
     let expires_at = Utc::now() + Duration::days(expires_in_days);
-    let link = state.postgres.create_share_link(project_id, name, &token, expires_at).await?;
-    Ok((StatusCode::CREATED, Json(CreatedShareLink {
-        id: link.id, name: link.name, token, expires_at: link.expires_at,
-    })))
+    let link = state
+        .postgres
+        .create_share_link(project_id, name, &token, expires_at)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedShareLink {
+            id: link.id,
+            name: link.name,
+            token,
+            expires_at: link.expires_at,
+        }),
+    ))
 }
 
 pub async fn list_share_links(
-    State(state): State<AppState>, headers: HeaderMap,
+    State(state): State<AppState>,
+    headers: HeaderMap,
 ) -> Result<Json<Vec<aster_storage::ShareLink>>, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
     Ok(Json(state.postgres.list_share_links(project_id).await?))
 }
 
 pub async fn revoke_share_link(
-    State(state): State<AppState>, headers: HeaderMap, Path(link_id): Path<Uuid>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(link_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
-    if !state.postgres.revoke_share_link(project_id, link_id).await? {
+    if !state
+        .postgres
+        .revoke_share_link(project_id, link_id)
+        .await?
+    {
         return Err(AnalyticsError::NotFound("share link not found"));
     }
     Ok(StatusCode::NO_CONTENT)
@@ -1055,33 +1098,54 @@ pub async fn revoke_share_link(
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CreateAnnotationRequest { date: NaiveDate, label: String }
+pub struct CreateAnnotationRequest {
+    date: NaiveDate,
+    label: String,
+}
 
 pub async fn annotations(
-    State(state): State<AppState>, headers: HeaderMap, Query(query): Query<AnalyticsQuery>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
-    Ok(Json(state.postgres.list_annotations(project_id, from, to).await?))
+    Ok(Json(
+        state
+            .postgres
+            .list_annotations(project_id, from, to)
+            .await?,
+    ))
 }
 
 pub async fn create_annotation(
-    State(state): State<AppState>, headers: HeaderMap, Json(input): Json<CreateAnnotationRequest>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateAnnotationRequest>,
 ) -> Result<(StatusCode, Json<aster_storage::AnalyticsAnnotation>), AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
     let label = input.label.trim();
     if label.is_empty() || label.len() > 160 {
         return Err(AnalyticsError::Invalid("label must contain 1 to 160 bytes"));
     }
-    let annotation = state.postgres.create_annotation(project_id, input.date, label).await?;
+    let annotation = state
+        .postgres
+        .create_annotation(project_id, input.date, label)
+        .await?;
     Ok((StatusCode::CREATED, Json(annotation)))
 }
 
 pub async fn delete_annotation(
-    State(state): State<AppState>, headers: HeaderMap, Path(annotation_id): Path<Uuid>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(annotation_id): Path<Uuid>,
 ) -> Result<StatusCode, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
-    if !state.postgres.delete_annotation(project_id, annotation_id).await? {
+    if !state
+        .postgres
+        .delete_annotation(project_id, annotation_id)
+        .await?
+    {
         return Err(AnalyticsError::NotFound("annotation not found"));
     }
     Ok(StatusCode::NO_CONTENT)
@@ -1090,47 +1154,98 @@ pub async fn delete_annotation(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SavedSegmentFilters {
-    pub device: String, pub browser: String, pub os: String, pub source: String,
-    pub campaign: String, pub pathname: String, pub country: String, pub region: String,
+    pub device: String,
+    pub browser: String,
+    pub os: String,
+    pub source: String,
+    pub campaign: String,
+    pub pathname: String,
+    pub country: String,
+    pub region: String,
 }
 impl Default for SavedSegmentFilters {
     fn default() -> Self {
-        Self { device: String::new(), browser: String::new(), os: String::new(), source: String::new(), campaign: String::new(), pathname: String::new(), country: String::new(), region: String::new() }
+        Self {
+            device: String::new(),
+            browser: String::new(),
+            os: String::new(),
+            source: String::new(),
+            campaign: String::new(),
+            pathname: String::new(),
+            country: String::new(),
+            region: String::new(),
+        }
     }
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SavedSegmentRequest { name: String, filters: SavedSegmentFilters }
+pub struct SavedSegmentRequest {
+    name: String,
+    filters: SavedSegmentFilters,
+}
 
 fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     let name = name.trim();
-    if name.is_empty() || name.len() > 80 { return Err(AnalyticsError::Invalid("segment name must contain 1 to 80 bytes")); }
+    if name.is_empty() || name.len() > 80 {
+        return Err(AnalyticsError::Invalid(
+            "segment name must contain 1 to 80 bytes",
+        ));
+    }
     Ok(name)
 }
 fn segment_filters_json(filters: SavedSegmentFilters) -> serde_json::Value {
     serde_json::json!({ "device": filters.device, "browser": filters.browser, "os": filters.os, "source": filters.source, "campaign": filters.campaign, "pathname": filters.pathname, "country": filters.country, "region": filters.region })
 }
-pub async fn saved_segments(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Vec<aster_storage::SavedSegment>>, AnalyticsError> {
+pub async fn saved_segments(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::SavedSegment>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
     Ok(Json(state.postgres.list_saved_segments(project_id).await?))
 }
-pub async fn create_saved_segment(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<SavedSegmentRequest>) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
+pub async fn create_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
     let filters = segment_filters_json(input.filters);
-    let segment = state.postgres.create_saved_segment(project_id, name, &filters).await?;
+    let segment = state
+        .postgres
+        .create_saved_segment(project_id, name, &filters)
+        .await?;
     Ok((StatusCode::CREATED, Json(segment)))
 }
-pub async fn update_saved_segment(State(state): State<AppState>, headers: HeaderMap, Path(segment_id): Path<Uuid>, Json(input): Json<SavedSegmentRequest>) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
+pub async fn update_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+    Json(input): Json<SavedSegmentRequest>,
+) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
     let filters = segment_filters_json(input.filters);
-    let segment = state.postgres.update_saved_segment(project_id, segment_id, name, &filters).await?.ok_or(AnalyticsError::NotFound("saved segment not found"))?;
+    let segment = state
+        .postgres
+        .update_saved_segment(project_id, segment_id, name, &filters)
+        .await?
+        .ok_or(AnalyticsError::NotFound("saved segment not found"))?;
     Ok(Json(segment))
 }
-pub async fn delete_saved_segment(State(state): State<AppState>, headers: HeaderMap, Path(segment_id): Path<Uuid>) -> Result<StatusCode, AnalyticsError> {
+pub async fn delete_saved_segment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(segment_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
     let project_id = authenticate_read_api_key(&state, &headers).await?;
-    if !state.postgres.delete_saved_segment(project_id, segment_id).await? { return Err(AnalyticsError::NotFound("saved segment not found")); }
+    if !state
+        .postgres
+        .delete_saved_segment(project_id, segment_id)
+        .await?
+    {
+        return Err(AnalyticsError::NotFound("saved segment not found"));
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1721,19 +1836,27 @@ pub async fn journeys(
     headers: HeaderMap,
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<JourneyMetric>>, AnalyticsError> {
-    let start = query.pathname.as_deref()
+    let start = query
+        .pathname
+        .as_deref()
         .filter(|value| value.starts_with('/') && value.len() <= 2048)
-        .ok_or(AnalyticsError::Invalid("pathname must be an absolute page path of at most 2048 bytes"))?;
+        .ok_or(AnalyticsError::Invalid(
+            "pathname must be an absolute page path of at most 2048 bytes",
+        ))?;
     let direction = query.direction.as_deref().unwrap_or("forward");
     if !matches!(direction, "forward" | "backward") {
-        return Err(AnalyticsError::Invalid("direction must be either forward or backward"));
+        return Err(AnalyticsError::Invalid(
+            "direction must be either forward or backward",
+        ));
     }
     let project_id = authenticate_project(&state, &headers).await?;
     let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
     let limit = resolve_limit(query.limit)?;
     let depth = query.depth.unwrap_or(1);
     if !(1..=3).contains(&depth) {
-        return Err(AnalyticsError::Invalid("journey depth must be between 1 and 3"));
+        return Err(AnalyticsError::Invalid(
+            "journey depth must be between 1 and 3",
+        ));
     }
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
@@ -1746,7 +1869,12 @@ pub async fn journeys(
     let depth = depth.to_string();
     parameters.push(("depth", &depth));
     parameters.push(("limit", &limit));
-    Ok(Json(state.clickhouse.query_json(JOURNEYS_QUERY, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(JOURNEYS_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn site_search(
@@ -1760,7 +1888,12 @@ pub async fn site_search(
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to, &query);
-    Ok(Json(state.clickhouse.query_json(SITE_SEARCH_QUERY, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(SITE_SEARCH_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn ai_traffic(
@@ -1774,7 +1907,12 @@ pub async fn ai_traffic(
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to, &query);
-    Ok(Json(state.clickhouse.query_json(AI_TRAFFIC_QUERY, &parameters).await?))
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(AI_TRAFFIC_QUERY, &parameters)
+            .await?,
+    ))
 }
 
 pub async fn properties(
@@ -1860,20 +1998,29 @@ mod tests {
         assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
     }
 
-
     #[test]
     fn fills_missing_scroll_depth_milestones_with_zeroes() {
         let rows = fill_scroll_depth(vec![
-            ScrollDepthMetric { percent: 25, events: 12, visitors: 10 },
-            ScrollDepthMetric { percent: 100, events: 3, visitors: 3 },
+            ScrollDepthMetric {
+                percent: 25,
+                events: 12,
+                visitors: 10,
+            },
+            ScrollDepthMetric {
+                percent: 100,
+                events: 3,
+                visitors: 3,
+            },
         ]);
-        assert_eq!(rows.iter().map(|row| row.percent).collect::<Vec<_>>(), vec![25, 50, 75, 100]);
+        assert_eq!(
+            rows.iter().map(|row| row.percent).collect::<Vec<_>>(),
+            vec![25, 50, 75, 100]
+        );
         assert_eq!(rows[0].events, 12);
         assert_eq!(rows[1].events, 0);
         assert_eq!(rows[2].visitors, 0);
         assert_eq!(rows[3].events, 3);
     }
-
 
     #[test]
     fn funnel_query_builds_a_sequential_chain_for_each_step() {

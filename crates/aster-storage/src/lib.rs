@@ -280,9 +280,14 @@ pub struct ApiKeyAuthorization {
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ShareLink {
-    pub id: Uuid, pub project_id: Uuid, pub name: String, pub token_prefix: String,
-    pub created_at: DateTime<Utc>, pub expires_at: DateTime<Utc>,
-    pub last_used_at: Option<DateTime<Utc>>, pub revoked_at: Option<DateTime<Utc>>,
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub token_prefix: String,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -296,8 +301,12 @@ pub struct AnalyticsAnnotation {
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct SavedSegment {
-    pub id: Uuid, pub project_id: Uuid, pub name: String, pub filters: serde_json::Value,
-    pub created_at: DateTime<Utc>, pub updated_at: DateTime<Utc>,
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub filters: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Clone)]
@@ -535,7 +544,13 @@ impl PostgresStore {
         .await?)
     }
 
-    pub async fn create_share_link(&self, project_id: Uuid, name: &str, raw_token: &str, expires_at: DateTime<Utc>) -> Result<ShareLink, StorageError> {
+    pub async fn create_share_link(
+        &self,
+        project_id: Uuid,
+        name: &str,
+        raw_token: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<ShareLink, StorageError> {
         let token_prefix = raw_token.chars().take(16).collect::<String>();
         let token_hash = hash_api_key(raw_token);
         Ok(sqlx::query_as::<_, ShareLink>("INSERT INTO share_links (project_id, name, token_prefix, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5) RETURNING id, project_id, name, token_prefix, created_at, expires_at, last_used_at, revoked_at")
@@ -548,50 +563,98 @@ impl PostgresStore {
             .bind(project_id).fetch_all(&self.pool).await?)
     }
 
-    pub async fn revoke_share_link(&self, project_id: Uuid, link_id: Uuid) -> Result<bool, StorageError> {
+    pub async fn revoke_share_link(
+        &self,
+        project_id: Uuid,
+        link_id: Uuid,
+    ) -> Result<bool, StorageError> {
         let row = sqlx::query_scalar::<_, Uuid>("UPDATE share_links SET revoked_at = now() WHERE project_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING id")
             .bind(project_id).bind(link_id).fetch_optional(&self.pool).await?;
         Ok(row.is_some())
     }
 
-    pub async fn authenticate_share_link(&self, raw_token: &str) -> Result<Option<Uuid>, StorageError> {
+    pub async fn authenticate_share_link(
+        &self,
+        raw_token: &str,
+    ) -> Result<Option<Uuid>, StorageError> {
         let token_hash = hash_api_key(raw_token);
         Ok(sqlx::query_scalar::<_, Uuid>("WITH valid_link AS (SELECT id, project_id FROM share_links WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()), touched AS (UPDATE share_links SET last_used_at = now() WHERE id = (SELECT id FROM valid_link) AND (last_used_at IS NULL OR last_used_at < now() - INTERVAL '1 minute') RETURNING id) SELECT project_id FROM valid_link")
             .bind(token_hash).fetch_optional(&self.pool).await?)
     }
 
-
-    pub async fn create_annotation(&self, project_id: Uuid, annotation_date: NaiveDate, label: &str) -> Result<AnalyticsAnnotation, StorageError> {
+    pub async fn create_annotation(
+        &self,
+        project_id: Uuid,
+        annotation_date: NaiveDate,
+        label: &str,
+    ) -> Result<AnalyticsAnnotation, StorageError> {
         Ok(sqlx::query_as::<_, AnalyticsAnnotation>("INSERT INTO analytics_annotations (project_id, annotation_date, label) VALUES ($1, $2, $3) RETURNING id, project_id, annotation_date, label, created_at")
             .bind(project_id).bind(annotation_date).bind(label).fetch_one(&self.pool).await?)
     }
 
-    pub async fn list_annotations(&self, project_id: Uuid, from: NaiveDate, to: NaiveDate) -> Result<Vec<AnalyticsAnnotation>, StorageError> {
+    pub async fn list_annotations(
+        &self,
+        project_id: Uuid,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<AnalyticsAnnotation>, StorageError> {
         Ok(sqlx::query_as::<_, AnalyticsAnnotation>("SELECT id, project_id, annotation_date, label, created_at FROM analytics_annotations WHERE project_id = $1 AND annotation_date >= $2 AND annotation_date <= $3 ORDER BY annotation_date, created_at")
             .bind(project_id).bind(from).bind(to).fetch_all(&self.pool).await?)
     }
 
-    pub async fn delete_annotation(&self, project_id: Uuid, annotation_id: Uuid) -> Result<bool, StorageError> {
-        let deleted = sqlx::query_scalar::<_, Uuid>("DELETE FROM analytics_annotations WHERE project_id = $1 AND id = $2 RETURNING id")
-            .bind(project_id).bind(annotation_id).fetch_optional(&self.pool).await?;
+    pub async fn delete_annotation(
+        &self,
+        project_id: Uuid,
+        annotation_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>(
+            "DELETE FROM analytics_annotations WHERE project_id = $1 AND id = $2 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(annotation_id)
+        .fetch_optional(&self.pool)
+        .await?;
         Ok(deleted.is_some())
     }
 
-    pub async fn create_saved_segment(&self, project_id: Uuid, name: &str, filters: &serde_json::Value) -> Result<SavedSegment, StorageError> {
+    pub async fn create_saved_segment(
+        &self,
+        project_id: Uuid,
+        name: &str,
+        filters: &serde_json::Value,
+    ) -> Result<SavedSegment, StorageError> {
         Ok(sqlx::query_as::<_, SavedSegment>("INSERT INTO saved_segments (project_id, name, filters) VALUES ($1, $2, $3) RETURNING id, project_id, name, filters, created_at, updated_at")
             .bind(project_id).bind(name).bind(filters).fetch_one(&self.pool).await?)
     }
-    pub async fn list_saved_segments(&self, project_id: Uuid) -> Result<Vec<SavedSegment>, StorageError> {
+    pub async fn list_saved_segments(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Vec<SavedSegment>, StorageError> {
         Ok(sqlx::query_as::<_, SavedSegment>("SELECT id, project_id, name, filters, created_at, updated_at FROM saved_segments WHERE project_id = $1 ORDER BY name, created_at")
             .bind(project_id).fetch_all(&self.pool).await?)
     }
-    pub async fn update_saved_segment(&self, project_id: Uuid, segment_id: Uuid, name: &str, filters: &serde_json::Value) -> Result<Option<SavedSegment>, StorageError> {
+    pub async fn update_saved_segment(
+        &self,
+        project_id: Uuid,
+        segment_id: Uuid,
+        name: &str,
+        filters: &serde_json::Value,
+    ) -> Result<Option<SavedSegment>, StorageError> {
         Ok(sqlx::query_as::<_, SavedSegment>("UPDATE saved_segments SET name = $3, filters = $4, updated_at = now() WHERE project_id = $1 AND id = $2 RETURNING id, project_id, name, filters, created_at, updated_at")
             .bind(project_id).bind(segment_id).bind(name).bind(filters).fetch_optional(&self.pool).await?)
     }
-    pub async fn delete_saved_segment(&self, project_id: Uuid, segment_id: Uuid) -> Result<bool, StorageError> {
-        let deleted = sqlx::query_scalar::<_, Uuid>("DELETE FROM saved_segments WHERE project_id = $1 AND id = $2 RETURNING id")
-            .bind(project_id).bind(segment_id).fetch_optional(&self.pool).await?;
+    pub async fn delete_saved_segment(
+        &self,
+        project_id: Uuid,
+        segment_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>(
+            "DELETE FROM saved_segments WHERE project_id = $1 AND id = $2 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(segment_id)
+        .fetch_optional(&self.pool)
+        .await?;
         Ok(deleted.is_some())
     }
 }

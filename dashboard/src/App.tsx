@@ -71,8 +71,13 @@ type Annotation = {
 };
 
 type ShareLink = {
-  id: string; name: string; token_prefix: string; created_at: string;
-  expires_at: string; last_used_at: string | null; revoked_at: string | null;
+  id: string;
+  name: string;
+  token_prefix: string;
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
 };
 
 type AiTrafficMetric = {
@@ -507,12 +512,18 @@ function AiTrafficReport({ items, rangeLabel }: { items: AiTrafficMetric[]; rang
           {items.map((item, index) => (
             <li key={item.value}>
               <span className="rank">{index + 1}</span>
-              <span className="top-value" title={item.value}>{item.value}</span>
-              <span className="top-count">{formatCount(item.visitors)} visitors · {formatCount(item.pageviews)} pageviews</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.visitors)} visitors · {formatCount(item.pageviews)} pageviews
+              </span>
             </li>
           ))}
         </ol>
-      ) : <p className="empty-state">No AI assistant referrals for this period yet.</p>}
+      ) : (
+        <p className="empty-state">No AI assistant referrals for this period yet.</p>
+      )}
     </section>
   );
 }
@@ -535,12 +546,18 @@ function SiteSearchReport({
           {items.map((item, index) => (
             <li key={item.value}>
               <span className="rank">{index + 1}</span>
-              <span className="top-value" title={item.value}>{item.value}</span>
-              <span className="top-count">{formatCount(item.searches)} searches · {formatCount(item.visitors)} visitors</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">
+                {formatCount(item.searches)} searches · {formatCount(item.visitors)} visitors
+              </span>
             </li>
           ))}
         </ol>
-      ) : <p className="empty-state">No site search data for this period yet.</p>}
+      ) : (
+        <p className="empty-state">No site search data for this period yet.</p>
+      )}
     </section>
   );
 }
@@ -756,7 +773,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const analyticsRequestId = useRef(0);
   const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
   const shareToken = new URLSearchParams(globalThis.location?.search || "").get("share");
-  const projectApiKey = shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
+  const projectApiKey =
+    shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
   const isSharedView = Boolean(shareToken);
 
   useEffect(() => {
@@ -1072,7 +1090,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
 
-
   const runJourney = async () => {
     if (!projectApiKey || !analyticsDateRange) return;
     if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
@@ -1081,7 +1098,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
     const params = new URLSearchParams({
       ...analyticsDateRange,
-      ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => key !== "pathname" && value.trim() !== "")),
+      ...Object.fromEntries(
+        Object.entries(filters).filter(([key, value]) => key !== "pathname" && value.trim() !== ""),
+      ),
       pathname: journeyStart,
       direction: journeyDirection,
       depth: String(journeyDepth),
@@ -1200,15 +1219,24 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     let active = true;
     fetch(apiBase + "/api/v1/analytics/segments", {
       headers: { Authorization: "Bearer " + projectApiKey },
-    }).then(async (response) => {
-      if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
-      return (await response.json()) as SavedSegment[];
-    }).then((segments) => {
-      if (active) { setSavedSegments(segments); setSegmentError(null); }
-    }).catch((cause) => {
-      if (active) setSegmentError(cause instanceof Error ? cause.message : "Could not load saved segments");
-    });
-    return () => { active = false; };
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
+        return (await response.json()) as SavedSegment[];
+      })
+      .then((segments) => {
+        if (active) {
+          setSavedSegments(segments);
+          setSegmentError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active)
+          setSegmentError(cause instanceof Error ? cause.message : "Could not load saved segments");
+      });
+    return () => {
+      active = false;
+    };
   }, [apiBase, projectApiKey, isSharedView]);
 
   const applySavedSegment = (id: string) => {
@@ -1224,7 +1252,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
   const saveSegment = async () => {
     if (!projectApiKey || isSharedView || !segmentName.trim()) return;
-    setSegmentLoading(true); setSegmentError(null);
+    setSegmentLoading(true);
+    setSegmentError(null);
     try {
       const response = await fetch(apiBase + "/api/v1/analytics/segments", {
         method: "POST",
@@ -1233,16 +1262,22 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
       if (!response.ok) throw new Error("Save segment API returned HTTP " + response.status);
       const segment = (await response.json()) as SavedSegment;
-      setSavedSegments((current) => [...current, segment].sort((a, b) => a.name.localeCompare(b.name)));
-      setSelectedSegmentId(segment.id); setSegmentName(segment.name);
+      setSavedSegments((current) =>
+        [...current, segment].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setSelectedSegmentId(segment.id);
+      setSegmentName(segment.name);
     } catch (cause) {
       setSegmentError(cause instanceof Error ? cause.message : "Could not save segment");
-    } finally { setSegmentLoading(false); }
+    } finally {
+      setSegmentLoading(false);
+    }
   };
 
   const updateSegment = async () => {
     if (!projectApiKey || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
-    setSegmentLoading(true); setSegmentError(null);
+    setSegmentLoading(true);
+    setSegmentError(null);
     try {
       const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
         method: "PUT",
@@ -1251,25 +1286,34 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
       if (!response.ok) throw new Error("Update segment API returned HTTP " + response.status);
       const segment = (await response.json()) as SavedSegment;
-      setSavedSegments((current) => current.map((item) => item.id === segment.id ? segment : item));
+      setSavedSegments((current) =>
+        current.map((item) => (item.id === segment.id ? segment : item)),
+      );
     } catch (cause) {
       setSegmentError(cause instanceof Error ? cause.message : "Could not update segment");
-    } finally { setSegmentLoading(false); }
+    } finally {
+      setSegmentLoading(false);
+    }
   };
 
   const deleteSegment = async () => {
     if (!projectApiKey || isSharedView || !selectedSegmentId) return;
-    setSegmentLoading(true); setSegmentError(null);
+    setSegmentLoading(true);
+    setSegmentError(null);
     try {
       const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
-        method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey },
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
       });
       if (!response.ok) throw new Error("Delete segment API returned HTTP " + response.status);
       setSavedSegments((current) => current.filter((item) => item.id !== selectedSegmentId));
-      setSelectedSegmentId(""); setSegmentName("");
+      setSelectedSegmentId("");
+      setSegmentName("");
     } catch (cause) {
       setSegmentError(cause instanceof Error ? cause.message : "Could not delete segment");
-    } finally { setSegmentLoading(false); }
+    } finally {
+      setSegmentLoading(false);
+    }
   };
 
   const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
@@ -1285,14 +1329,22 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
       const annotation = (await response.json()) as Annotation;
-      setAnalytics((current) => current ? {
-        ...current,
-        annotations: [...current.annotations, annotation].sort((a, b) => a.annotation_date.localeCompare(b.annotation_date)),
-      } : current);
+      setAnalytics((current) =>
+        current
+          ? {
+              ...current,
+              annotations: [...current.annotations, annotation].sort((a, b) =>
+                a.annotation_date.localeCompare(b.annotation_date),
+              ),
+            }
+          : current,
+      );
       setAnnotationLabel("");
     } catch (cause) {
       setAnnotationError(cause instanceof Error ? cause.message : "Could not save annotation");
-    } finally { setAnnotationLoading(false); }
+    } finally {
+      setAnnotationLoading(false);
+    }
   };
 
   const removeAnnotation = async (id: string) => {
@@ -1300,10 +1352,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     setAnnotationError(null);
     try {
       const response = await fetch(apiBase + "/api/v1/analytics/annotations/" + id, {
-        method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey },
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
-      setAnalytics((current) => current ? { ...current, annotations: current.annotations.filter((item) => item.id !== id) } : current);
+      setAnalytics((current) =>
+        current
+          ? { ...current, annotations: current.annotations.filter((item) => item.id !== id) }
+          : current,
+      );
     } catch (cause) {
       setAnnotationError(cause instanceof Error ? cause.message : "Could not delete annotation");
     }
@@ -1311,7 +1368,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
 
   const refreshShareLinks = async () => {
     if (!projectApiKey || isSharedView) return;
-    const response = await fetch(apiBase + "/api/v1/analytics/share-links", { headers: { Authorization: "Bearer " + projectApiKey } });
+    const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    });
     if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
     setShareLinks((await response.json()) as ShareLink[]);
   };
@@ -1319,49 +1378,86 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   useEffect(() => {
     let active = true;
     if (projectApiKey && !isSharedView) {
-      fetch(apiBase + "/api/v1/analytics/share-links", { headers: { Authorization: "Bearer " + projectApiKey } })
+      fetch(apiBase + "/api/v1/analytics/share-links", {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      })
         .then(async (response) => {
           if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
           return (await response.json()) as ShareLink[];
         })
-        .then((items) => { if (active) { setShareLinks(items); setShareLinksError(null); } })
-        .catch((cause) => { if (active) setShareLinksError(cause instanceof Error ? cause.message : "Could not load share links"); });
+        .then((items) => {
+          if (active) {
+            setShareLinks(items);
+            setShareLinksError(null);
+          }
+        })
+        .catch((cause) => {
+          if (active)
+            setShareLinksError(
+              cause instanceof Error ? cause.message : "Could not load share links",
+            );
+        });
     }
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [apiBase, projectApiKey, isSharedView]);
 
   const revokeShareLink = async (id: string) => {
     if (!projectApiKey || isSharedView) return;
-    setShareLinkActionId(id); setShareLinksError(null);
+    setShareLinkActionId(id);
+    setShareLinksError(null);
     try {
-      const response = await fetch(apiBase + "/api/v1/analytics/share-links/" + id, { method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey } });
+      const response = await fetch(apiBase + "/api/v1/analytics/share-links/" + id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
       if (!response.ok) throw new Error("Share link revoke API returned HTTP " + response.status);
       await refreshShareLinks();
     } catch (cause) {
       setShareLinksError(cause instanceof Error ? cause.message : "Could not revoke share link");
-    } finally { setShareLinkActionId(null); }
+    } finally {
+      setShareLinkActionId(null);
+    }
   };
 
   const createShareLink = async () => {
     if (!projectApiKey || isSharedView) return;
-    setShareLoading(true); setShareError(null); setShareMessage(null);
+    setShareLoading(true);
+    setShareError(null);
+    setShareMessage(null);
     try {
       const response = await fetch(apiBase + "/api/v1/analytics/share-links", {
-        method: "POST", headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ expires_in_days: 30 }),
       });
       if (!response.ok) throw new Error("Share link API returned HTTP " + response.status);
       const result = (await response.json()) as { token: string; expires_at: string };
       const url = new URL(globalThis.location?.href || "http://localhost");
-      url.searchParams.set("share", result.token); setShareUrl(url.toString());
-      try { await refreshShareLinks(); } catch (cause) { setShareLinksError(cause instanceof Error ? cause.message : "Could not refresh share links"); }
+      url.searchParams.set("share", result.token);
+      setShareUrl(url.toString());
+      try {
+        await refreshShareLinks();
+      } catch (cause) {
+        setShareLinksError(
+          cause instanceof Error ? cause.message : "Could not refresh share links",
+        );
+      }
       const clipboard = globalThis.navigator?.clipboard;
       if (clipboard?.writeText) {
-        try { await clipboard.writeText(url.toString()); setShareMessage("Share link copied. It expires in 30 days."); }
-        catch { setShareMessage("Copy the share link below. It expires in 30 days."); }
+        try {
+          await clipboard.writeText(url.toString());
+          setShareMessage("Share link copied. It expires in 30 days.");
+        } catch {
+          setShareMessage("Copy the share link below. It expires in 30 days.");
+        }
       } else setShareMessage("Copy the share link below. It expires in 30 days.");
-    } catch (cause) { setShareError(cause instanceof Error ? cause.message : "Could not create share link"); }
-    finally { setShareLoading(false); }
+    } catch (cause) {
+      setShareError(cause instanceof Error ? cause.message : "Could not create share link");
+    } finally {
+      setShareLoading(false);
+    }
   };
 
   return (
@@ -1372,9 +1468,22 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <span>aster</span>
         </div>
         <div className="topbar-actions">
-          {!isSharedView && <button className="share-button" type="button" onClick={() => void createShareLink()} disabled={shareLoading || !projectApiKey}>{shareLoading ? "Creating…" : "Share dashboard"}</button>}
-          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>Export CSV</button>
-          <span className="environment">{isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}</span>
+          {!isSharedView && (
+            <button
+              className="share-button"
+              type="button"
+              onClick={() => void createShareLink()}
+              disabled={shareLoading || !projectApiKey}
+            >
+              {shareLoading ? "Creating…" : "Share dashboard"}
+            </button>
+          )}
+          <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
+            Export CSV
+          </button>
+          <span className="environment">
+            {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
+          </span>
         </div>
       </header>
       {(shareMessage || shareError || shareUrl || shareLinksError || shareLinks.length > 0) && (
@@ -1383,12 +1492,32 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           {shareError && <p className="analytics-error">{shareError}</p>}
           {shareUrl && <input aria-label="Share link" readOnly value={shareUrl} />}
           {shareLinksError && <p className="analytics-error">{shareLinksError}</p>}
-          {shareLinks.length > 0 && <ul className="share-link-list">{shareLinks.map((link) => (
-            <li key={link.id}>
-              <span>{link.name} · {link.token_prefix} · expires {new Date(link.expires_at).toLocaleDateString()}{link.revoked_at ? " · revoked" : new Date(link.expires_at).getTime() < Date.now() ? " · expired" : ""}</span>
-              {!link.revoked_at && <button type="button" onClick={() => void revokeShareLink(link.id)} disabled={shareLinkActionId === link.id}>{shareLinkActionId === link.id ? "Revoking…" : "Revoke"}</button>}
-            </li>
-          ))}</ul>}
+          {shareLinks.length > 0 && (
+            <ul className="share-link-list">
+              {shareLinks.map((link) => (
+                <li key={link.id}>
+                  <span>
+                    {link.name} · {link.token_prefix} · expires{" "}
+                    {new Date(link.expires_at).toLocaleDateString()}
+                    {link.revoked_at
+                      ? " · revoked"
+                      : new Date(link.expires_at).getTime() < Date.now()
+                        ? " · expired"
+                        : ""}
+                  </span>
+                  {!link.revoked_at && (
+                    <button
+                      type="button"
+                      onClick={() => void revokeShareLink(link.id)}
+                      disabled={shareLinkActionId === link.id}
+                    >
+                      {shareLinkActionId === link.id ? "Revoking…" : "Revoke"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       <section className="welcome">
@@ -1510,23 +1639,57 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 <div className="saved-segment-controls">
                   <label>
                     Saved segment
-                    <select value={selectedSegmentId} onChange={(event) => applySavedSegment(event.target.value)}>
+                    <select
+                      value={selectedSegmentId}
+                      onChange={(event) => applySavedSegment(event.target.value)}
+                    >
                       <option value="">Choose a saved segment</option>
-                      {savedSegments.map((segment) => <option key={segment.id} value={segment.id}>{segment.name}</option>)}
+                      {savedSegments.map((segment) => (
+                        <option key={segment.id} value={segment.id}>
+                          {segment.name}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label>
                     Segment name
-                    <input value={segmentName} maxLength={80} placeholder="Returning mobile visitors" onChange={(event) => setSegmentName(event.target.value)} />
+                    <input
+                      value={segmentName}
+                      maxLength={80}
+                      placeholder="Returning mobile visitors"
+                      onChange={(event) => setSegmentName(event.target.value)}
+                    />
                   </label>
                   <div className="saved-segment-actions">
-                    <button type="button" onClick={() => void saveSegment()} disabled={segmentLoading || !segmentName.trim()}>Save as new</button>
-                    <button type="button" onClick={() => void updateSegment()} disabled={segmentLoading || !selectedSegmentId || !segmentName.trim()}>Update</button>
-                    <button type="button" onClick={() => void deleteSegment()} disabled={segmentLoading || !selectedSegmentId}>Delete</button>
+                    <button
+                      type="button"
+                      onClick={() => void saveSegment()}
+                      disabled={segmentLoading || !segmentName.trim()}
+                    >
+                      Save as new
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void updateSegment()}
+                      disabled={segmentLoading || !selectedSegmentId || !segmentName.trim()}
+                    >
+                      Update
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSegment()}
+                      disabled={segmentLoading || !selectedSegmentId}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               )}
-              {segmentError && <p className="analytics-error" role="alert">{segmentError}</p>}
+              {segmentError && (
+                <p className="analytics-error" role="alert">
+                  {segmentError}
+                </p>
+              )}
               <div className="filter-fields">
                 <label>
                   Device
@@ -1655,8 +1818,16 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                           <span className="chart-value">{formatCount(point.pageviews)}</span>
                           <div className="chart-track">
                             <div className="chart-bar" style={{ height: `${height}%` }} />
-                            {analytics.annotations.some((annotation) => annotation.annotation_date === point.date) && (
-                              <span className="chart-annotation-marker" title={analytics.annotations.filter((annotation) => annotation.annotation_date === point.date).map((item) => item.label).join("; ")} />
+                            {analytics.annotations.some(
+                              (annotation) => annotation.annotation_date === point.date,
+                            ) && (
+                              <span
+                                className="chart-annotation-marker"
+                                title={analytics.annotations
+                                  .filter((annotation) => annotation.annotation_date === point.date)
+                                  .map((item) => item.label)
+                                  .join("; ")}
+                              />
                             )}
                           </div>
                           <span className="chart-label">{label}</span>
@@ -1669,22 +1840,63 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 )}
               </section>
               <section className="analytics-card annotation-card">
-                <div className="card-heading"><h3>Annotations</h3><span>Mark important changes on your timeline</span></div>
+                <div className="card-heading">
+                  <h3>Annotations</h3>
+                  <span>Mark important changes on your timeline</span>
+                </div>
                 {!isSharedView && (
-                  <form className="annotation-form" onSubmit={(event) => void createAnnotation(event)}>
-                    <label>Date<input type="date" value={annotationDate} onChange={(event) => setAnnotationDate(event.target.value)} required /></label>
-                    <label>Note<input value={annotationLabel} maxLength={160} placeholder="Campaign launch, product update…" onChange={(event) => setAnnotationLabel(event.target.value)} required /></label>
-                    <button type="submit" disabled={annotationLoading || !annotationLabel.trim()}>{annotationLoading ? "Saving…" : "Add annotation"}</button>
+                  <form
+                    className="annotation-form"
+                    onSubmit={(event) => void createAnnotation(event)}
+                  >
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={annotationDate}
+                        onChange={(event) => setAnnotationDate(event.target.value)}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Note
+                      <input
+                        value={annotationLabel}
+                        maxLength={160}
+                        placeholder="Campaign launch, product update…"
+                        onChange={(event) => setAnnotationLabel(event.target.value)}
+                        required
+                      />
+                    </label>
+                    <button type="submit" disabled={annotationLoading || !annotationLabel.trim()}>
+                      {annotationLoading ? "Saving…" : "Add annotation"}
+                    </button>
                   </form>
                 )}
-                {annotationError && <p className="analytics-error" role="alert">{annotationError}</p>}
-                {analytics.annotations.length > 0 && <ul className="annotation-list">{analytics.annotations.map((annotation) => (
-                  <li key={annotation.id}>
-                    <span className="annotation-date">{annotation.annotation_date}</span>
-                    <span className="annotation-label">{annotation.label}</span>
-                    {!isSharedView && <button type="button" aria-label={"Delete annotation " + annotation.label} onClick={() => void removeAnnotation(annotation.id)}>Remove</button>}
-                  </li>
-                ))}</ul>}
+                {annotationError && (
+                  <p className="analytics-error" role="alert">
+                    {annotationError}
+                  </p>
+                )}
+                {analytics.annotations.length > 0 && (
+                  <ul className="annotation-list">
+                    {analytics.annotations.map((annotation) => (
+                      <li key={annotation.id}>
+                        <span className="annotation-date">{annotation.annotation_date}</span>
+                        <span className="annotation-label">{annotation.label}</span>
+                        {!isSharedView && (
+                          <button
+                            type="button"
+                            aria-label={"Delete annotation " + annotation.label}
+                            onClick={() => void removeAnnotation(annotation.id)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
               <TopList
                 title="Top pages"
@@ -1785,18 +1997,30 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 <div className="filter-fields">
                   <label>
                     Starting page
-                    <input value={journeyStart} placeholder="/pricing" onChange={(event) => setJourneyStart(event.target.value)} />
+                    <input
+                      value={journeyStart}
+                      placeholder="/pricing"
+                      onChange={(event) => setJourneyStart(event.target.value)}
+                    />
                   </label>
                   <label>
                     Direction
-                    <select value={journeyDirection} onChange={(event) => setJourneyDirection(event.target.value as "forward" | "backward")}>
+                    <select
+                      value={journeyDirection}
+                      onChange={(event) =>
+                        setJourneyDirection(event.target.value as "forward" | "backward")
+                      }
+                    >
                       <option value="forward">What happened next</option>
                       <option value="backward">What happened before</option>
                     </select>
                   </label>
                   <label>
                     Path depth
-                    <select value={journeyDepth} onChange={(event) => setJourneyDepth(Number(event.target.value))}>
+                    <select
+                      value={journeyDepth}
+                      onChange={(event) => setJourneyDepth(Number(event.target.value))}
+                    >
                       <option value={1}>1 page</option>
                       <option value={2}>2 pages</option>
                       <option value={3}>3 pages</option>
@@ -1806,17 +2030,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     {journeyLoading ? "Loading…" : "Explore journey"}
                   </button>
                 </div>
-                {journeyError && <p className="analytics-error" role="alert">{journeyError}</p>}
+                {journeyError && (
+                  <p className="analytics-error" role="alert">
+                    {journeyError}
+                  </p>
+                )}
                 {journeyResults.length > 0 ? (
                   <ol className="top-list">
                     {journeyResults.map((item) => (
                       <li key={item.value}>
-                        <span className="top-value" title={item.value}>{item.value}</span>
-                        <span className="top-count">{formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors</span>
+                        <span className="top-value" title={item.value}>
+                          {item.value}
+                        </span>
+                        <span className="top-count">
+                          {formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors
+                        </span>
                       </li>
                     ))}
                   </ol>
-                ) : <p className="empty-state">Run a journey report to explore adjacent pages.</p>}
+                ) : (
+                  <p className="empty-state">Run a journey report to explore adjacent pages.</p>
+                )}
               </section>
               <AiTrafficReport
                 items={analytics.aiTraffic}
