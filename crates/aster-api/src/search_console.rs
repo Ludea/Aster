@@ -211,14 +211,18 @@ pub async fn update_settings(
 ) -> Result<Json<Value>, SearchConsoleError> {
     authorize_admin(&headers, &state.admin_token)?;
     let site_url = validate_site_url(&input.site_url)?;
-    let site_url = state
+    state
         .postgres
-        .set_project_search_console_site_url(project_id, &site_url)
+        .project_timezone(project_id)
         .await
         .map_err(|error| match error {
             aster_storage::StorageError::Postgres(sqlx::Error::RowNotFound) => SearchConsoleError::NotFound,
             other => SearchConsoleError::Storage(other),
         })?;
+    let site_url = state
+        .postgres
+        .set_project_search_console_site_url(project_id, &site_url)
+        .await?;
     Ok(Json(json!({ "project_id": project_id, "site_url": site_url })))
 }
 
