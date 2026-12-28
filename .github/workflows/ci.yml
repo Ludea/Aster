@@ -83,6 +83,21 @@ jobs:
         working-directory: sdk/react
         run: npm pack --dry-run
 
+  looker_studio:
+    name: Looker Studio community connector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Validate Apps Script source
+        run: node --check integrations/looker-studio/Code.js
+      - name: Test connector behavior
+        run: node --test integrations/looker-studio/connector.test.cjs
+      - name: Validate Apps Script manifest
+        run: node -e "JSON.parse(require('node:fs').readFileSync('integrations/looker-studio/appsscript.json', 'utf8'))"
+
   dashboard:
     name: React dashboard remote
     runs-on: ubuntu-latest
