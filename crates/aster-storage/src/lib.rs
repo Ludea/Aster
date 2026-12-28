@@ -200,6 +200,10 @@ pub enum StorageError {
     Endpoint(#[from] url::ParseError),
     #[error("unsafe Slack webhook URL")]
     UnsafeWebhookUrl,
+    #[error("invalid Google Search Console site property")]
+    UnsafeGoogleSiteUrl,
+    #[error("Google API rejected the request ({status}): {body}")]
+    GoogleApiRejected { status: StatusCode, body: String },
     #[error("invalid ClickHouse HTTP request: {0}")]
     HttpRequest(#[from] hyper::http::Error),
     #[error("event serialization failed: {0}")]
@@ -413,6 +417,32 @@ impl PostgresStore {
         .bind(name)
         .bind(platform)
         .bind(timezone)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn project_search_console_site_url(
+        &self,
+        project_id: Uuid,
+    ) -> Result<Option<String>, StorageError> {
+        Ok(sqlx::query_scalar::<_, String>(
+            "SELECT site_url FROM project_search_console_settings WHERE project_id = $1",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn set_project_search_console_site_url(
+        &self,
+        project_id: Uuid,
+        site_url: &str,
+    ) -> Result<String, StorageError> {
+        Ok(sqlx::query_scalar::<_, String>(
+            "INSERT INTO project_search_console_settings (project_id, site_url) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET site_url = EXCLUDED.site_url, updated_at = now() RETURNING site_url",
+        )
+        .bind(project_id)
+        .bind(site_url)
         .fetch_one(&self.pool)
         .await?)
     }
@@ -1082,6 +1112,53 @@ impl ClickHouseStore {
             });
         }
         Ok(())
+    }
+
+    /// Exchange a Google OAuth refresh token for a short-lived access token.
+    pub async fn refresh_google_access_token(&self, form: &str) -> Result<String, StorageError> {
+        let request = Request::post("https://oauth2.googleapis.com/token")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Full::new(Bytes::from(form.to_owned())))?;
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::GoogleApiRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        Ok(String::from_utf8_lossy(&body).into_owned())
+    }
+
+    /// Query Search Console for a verified site property using a Google OAuth access token.
+    pub async fn query_google_search_console(
+        &self,
+        access_token: &str,
+        site_url: &str,
+        payload: &serde_json::Value,
+    ) -> Result<String, StorageError> {
+        let mut endpoint = Url::parse("https://searchconsole.googleapis.com/webmasters/v3/sites/")?;
+        endpoint
+            .path_segments_mut()
+            .map_err(|_| StorageError::UnsafeGoogleSiteUrl)?
+            .push(site_url)
+            .push("searchAnalytics")
+            .push("query");
+        let request = Request::post(endpoint.as_str())
+            .header(AUTHORIZATION, format!("Bearer {access_token}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(serde_json::to_vec(payload)?)))?;
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::GoogleApiRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        Ok(String::from_utf8_lossy(&body).into_owned())
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
