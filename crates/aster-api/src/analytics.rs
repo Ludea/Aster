@@ -330,6 +330,7 @@ SELECT
     utm_term AS term,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
+    uniqCombined64If(session_id, event_name = 'pageview' AND session_id != '') AS visits,
     count() AS events
 FROM events
 WHERE project_id = {project_id:UUID}
@@ -1265,6 +1266,7 @@ pub struct CampaignAnalytics {
     pub term: String,
     pub pageviews: u64,
     pub visitors: u64,
+    pub visits: u64,
     pub events: u64,
 }
 
