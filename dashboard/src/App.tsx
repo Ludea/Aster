@@ -74,6 +74,7 @@ type DashboardSite = {
   apiBaseUrl?: string;
   /** Read-scoped project key for this site. Never pass an administrator token. */
   analyticsKey?: string;
+  role?: "owner" | "admin" | "editor" | "viewer";
 };
 
 type DashboardProps = {
@@ -1404,6 +1405,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     shareToken ||
     (activeSite?.analyticsKey || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "");
   const hasProjectAccess = Boolean(projectApiKey) || Boolean(activeSite?.id);
+  const canEditProject =
+    Boolean(projectApiKey) ||
+    (activeSite?.role !== undefined &&
+      ["owner", "admin", "editor"].includes(activeSite.role));
   const projectRequestHeaders = {
     "X-Aster-Project-Id": activeSite?.id ?? projectId ?? "",
     ...(projectApiKey ? { Authorization: `Bearer ${projectApiKey}` } : {}),
@@ -1426,7 +1431,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
       .then(async (response) => {
         if (!response.ok) throw new Error("Sign in to load your Aster projects");
         return (await response.json()) as {
-          organizations: Array<{ organization_id: string }>;
+          organizations: Array<{ organization_id: string; role: "owner" | "admin" | "editor" | "viewer" }>;
         };
       })
       .then(async (identity) => {
@@ -1437,7 +1442,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
               { signal: controller.signal },
             );
             if (!response.ok) return [];
-            return (await response.json()) as Array<{ id: string; name: string }>;
+            return (await response.json()) as Array<{ id: string; name: string; organization_id: string }>;
           }),
         );
         if (!controller.signal.aborted) {
@@ -1447,6 +1452,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
               name: project.name,
               apiBaseUrl: rootApiBase,
               analyticsKey: "",
+              role: identity.organizations.find(
+                (organization) => organization.organization_id === project.organization_id,
+              )?.role,
             })),
           );
         }
@@ -2616,7 +2624,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
           <span>aster</span>
         </div>
         <div className="topbar-actions">
-          {!isSharedView && (
+          {!isSharedView && canEditProject && (
             <button
               className="share-button"
               type="button"
@@ -2657,7 +2665,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         shareLinksError ||
         shareLinks.length > 0) && (
         <section className="share-link-panel" aria-live="polite">
-          {!isSharedView && (
+          {!isSharedView && canEditProject && (
             <div className="share-link-options">
               <label>
                 Link name
@@ -2895,7 +2903,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                 <h3>Filters</h3>
                 <span>Combine dimensions to segment your traffic</span>
               </div>
-              {!isSharedView && (
+              {!isSharedView && canEditProject && (
                 <div className="saved-segment-controls">
                   <label>
                     Saved segment
@@ -3139,7 +3147,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                   <h3>Annotations</h3>
                   <span>Mark important changes on your timeline</span>
                 </div>
-                {!isSharedView && (
+                {!isSharedView && canEditProject && (
                   <form
                     className="annotation-form"
                     onSubmit={(event) => void createAnnotation(event)}
@@ -3179,7 +3187,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                       <li key={annotation.id}>
                         <span className="annotation-date">{annotation.annotation_date}</span>
                         <span className="annotation-label">{annotation.label}</span>
-                        {!isSharedView && (
+                        {!isSharedView && canEditProject && (
                           <button
                             type="button"
                             aria-label={"Delete annotation " + annotation.label}
@@ -3494,7 +3502,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                     {funnelLoading ? "Loading…" : "Run funnel"}
                   </button>
                 </div>
-                {!isSharedView && (
+                {!isSharedView && canEditProject && (
                   <div className="saved-funnel-controls">
                     <label>
                       Saved funnel
@@ -3588,7 +3596,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
                 }
               />
             </div>
-            {!isSharedView && (
+            {!isSharedView && canEditProject && (
               <section className="analytics-card goal-management">
                 <div className="card-heading">
                   <h3>Goal settings</h3>
