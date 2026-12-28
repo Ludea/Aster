@@ -11,6 +11,16 @@ use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct UpdateProjectAlertSettings {
+    spike_enabled: bool,
+    spike_threshold: i32,
+    drop_enabled: bool,
+    drop_threshold: i32,
+    webhook_url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateOrganization {
     name: String,
     slug: String,
@@ -410,6 +420,74 @@ pub async fn update_project_timezone(
         .await?
         .ok_or(ControlPlaneError::NotFound)?;
     Ok(Json(project))
+}
+
+pub async fn get_project_alert_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+    Ok(Json(
+        state.postgres.project_alert_settings(project_id).await?,
+    ))
+}
+
+pub async fn update_project_alert_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<UpdateProjectAlertSettings>,
+) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
+    authorize(&headers, &state.admin_token)?;
+
+    if !(1..=1_000_000).contains(&input.spike_threshold) {
+        return Err(ControlPlaneError::Invalid(
+            "spike_threshold must be between 1 and 1000000",
+        ));
+    }
+    if !(0..=1_000_000).contains(&input.drop_threshold) {
+        return Err(ControlPlaneError::Invalid(
+            "drop_threshold must be between 0 and 1000000",
+        ));
+    }
+
+    let webhook_url = input
+        .webhook_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if (input.spike_enabled || input.drop_enabled) && webhook_url.is_none() {
+        return Err(ControlPlaneError::Invalid(
+            "a Slack incoming webhook URL is required when alerts are enabled",
+        ));
+    }
+    if let Some(url) = webhook_url
+        && (!url.starts_with("https://hooks.slack.com/services/")
+            || url.len() > 512
+            || url.bytes().any(|byte| byte.is_ascii_whitespace())
+            || url.contains('?')
+            || url.contains('#')
+            || url.contains('@'))
+    {
+        return Err(ControlPlaneError::Invalid(
+            "webhook_url must be a valid Slack incoming webhook URL",
+        ));
+    }
+
+    Ok(Json(
+        state
+            .postgres
+            .update_project_alert_settings(
+                project_id,
+                input.spike_enabled,
+                input.spike_threshold,
+                input.drop_enabled,
+                input.drop_threshold,
+                webhook_url,
+            )
+            .await?,
+    ))
 }
 
 pub async fn set_project_domain(

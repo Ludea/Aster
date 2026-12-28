@@ -198,6 +198,8 @@ pub enum StorageError {
     HttpBody(#[from] hyper::Error),
     #[error("invalid ClickHouse endpoint URL: {0}")]
     Endpoint(#[from] url::ParseError),
+    #[error("unsafe Slack webhook URL")]
+    UnsafeWebhookUrl,
     #[error("invalid ClickHouse HTTP request: {0}")]
     HttpRequest(#[from] hyper::http::Error),
     #[error("event serialization failed: {0}")]
@@ -241,6 +243,19 @@ pub struct NewGoal<'a> {
     pub revenue_property: Option<&'a str>,
     pub currency_property: Option<&'a str>,
     pub property_filters: &'a serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ProjectAlertSettings {
+    pub project_id: Uuid,
+    pub spike_enabled: bool,
+    pub spike_threshold: i32,
+    pub drop_enabled: bool,
+    pub drop_threshold: i32,
+    pub webhook_url: Option<String>,
+    pub last_spike_notified_at: Option<DateTime<Utc>>,
+    pub last_drop_notified_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -408,6 +423,78 @@ impl PostgresStore {
         .bind(timezone)
         .fetch_optional(&self.pool)
         .await?)
+    }
+
+    pub async fn project_alert_settings(
+        &self,
+        project_id: Uuid,
+    ) -> Result<ProjectAlertSettings, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectAlertSettings>(
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, updated_at FROM project_alert_settings WHERE project_id = $1",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .unwrap_or(ProjectAlertSettings {
+            project_id,
+            spike_enabled: false,
+            spike_threshold: 10,
+            drop_enabled: false,
+            drop_threshold: 1,
+            webhook_url: None,
+            last_spike_notified_at: None,
+            last_drop_notified_at: None,
+            updated_at: Utc::now(),
+        }))
+    }
+
+    pub async fn update_project_alert_settings(
+        &self,
+        project_id: Uuid,
+        spike_enabled: bool,
+        spike_threshold: i32,
+        drop_enabled: bool,
+        drop_threshold: i32,
+        webhook_url: Option<&str>,
+    ) -> Result<ProjectAlertSettings, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectAlertSettings>(
+            "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, updated_at",
+        )
+        .bind(project_id)
+        .bind(spike_enabled)
+        .bind(spike_threshold)
+        .bind(drop_enabled)
+        .bind(drop_threshold)
+        .bind(webhook_url)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_enabled_project_alert_settings(
+        &self,
+    ) -> Result<Vec<ProjectAlertSettings>, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectAlertSettings>(
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, updated_at FROM project_alert_settings WHERE spike_enabled OR drop_enabled",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn mark_alert_notified(
+        &self,
+        project_id: Uuid,
+        spike: bool,
+    ) -> Result<bool, StorageError> {
+        let query = if spike {
+            "UPDATE project_alert_settings SET last_spike_notified_at = now() WHERE project_id = $1 AND (last_spike_notified_at IS NULL OR last_spike_notified_at < now() - INTERVAL '12 hours') RETURNING project_id"
+        } else {
+            "UPDATE project_alert_settings SET last_drop_notified_at = now() WHERE project_id = $1 AND (last_drop_notified_at IS NULL OR last_drop_notified_at < now() - INTERVAL '12 hours') RETURNING project_id"
+        };
+        Ok(sqlx::query_scalar::<_, Uuid>(query)
+            .bind(project_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
     }
 
     pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
@@ -909,6 +996,38 @@ impl ClickHouseStore {
             .map(serde_json::from_str)
             .collect::<Result<Vec<T>, _>>()
             .map_err(StorageError::from)
+    }
+
+    /// Deliver a JSON payload to a Slack incoming webhook over the shared TLS transport.
+    pub async fn post_slack_webhook(
+        &self,
+        webhook_url: &str,
+        payload: &serde_json::Value,
+    ) -> Result<(), StorageError> {
+        let endpoint = Url::parse(webhook_url)?;
+        if endpoint.scheme() != "https"
+            || endpoint.host_str() != Some("hooks.slack.com")
+            || !endpoint.path().starts_with("/services/")
+            || endpoint.query().is_some()
+            || endpoint.fragment().is_some()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+        {
+            return Err(StorageError::UnsafeWebhookUrl);
+        }
+        let request = Request::post(endpoint.as_str())
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(serde_json::to_vec(payload)?)))?;
+        let response = self.client.request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        if !status.is_success() {
+            return Err(StorageError::ClickHouseQueryRejected {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            });
+        }
+        Ok(())
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.

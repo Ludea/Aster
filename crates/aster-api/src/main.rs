@@ -1,3 +1,4 @@
+mod alerts;
 mod analytics;
 mod auth;
 mod control_plane;
@@ -30,9 +31,10 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use control_plane::{
-    create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
-    list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
-    set_project_domain, update_project_timezone, verify_project_domain,
+    create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
+    list_api_keys, list_goals, list_organizations, list_projects, revoke_api_key,
+    revoke_project_api_key, rotate_api_key, set_project_domain, update_project_alert_settings,
+    update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
 use ingestion::{AppState, import_historical_events, ingest_events};
@@ -80,6 +82,11 @@ async fn main() -> anyhow::Result<()> {
         geoip,
         trusted_proxies,
     };
+
+    let alert_state = state.clone();
+    tokio::spawn(async move {
+        alerts::run_worker(alert_state).await;
+    });
 
     let allowed_origins = settings
         .cors_origins
@@ -224,6 +231,10 @@ async fn main() -> anyhow::Result<()> {
             delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/alerts",
+            get(get_project_alert_settings).put(update_project_alert_settings),
+        )
         .route(
             "/api/v1/admin/projects/{project_id}/timezone",
             put(update_project_timezone),
