@@ -15,6 +15,7 @@ pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// Secrets that must be stored server-side and bound to the browser session before redirecting.
+#[allow(dead_code)] // Consumed by the login route when the callback flow is enabled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OidcAuthorizationRequest {
     pub authorization_url: Url,
@@ -114,6 +115,7 @@ pub(crate) async fn discover_oidc_provider(
 /// The caller must persist state, nonce and code_verifier in a short-lived,
 /// single-use server-side transaction before returning the authorization URL.
 /// Never put the verifier or nonce in a browser-visible query parameter.
+#[allow(dead_code)] // Kept ready for the login route; no incomplete route is exposed.
 pub(crate) fn build_oidc_authorization_request(
     settings: &OidcSettings,
     authorization_endpoint: &Url,
