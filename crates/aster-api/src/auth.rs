@@ -496,7 +496,7 @@ pub(crate) async fn oidc_callback(
     };
 
     let session_token = random_token();
-    let session_digest = Sha256::digest(session_token.as_bytes());
+    let session_digest = session_token_digest(&session_token, &settings.session_secret);
     if state
         .postgres
         .create_user_session(user.id, &session_digest, Utc::now() + Duration::hours(12))
@@ -525,8 +525,8 @@ pub(crate) async fn oidc_logout(
     State(state): State<crate::ingestion::AppState>,
     headers: HeaderMap,
 ) -> Response {
-    if let Some(token) = session_cookie(&headers) {
-        let digest = Sha256::digest(token.as_bytes());
+    if let (Some(token), Some(settings)) = (session_cookie(&headers), state.oidc.as_ref()) {
+        let digest = session_token_digest(token, &settings.session_secret);
         if state.postgres.revoke_user_session(&digest).await.is_err() {
             tracing::error!("failed to revoke browser session");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -547,8 +547,19 @@ fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .ok()?
         .split(';')
         .map(str::trim)
-        .find_map(|cookie| cookie.strip_prefix(&format!("{name}=")))
+        .find_map(|cookie| {
+            let (key, value) = cookie.split_once('=')?;
+            (key == name).then_some(value)
+        })
         .filter(|value| !value.is_empty() && value.len() <= 128)
+}
+
+fn session_token_digest(token: &str, secret: &str) -> [u8; 32] {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
+    let tag = ring::hmac::sign(&key, token.as_bytes());
+    let mut digest = [0_u8; 32];
+    digest.copy_from_slice(tag.as_ref());
+    digest
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<&str> {
@@ -563,10 +574,10 @@ pub(crate) async fn oidc_me(
     State(state): State<crate::ingestion::AppState>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(token) = session_cookie(&headers) else {
+    let (Some(token), Some(settings)) = (session_cookie(&headers), state.oidc.as_ref()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let digest = Sha256::digest(token.as_bytes());
+    let digest = session_token_digest(token, &settings.session_secret);
     let user_id = match state.postgres.authenticate_user_session(&digest).await {
         Ok(Some(user_id)) => user_id,
         Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
