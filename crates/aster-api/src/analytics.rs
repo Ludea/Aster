@@ -2257,14 +2257,18 @@ mod tests {
         let two_steps = build_funnel_query(2, FunnelMode::Sequential);
         assert!(two_steps.contains("step_1 AS"));
         assert!(two_steps.contains("step_2 AS"));
-        assert!(two_steps.contains("{step_0:String}"));
-        assert!(two_steps.contains("{step_1:String}"));
+        assert!(two_steps.contains("{step_0_event:String}"));
+        assert!(two_steps.contains("{step_1_event:String}"));
         assert!(two_steps.contains("country_code = {country:String}"));
         assert!(two_steps.contains("region = {region:String}"));
+        assert!(two_steps.contains("{step_0_filters:String}"));
+        assert!(two_steps.contains("{step_0_path:String}"));
+        assert!(two_steps.contains("{step_0_revenue:String}"));
+        assert!(two_steps.contains("{step_1_label:String}"));
 
         let five_steps = build_funnel_query(5, FunnelMode::Sequential);
         assert!(five_steps.contains("step_5 AS"));
-        assert!(five_steps.contains("{step_4:String}"));
+        assert!(five_steps.contains("{step_4_event:String}"));
     }
 
     #[test]
