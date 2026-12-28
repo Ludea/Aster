@@ -1701,6 +1701,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
@@ -1724,6 +1726,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert_eq!(
@@ -1745,6 +1749,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert_eq!(
@@ -1770,6 +1776,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         let to_only = AnalyticsQuery {
@@ -1786,6 +1794,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
 
@@ -1885,6 +1895,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
@@ -1912,6 +1924,8 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            direction: None,
+            depth: None,
             steps: None,
         };
         assert!(
