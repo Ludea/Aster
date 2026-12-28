@@ -107,25 +107,56 @@ async fn evaluate_scheduled_reports(
     }
 
     let today = now.date_naive();
-    if alert.weekly_report_enabled && today.weekday() == Weekday::Mon {
-        let from = today - ChronoDuration::days(7);
-        let to = today;
-        let period = from.format("%Y-%m-%d").to_string();
-        deliver_scheduled_report(state, alert.project_id, webhook_url, true, &period, from, to)
-            .await?;
+    if alert.weekly_report_enabled
+        && let Some((from, to, period)) = weekly_report_range(today)
+    {
+        deliver_scheduled_report(
+            state,
+            alert.project_id,
+            webhook_url,
+            true,
+            &period,
+            from,
+            to,
+        )
+        .await?;
     }
 
-    if alert.monthly_report_enabled && today.day() == 1 {
-        let to = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
-            .expect("valid first day of current month");
-        let previous_month = to - ChronoDuration::days(1);
-        let from = NaiveDate::from_ymd_opt(previous_month.year(), previous_month.month(), 1)
-            .expect("valid first day of previous month");
-        let period = from.format("%Y-%m").to_string();
-        deliver_scheduled_report(state, alert.project_id, webhook_url, false, &period, from, to)
-            .await?;
+    if alert.monthly_report_enabled
+        && let Some((from, to, period)) = monthly_report_range(today)
+    {
+        deliver_scheduled_report(
+            state,
+            alert.project_id,
+            webhook_url,
+            false,
+            &period,
+            from,
+            to,
+        )
+        .await?;
     }
     Ok(())
+}
+
+fn weekly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
+    if today.weekday() != Weekday::Mon {
+        return None;
+    }
+    let from = today - ChronoDuration::days(7);
+    let period = from.format("%Y-%m-%d").to_string();
+    Some((from, today, period))
+}
+
+fn monthly_report_range(today: NaiveDate) -> Option<(NaiveDate, NaiveDate, String)> {
+    if today.day() != 1 {
+        return None;
+    }
+    let to = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)?;
+    let previous_month = to - ChronoDuration::days(1);
+    let from = NaiveDate::from_ymd_opt(previous_month.year(), previous_month.month(), 1)?;
+    let period = from.format("%Y-%m").to_string();
+    Some((from, to, period))
 }
 
 async fn deliver_scheduled_report(
@@ -249,6 +280,26 @@ async fn evaluate_project_alerts(
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn weekly_report_covers_the_previous_monday_to_monday() {
+        let monday = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let (from, to, period) = weekly_report_range(monday).unwrap();
+        assert_eq!(from.to_string(), "2026-12-21");
+        assert_eq!(to.to_string(), "2026-12-28");
+        assert_eq!(period, "2026-12-21");
+        assert!(weekly_report_range(monday + ChronoDuration::days(1)).is_none());
+    }
+
+    #[test]
+    fn monthly_report_handles_year_boundaries() {
+        let first = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let (from, to, period) = monthly_report_range(first).unwrap();
+        assert_eq!(from.to_string(), "2026-12-01");
+        assert_eq!(to.to_string(), "2027-01-01");
+        assert_eq!(period, "2026-12");
+        assert!(monthly_report_range(first + ChronoDuration::days(1)).is_none());
+    }
 
     #[test]
     fn visitor_queries_use_distinct_real_visitors_and_exclude_bots() {
