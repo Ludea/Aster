@@ -85,7 +85,8 @@ SELECT
     pathname AS value,
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
-    uniqCombined64If(session_id, session_id != '') AS visits
+    uniqCombined64If(session_id, session_id != '') AS visits,
+    round(count() / sum(count()) OVER () * 100, 1) AS share
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -102,7 +103,8 @@ SELECT
     referrer_source AS value,
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
-    uniqCombined64If(session_id, session_id != '') AS visits
+    uniqCombined64If(session_id, session_id != '') AS visits,
+    round(count() / sum(count()) OVER () * 100, 1) AS share
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
