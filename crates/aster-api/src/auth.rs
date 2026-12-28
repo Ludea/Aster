@@ -103,8 +103,7 @@ pub(crate) async fn discover_oidc_provider(
     settings: &OidcSettings,
     http: &DomainVerifier,
 ) -> Result<OidcProviderMetadata, StorageError> {
-    let discovery_url = oidc_discovery_url(settings)
-        .map_err(StorageError::OrganizationAccess)?;
+    let discovery_url = oidc_discovery_url(settings).map_err(StorageError::OrganizationAccess)?;
     let metadata = http.fetch_oidc_json(&discovery_url).await?;
     validate_oidc_provider_metadata(settings, &metadata)
         .map_err(StorageError::OrganizationAccess)?;
