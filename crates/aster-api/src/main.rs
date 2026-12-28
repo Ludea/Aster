@@ -82,11 +82,22 @@ async fn main() -> anyhow::Result<()> {
         .transpose()
         .context("could not open MaxMind GeoIP database")?;
 
+    let domain_verifier = DomainVerifier::new().context("could not initialize DNS TXT verifier")?;
+    let oidc_metadata = settings
+        .oidc
+        .as_ref()
+        .map(|oidc| auth::discover_oidc_provider(oidc, &domain_verifier))
+        .transpose()
+        .context("could not discover or validate the configured OIDC provider")?;
+    if let Some(metadata) = &oidc_metadata {
+        tracing::info!(issuer = %metadata.issuer, "OIDC provider discovery validated");
+    }
+
     let state = AppState {
         postgres,
         clickhouse,
         admin_token: settings.admin_token.clone(),
-        domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
+        domain_verifier,
         geoip,
         trusted_proxies,
         google_oauth_client_id: settings.google_oauth_client_id.clone(),
@@ -95,7 +106,7 @@ async fn main() -> anyhow::Result<()> {
         email_api_key: settings.email_api_key.clone(),
         email_from: settings.email_from.clone(),
         allowed_origins: settings.cors_origins.clone(),
-        oidc: settings.oidc.clone(),
+        oidc_metadata,
     };
 
     let alert_state = state.clone();
