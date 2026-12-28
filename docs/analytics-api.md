@@ -517,3 +517,7 @@ Both endpoints accept the standard analytics date range, dimensions and paginati
 ## Form submissions
 
 `GET /api/v1/analytics/form-submissions` groups automatic browser SDK `Form: Submission` events by form name, form ID, or form action (in that order). It accepts the standard analytics date range, dimensions and pagination parameters, and returns `value`, `events` and approximate unique `visitors`. The SDK records form metadata only; it does not collect submitted field values.
+
+## Content performance
+
+`GET /api/v1/analytics/content-performance` combines the browser SDK's automatic `Content: Impression` and `Content: Click` events. It groups by the `data-content-name` attribute and returns `content`, `impressions`, `clicks`, approximate unique `visitors`, and `ctr` (clicks divided by impressions, as a percentage). It accepts the standard analytics date range, dimensions and pagination parameters. Only the explicitly assigned content name is collected; the SDK does not read or transmit the content block's text.
