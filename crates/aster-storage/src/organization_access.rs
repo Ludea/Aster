@@ -1,0 +1,525 @@
+//! Transactional persistence operations for organization access control.
+//!
+//! These methods assume the caller has already authenticated a human identity.
+//! They do not authenticate OIDC tokens or create browser sessions.
+
+use crate::{PostgresStore, StorageError};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::json;
+use sqlx::FromRow;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct OidcUser {
+    pub id: Uuid,
+    pub oidc_issuer: String,
+    pub oidc_subject: String,
+    pub email: String,
+    pub email_verified: bool,
+    pub display_name: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct OrganizationMembership {
+    pub organization_id: Uuid,
+    pub user_id: Uuid,
+    pub role: String,
+    pub invited_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub email: String,
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct OrganizationInvitation {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub email: String,
+    pub role: String,
+    pub invited_by: Uuid,
+    pub status: String,
+    pub expires_at: DateTime<Utc>,
+    pub accepted_by: Option<Uuid>,
+    pub accepted_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl PostgresStore {
+    /// Upsert a user after the OIDC layer has validated issuer, subject and claims.
+    /// The caller must not use this method as a substitute for token validation.
+    pub async fn upsert_oidc_user(
+        &self,
+        issuer: &str,
+        subject: &str,
+        email: &str,
+        email_verified: bool,
+        display_name: Option<&str>,
+    ) -> Result<OidcUser, StorageError> {
+        let issuer = issuer.trim();
+        let subject = subject.trim();
+        let email = email.trim().to_ascii_lowercase();
+        if issuer.is_empty() || subject.is_empty() || email.is_empty() {
+            return Err(StorageError::OrganizationAccess("OIDC identity fields must not be empty"));
+        }
+
+        Ok(sqlx::query_as::<_, OidcUser>(
+            "INSERT INTO users (oidc_issuer, oidc_subject, email, email_verified, display_name) \
+             VALUES ($1, $2, $3, $4, $5) \
+             ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE SET \
+             email = EXCLUDED.email, email_verified = EXCLUDED.email_verified, \
+             display_name = EXCLUDED.display_name, updated_at = now() \
+             RETURNING id, oidc_issuer, oidc_subject, email, email_verified, display_name, created_at, updated_at",
+        )
+        .bind(issuer)
+        .bind(subject)
+        .bind(email)
+        .bind(email_verified)
+        .bind(display_name)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_user_organizations(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<OrganizationMembership>, StorageError> {
+        Ok(sqlx::query_as::<_, OrganizationMembership>(
+            "SELECT m.organization_id, m.user_id, m.role, m.invited_by, m.created_at, m.updated_at, \
+             u.email, u.display_name \
+             FROM organization_memberships m JOIN users u ON u.id = m.user_id \
+             WHERE m.user_id = $1 ORDER BY m.created_at, m.organization_id",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn list_organization_members(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<OrganizationMembership>, StorageError> {
+        let allowed = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id = $1 AND user_id = $2)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_one(&self.pool)
+        .await?;
+        if !allowed {
+            return Err(StorageError::OrganizationAccess("organization membership required"));
+        }
+
+        Ok(sqlx::query_as::<_, OrganizationMembership>(
+            "SELECT m.organization_id, m.user_id, m.role, m.invited_by, m.created_at, m.updated_at, \
+             u.email, u.display_name \
+             FROM organization_memberships m JOIN users u ON u.id = m.user_id \
+             WHERE m.organization_id = $1 ORDER BY m.created_at, u.email",
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Create an invitation. Only Owners can invite Admins; Owners and Admins
+    /// can invite Editors/Viewers. The raw invitation token is never persisted.
+    pub async fn create_organization_invitation(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+        email: &str,
+        role: &str,
+        token_digest: &[u8],
+        expires_at: DateTime<Utc>,
+    ) -> Result<OrganizationInvitation, StorageError> {
+        let email = email.trim().to_ascii_lowercase();
+        if email.is_empty() || token_digest.len() != 32 || expires_at <= Utc::now() {
+            return Err(StorageError::OrganizationAccess("invalid invitation parameters"));
+        }
+        if !matches!(role, "admin" | "editor" | "viewer") {
+            return Err(StorageError::OrganizationAccess("invalid invitation role"));
+        }
+
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+
+        let can_invite = actor_role == "owner"
+            || (actor_role == "admin" && matches!(role, "editor" | "viewer"));
+        if !can_invite {
+            return Err(StorageError::OrganizationAccess("insufficient role to invite this member"));
+        }
+
+        let invitation = sqlx::query_as::<_, OrganizationInvitation>(
+            "INSERT INTO organization_invitations \
+             (organization_id, email, role, token_digest, invited_by, expires_at) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
+             RETURNING id, organization_id, email, role, invited_by, status, expires_at, \
+             accepted_by, accepted_at, revoked_at, created_at",
+        )
+        .bind(organization_id)
+        .bind(&email)
+        .bind(role)
+        .bind(token_digest)
+        .bind(actor_user_id)
+        .bind(expires_at)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) \
+             VALUES ($1, $2, 'invitation.created', $3)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .bind(json!({"invitation_id": invitation.id, "email": email, "role": role}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(invitation)
+    }
+
+    /// Accept an invitation for an already authenticated, verified OIDC user.
+    /// The invitation row is locked so concurrent acceptance cannot create two memberships.
+    pub async fn accept_organization_invitation(
+        &self,
+        invitation_id: Uuid,
+        token_digest: &[u8],
+        user_id: Uuid,
+    ) -> Result<OrganizationMembership, StorageError> {
+        if token_digest.len() != 32 {
+            return Err(StorageError::OrganizationAccess("invalid invitation token"));
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let invitation = sqlx::query_as::<_, OrganizationInvitation>(
+            "SELECT id, organization_id, email, role, invited_by, status, expires_at, \
+             accepted_by, accepted_at, revoked_at, created_at \
+             FROM organization_invitations WHERE id = $1 AND token_digest = $2 FOR UPDATE",
+        )
+        .bind(invitation_id)
+        .bind(token_digest)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("invalid invitation token"))?;
+
+        if invitation.status != "pending" {
+            return Err(StorageError::OrganizationAccess("invitation is no longer pending"));
+        }
+        if invitation.expires_at <= Utc::now() {
+            sqlx::query("UPDATE organization_invitations SET status = 'expired' WHERE id = $1")
+                .bind(invitation_id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Err(StorageError::OrganizationAccess("invitation has expired"));
+        }
+
+        let user = sqlx::query_as::<_, (String, bool)>(
+            "SELECT email, email_verified FROM users WHERE id = $1 FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("authenticated user not found"))?;
+        if !user.1 || !user.0.eq_ignore_ascii_case(&invitation.email) {
+            return Err(StorageError::OrganizationAccess("invitation email does not match verified user email"));
+        }
+
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(invitation.organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+
+        let membership = sqlx::query_as::<_, OrganizationMembership>(
+            "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by) \
+             VALUES ($1, $2, $3, $4) \
+             RETURNING organization_id, user_id, role, invited_by, created_at, updated_at, \
+             (SELECT email FROM users WHERE id = user_id) AS email, \
+             (SELECT display_name FROM users WHERE id = user_id) AS display_name",
+        )
+        .bind(invitation.organization_id)
+        .bind(user_id)
+        .bind(&invitation.role)
+        .bind(invitation.invited_by)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "UPDATE organization_invitations SET status = 'accepted', accepted_by = $2, accepted_at = now() WHERE id = $1",
+        )
+        .bind(invitation_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, target_user_id, metadata) \
+             VALUES ($1, $2, 'invitation.accepted', $2, $3)",
+        )
+        .bind(invitation.organization_id)
+        .bind(user_id)
+        .bind(json!({"invitation_id": invitation_id, "role": invitation.role}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(membership)
+    }
+
+    pub async fn revoke_organization_invitation(
+        &self,
+        organization_id: Uuid,
+        invitation_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        if actor_role != "owner" && actor_role != "admin" {
+            return Err(StorageError::OrganizationAccess("insufficient role to revoke invitations"));
+        }
+
+        let changed = sqlx::query(
+            "UPDATE organization_invitations SET status = 'revoked', revoked_at = now() \
+             WHERE id = $1 AND organization_id = $2 AND status = 'pending'",
+        )
+        .bind(invitation_id)
+        .bind(organization_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if changed == 0 {
+            return Err(StorageError::OrganizationAccess("pending invitation not found"));
+        }
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) \
+             VALUES ($1, $2, 'invitation.revoked', $3)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .bind(json!({"invitation_id": invitation_id}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Change a member's role. Owner changes are reserved for the explicit
+    /// transfer operation, which updates both memberships atomically.
+    pub async fn update_organization_member_role(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+        target_user_id: Uuid,
+        new_role: &str,
+    ) -> Result<OrganizationMembership, StorageError> {
+        if !matches!(new_role, "admin" | "editor" | "viewer") {
+            return Err(StorageError::OrganizationAccess("invalid member role"));
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        let target_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(target_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("target member not found"))?;
+
+        let permitted = actor_role == "owner"
+            || (actor_role == "admin"
+                && matches!(target_role.as_str(), "editor" | "viewer")
+                && matches!(new_role, "editor" | "viewer"));
+        if !permitted || target_role == "owner" {
+            return Err(StorageError::OrganizationAccess("insufficient role to change this member"));
+        }
+
+        let member = sqlx::query_as::<_, OrganizationMembership>(
+            "UPDATE organization_memberships SET role = $3, updated_at = now() \
+             WHERE organization_id = $1 AND user_id = $2 \
+             RETURNING organization_id, user_id, role, invited_by, created_at, updated_at, \
+             (SELECT email FROM users WHERE id = user_id) AS email, \
+             (SELECT display_name FROM users WHERE id = user_id) AS display_name",
+        )
+        .bind(organization_id)
+        .bind(target_user_id)
+        .bind(new_role)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, target_user_id, metadata) \
+             VALUES ($1, $2, 'member.role_changed', $3, $4)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .bind(target_user_id)
+        .bind(json!({"role": new_role}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(member)
+    }
+
+    pub async fn remove_organization_member(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+        target_user_id: Uuid,
+    ) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        let target_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(target_user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("target member not found"))?;
+
+        let permitted = actor_role == "owner"
+            || (actor_role == "admin" && matches!(target_role.as_str(), "editor" | "viewer"));
+        if !permitted || target_role == "owner" {
+            return Err(StorageError::OrganizationAccess("insufficient role to remove this member"));
+        }
+
+        sqlx::query("DELETE FROM organization_memberships WHERE organization_id = $1 AND user_id = $2")
+            .bind(organization_id)
+            .bind(target_user_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, target_user_id) \
+             VALUES ($1, $2, 'member.removed', $3)",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .bind(target_user_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn transfer_organization_ownership(
+        &self,
+        organization_id: Uuid,
+        current_owner_id: Uuid,
+        new_owner_id: Uuid,
+    ) -> Result<(), StorageError> {
+        if current_owner_id == new_owner_id {
+            return Err(StorageError::OrganizationAccess("new Owner must be a different member"));
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
+            .bind(organization_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+
+        let current_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(organization_id)
+        .bind(current_owner_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StorageError::OrganizationAccess("current Owner membership not found"))?;
+        if current_role != "owner" {
+            return Err(StorageError::OrganizationAccess("only the current Owner can transfer ownership"));
+        }
+        let new_member_exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id = $1 AND user_id = $2)",
+        )
+        .bind(organization_id)
+        .bind(new_owner_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !new_member_exists {
+            return Err(StorageError::OrganizationAccess("new Owner must already be a member"));
+        }
+
+        sqlx::query(
+            "UPDATE organization_memberships SET role = 'admin', updated_at = now() \
+             WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(current_owner_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE organization_memberships SET role = 'owner', updated_at = now() \
+             WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(new_owner_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, target_user_id, metadata) \
+             VALUES ($1, $2, 'ownership.transferred', $3, $4)",
+        )
+        .bind(organization_id)
+        .bind(current_owner_id)
+        .bind(new_owner_id)
+        .bind(json!({"previous_owner_id": current_owner_id}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
