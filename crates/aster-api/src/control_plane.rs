@@ -919,7 +919,13 @@ pub async fn create_api_key(
     Path(project_id): Path<Uuid>,
     Json(input): Json<CreateApiKeyRequest>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     let scope = input.scope.as_deref().unwrap_or("ingest");
     if !matches!(scope, "ingest" | "read") {
         return Err(ControlPlaneError::Invalid("scope must be ingest or read"));
@@ -937,7 +943,13 @@ pub async fn list_api_keys(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<Vec<aster_storage::ApiKeyInfo>>, ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     Ok(Json(state.postgres.list_api_keys(project_id).await?))
 }
 
@@ -954,7 +966,13 @@ pub async fn rotate_api_key(
     headers: HeaderMap,
     Path((project_id, key_id)): Path<(Uuid, Uuid)>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     let secret = generate_api_key();
     let key = state
         .postgres
@@ -969,7 +987,13 @@ pub async fn revoke_project_api_key(
     headers: HeaderMap,
     Path((project_id, key_id)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::OwnerOrAdmin).await?;
+    authorize_project_role(
+        &state,
+        &headers,
+        project_id,
+        ProjectPermission::OwnerOrAdmin,
+    )
+    .await?;
     if state
         .postgres
         .revoke_project_api_key(project_id, key_id)
