@@ -160,7 +160,6 @@ pub(crate) fn build_oidc_authorization_request(
     })
 }
 
-
 #[allow(dead_code)] // Consumed by the callback once the route is enabled.
 #[derive(Deserialize)]
 pub(crate) struct OidcTokenResponse {
@@ -322,12 +321,9 @@ pub(crate) fn verify_oidc_id_token(
         return Err("invalid ES256 signature length");
     }
     let signed_data = format!("{encoded_header}.{encoded_claims}");
-    ring::signature::UnparsedPublicKey::new(
-        &ring::signature::ECDSA_P256_SHA256_FIXED,
-        public_key,
-    )
-    .verify(signed_data.as_bytes(), &signature)
-    .map_err(|_| "ID token signature verification failed")?;
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ECDSA_P256_SHA256_FIXED, public_key)
+        .verify(signed_data.as_bytes(), &signature)
+        .map_err(|_| "ID token signature verification failed")?;
 
     let claims_bytes = URL_SAFE_NO_PAD
         .decode(encoded_claims)
@@ -344,7 +340,11 @@ pub(crate) fn verify_oidc_id_token(
     if claims.aud.is_multiple() && claims.azp.as_deref() != Some(settings.client_id.as_str()) {
         return Err("ID token authorized party mismatch");
     }
-    if claims.azp.as_deref().is_some_and(|azp| azp != settings.client_id.as_str()) {
+    if claims
+        .azp
+        .as_deref()
+        .is_some_and(|azp| azp != settings.client_id.as_str())
+    {
         return Err("ID token authorized party mismatch");
     }
     if claims.exp <= now_unix || claims.iat > now_unix + 60 {
