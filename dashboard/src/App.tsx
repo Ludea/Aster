@@ -2591,6 +2591,125 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 }
               />
             </div>
+            {!isSharedView && (
+              <section className="analytics-card goal-management">
+                <div className="card-heading">
+                  <h3>Goal settings</h3>
+                  <span>{goalDefinitions.length} configured</span>
+                </div>
+                <div className="goal-management-grid">
+                  <label>
+                    Existing goal
+                    <select
+                      value={selectedGoalId}
+                      onChange={(event) => applyGoalDefinition(event.target.value)}
+                    >
+                      <option value="">Create a new goal</option>
+                      {goalDefinitions.map((goal) => (
+                        <option key={goal.id} value={goal.id}>
+                          {goal.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Goal name
+                    <input
+                      value={goalName}
+                      maxLength={120}
+                      placeholder="Pro plan signup"
+                      onChange={(event) => setGoalName(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Goal type
+                    <select
+                      value={goalType}
+                      onChange={(event) => setGoalType(event.target.value as typeof goalType)}
+                    >
+                      <option value="event">Custom event</option>
+                      <option value="pageview">Pageview</option>
+                      <option value="revenue">Revenue event</option>
+                    </select>
+                  </label>
+                  {goalType !== "pageview" ? (
+                    <label>
+                      Event name
+                      <input
+                        value={goalEventName}
+                        maxLength={100}
+                        placeholder="Signup"
+                        onChange={(event) => setGoalEventName(event.target.value)}
+                      />
+                    </label>
+                  ) : (
+                    <label>
+                      Pathname
+                      <input
+                        value={goalPathname}
+                        maxLength={2048}
+                        placeholder="/thank-you"
+                        onChange={(event) => setGoalPathname(event.target.value)}
+                      />
+                    </label>
+                  )}
+                  {goalType === "revenue" && (
+                    <>
+                      <label>
+                        Revenue property
+                        <input
+                          value={goalRevenueProperty}
+                          maxLength={128}
+                          placeholder="amount"
+                          onChange={(event) => setGoalRevenueProperty(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Currency property (optional)
+                        <input
+                          value={goalCurrencyProperty}
+                          maxLength={128}
+                          placeholder="currency"
+                          onChange={(event) => setGoalCurrencyProperty(event.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label className="goal-property-filters">
+                    Custom property filters (JSON, up to 3)
+                    <textarea
+                      value={goalPropertyFilters}
+                      rows={3}
+                      onChange={(event) => setGoalPropertyFilters(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="goal-management-actions">
+                  <button
+                    type="button"
+                    onClick={() => void saveGoalDefinition()}
+                    disabled={goalManagementLoading || !goalName.trim()}
+                  >
+                    {selectedGoalId ? "Update goal" : "Create goal"}
+                  </button>
+                  <button type="button" onClick={resetGoalForm} disabled={goalManagementLoading}>
+                    New goal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteGoalDefinition()}
+                    disabled={goalManagementLoading || !selectedGoalId}
+                  >
+                    Delete goal
+                  </button>
+                </div>
+                {goalManagementError && (
+                  <p className="analytics-error" role="alert">
+                    {goalManagementError}
+                  </p>
+                )}
+              </section>
+            )}
           </>
         ) : (
           <p className="empty-state">No analytics data available.</p>
