@@ -513,6 +513,25 @@ impl PostgresStore {
             .is_some())
     }
 
+    /// Release a notification cooldown claimed immediately before delivery.
+    /// This is called only when the corresponding webhook request fails.
+    pub async fn release_alert_notification(
+        &self,
+        project_id: Uuid,
+        spike: bool,
+    ) -> Result<(), StorageError> {
+        let query = if spike {
+            "UPDATE project_alert_settings SET last_spike_notified_at = NULL WHERE project_id = $1"
+        } else {
+            "UPDATE project_alert_settings SET last_drop_notified_at = NULL WHERE project_id = $1"
+        };
+        sqlx::query(query)
+            .bind(project_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn mark_report_sent(
         &self,
         project_id: Uuid,

@@ -244,10 +244,17 @@ async fn evaluate_project_alerts(
                     alert.spike_threshold
                 )
             });
-            state
+            if let Err(error) = state
                 .clickhouse
                 .post_slack_webhook(webhook_url, &payload)
-                .await?;
+                .await
+            {
+                state
+                    .postgres
+                    .release_alert_notification(alert.project_id, true)
+                    .await?;
+                return Err(Box::new(error));
+            }
         }
     }
 
@@ -269,10 +276,17 @@ async fn evaluate_project_alerts(
                     alert.drop_threshold
                 )
             });
-            state
+            if let Err(error) = state
                 .clickhouse
                 .post_slack_webhook(webhook_url, &payload)
-                .await?;
+                .await
+            {
+                state
+                    .postgres
+                    .release_alert_notification(alert.project_id, false)
+                    .await?;
+                return Err(Box::new(error));
+            }
         }
     }
     Ok(())
