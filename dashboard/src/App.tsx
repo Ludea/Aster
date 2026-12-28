@@ -1686,6 +1686,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
             Export CSV
           </button>
+          <span className="timezone-label" title="All report dates use this project timezone">
+            {projectTimezone}
+          </span>
           <span className="environment">
             {isSharedView ? "SHARED DASHBOARD" : "PRODUCT ANALYTICS"}
           </span>
