@@ -1488,7 +1488,7 @@ async fn authenticate_read_api_key(
             .authenticate_api_key(token)
             .await?
             .ok_or(AnalyticsError::Unauthorized)?;
-        if api_key.scope != "read" {
+        if api_key.scope != "manage" {
             return Err(AnalyticsError::Forbidden);
         }
         return Ok(api_key.project_id);
@@ -1522,7 +1522,7 @@ pub(crate) async fn authenticate_project(
                 .ok_or(AnalyticsError::Unauthorized);
         }
         if let Some(api_key) = state.postgres.authenticate_api_key(token).await? {
-            if api_key.scope != "read" {
+            if !matches!(api_key.scope.as_str(), "read" | "manage") {
                 return Err(AnalyticsError::Forbidden);
             }
             return Ok(api_key.project_id);
