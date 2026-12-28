@@ -6,6 +6,7 @@ mod ingestion;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities, countries,
+    form_submissions,
     create_annotation, create_goal_definition, create_saved_funnel, create_saved_segment,
     create_share_link, delete_annotation, delete_goal_definition, delete_saved_funnel,
     delete_saved_segment, devices, entry_pages, exit_pages, file_downloads, funnel,
@@ -118,6 +119,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/top-events", get(top_events))
         .route("/api/v1/analytics/outbound-links", get(outbound_links))
         .route("/api/v1/analytics/file-downloads", get(file_downloads))
+        .route("/api/v1/analytics/form-submissions", get(form_submissions))
         .route("/api/v1/analytics/campaigns", get(campaigns))
         .route("/api/v1/analytics/channels", get(channels))
         .route("/api/v1/analytics/entry-pages", get(entry_pages))
