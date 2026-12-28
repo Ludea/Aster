@@ -2204,7 +2204,7 @@ pub async fn journeys(
     ))
 }
 
-pub async fn query_parameters(
+pub async fn url_query_parameters(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<AnalyticsQuery>,
