@@ -107,6 +107,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
+        .route("/api/v1/analytics/settings", get(settings))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
         .route("/api/v1/analytics/timeseries", get(timeseries))
