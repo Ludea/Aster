@@ -2615,6 +2615,87 @@ mod tests {
     }
 
     #[test]
+    fn goal_definition_validation_accepts_event_pageview_and_revenue_goals() {
+        let event = validate_goal_definition(GoalDefinitionRequest {
+            name: "Signup".to_owned(),
+            goal_type: None,
+            event_name: Some("signup".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: Some(BTreeMap::from([(
+                "plan".to_owned(),
+                serde_json::json!("pro"),
+            )])),
+        })
+        .unwrap();
+        assert_eq!(event.goal_type, "event");
+        assert_eq!(event.event_name.as_deref(), Some("signup"));
+        assert_eq!(event.property_filters["plan"], "pro");
+
+        let pageview = validate_goal_definition(GoalDefinitionRequest {
+            name: "Pricing page".to_owned(),
+            goal_type: Some("pageview".to_owned()),
+            event_name: None,
+            pathname: Some("/pricing".to_owned()),
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        })
+        .unwrap();
+        assert_eq!(pageview.pathname.as_deref(), Some("/pricing"));
+
+        let revenue = validate_goal_definition(GoalDefinitionRequest {
+            name: "Purchase".to_owned(),
+            goal_type: Some("revenue".to_owned()),
+            event_name: Some("purchase".to_owned()),
+            pathname: None,
+            revenue_property: Some("amount".to_owned()),
+            currency_property: Some("currency".to_owned()),
+            property_filters: None,
+        })
+        .unwrap();
+        assert_eq!(revenue.revenue_property.as_deref(), Some("amount"));
+        assert_eq!(revenue.currency_property.as_deref(), Some("currency"));
+    }
+
+    #[test]
+    fn goal_definition_validation_rejects_invalid_goal_shapes() {
+        let invalid_event = GoalDefinitionRequest {
+            name: "Signup".to_owned(),
+            goal_type: None,
+            event_name: Some(" ".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_event).is_err());
+
+        let invalid_pageview = GoalDefinitionRequest {
+            name: "Pricing".to_owned(),
+            goal_type: Some("pageview".to_owned()),
+            event_name: None,
+            pathname: Some("pricing".to_owned()),
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_pageview).is_err());
+
+        let invalid_revenue = GoalDefinitionRequest {
+            name: "Purchase".to_owned(),
+            goal_type: Some("revenue".to_owned()),
+            event_name: Some("purchase".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_revenue).is_err());
+    }
+
+    #[test]
     fn saved_funnel_validation_accepts_goal_steps_and_all_modes() {
         let steps = vec![
             "pageview".to_owned(),
