@@ -485,7 +485,7 @@ pub async fn update_project_internal_traffic_settings(
                 .postgres
                 .project_excluded_ip_ranges(project_id)
                 .await?
-        },
+        }
     };
     let excluded_hostnames = match input.excluded_hostnames.as_deref() {
         Some(values) => {
