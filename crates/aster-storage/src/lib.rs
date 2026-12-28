@@ -278,6 +278,13 @@ pub struct ApiKeyAuthorization {
     pub scope: String,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ShareLink {
+    pub id: Uuid, pub project_id: Uuid, pub name: String, pub token_prefix: String,
+    pub created_at: DateTime<Utc>, pub expires_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>, pub revoked_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
@@ -512,6 +519,32 @@ impl PostgresStore {
         .fetch_optional(&self.pool)
         .await?)
     }
+
+    pub async fn create_share_link(&self, project_id: Uuid, name: &str, raw_token: &str, expires_at: DateTime<Utc>) -> Result<ShareLink, StorageError> {
+        let token_prefix = raw_token.chars().take(16).collect::<String>();
+        let token_hash = hash_api_key(raw_token);
+        Ok(sqlx::query_as::<_, ShareLink>("INSERT INTO share_links (project_id, name, token_prefix, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5) RETURNING id, project_id, name, token_prefix, created_at, expires_at, last_used_at, revoked_at")
+            .bind(project_id).bind(name).bind(token_prefix).bind(token_hash).bind(expires_at)
+            .fetch_one(&self.pool).await?)
+    }
+
+    pub async fn list_share_links(&self, project_id: Uuid) -> Result<Vec<ShareLink>, StorageError> {
+        Ok(sqlx::query_as::<_, ShareLink>("SELECT id, project_id, name, token_prefix, created_at, expires_at, last_used_at, revoked_at FROM share_links WHERE project_id = $1 ORDER BY created_at DESC, id")
+            .bind(project_id).fetch_all(&self.pool).await?)
+    }
+
+    pub async fn revoke_share_link(&self, project_id: Uuid, link_id: Uuid) -> Result<bool, StorageError> {
+        let row = sqlx::query_scalar::<_, Uuid>("UPDATE share_links SET revoked_at = now() WHERE project_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING id")
+            .bind(project_id).bind(link_id).fetch_optional(&self.pool).await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn authenticate_share_link(&self, raw_token: &str) -> Result<Option<Uuid>, StorageError> {
+        let token_hash = hash_api_key(raw_token);
+        Ok(sqlx::query_scalar::<_, Uuid>("WITH valid_link AS (SELECT id, project_id FROM share_links WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()), touched AS (UPDATE share_links SET last_used_at = now() WHERE id = (SELECT id FROM valid_link) AND (last_used_at IS NULL OR last_used_at < now() - INTERVAL '1 minute') RETURNING id) SELECT project_id FROM valid_link")
+            .bind(token_hash).fetch_optional(&self.pool).await?)
+    }
+
 }
 
 #[derive(Clone)]
