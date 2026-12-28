@@ -37,6 +37,8 @@ Content-Type: application/json
 - A webhook URL is required while either alert is enabled.
 - Settings are scoped to a project and cascade-delete with it.
 
-The settings API persists alert preferences. Notification delivery and
-cooldown evaluation are implemented by the alert worker separately; saving
-settings alone does not send a notification.
+The API persists alert preferences. A background worker checks each enabled
+project once per minute: spike alerts use unique pageview visitors in the last
+five minutes, and drop alerts use unique pageview visitors in the last twelve
+hours. Slack notifications are suppressed for twelve hours per alert type and
+project. The worker starts with the API process; no separate scheduler is needed.
