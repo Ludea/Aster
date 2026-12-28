@@ -131,7 +131,11 @@
   }
 }
 
-.aster-dashboard .analytics-section {
+.aster-dashboard .site-overview-card {
+  margin-top: 32px;
+}
+
+.analytics-section {
   margin-top: 76px;
 }
 .aster-dashboard .section-heading {
