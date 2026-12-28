@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import "./styles.css";
 
 type AnalyticsFilters = {
@@ -51,6 +51,14 @@ type RealtimeData = {
   top_pages: TopItem[];
   top_sources: TopItem[];
   generated_at: string;
+};
+
+type Annotation = {
+  id: string;
+  project_id: string;
+  annotation_date: string;
+  label: string;
+  created_at: string;
 };
 
 type ShareLink = {
@@ -165,6 +173,7 @@ type AnalyticsData = {
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
+  annotations: Annotation[];
   siteSearch: SiteSearchMetric[];
   aiTraffic: AiTrafficMetric[];
   properties: PropertyMetric[];
@@ -680,6 +689,10 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState("");
+  const [annotationDate, setAnnotationDate] = useState(new Date().toISOString().slice(0, 10));
+  const [annotationLabel, setAnnotationLabel] = useState("");
+  const [annotationError, setAnnotationError] = useState<string | null>(null);
+  const [annotationLoading, setAnnotationLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
@@ -860,6 +873,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<Annotation[]>(`annotations${query}`),
       getJson<AiTrafficMetric[]>(`ai-traffic${query}`),
       getJson<SiteSearchMetric[]>(`site-search${query}`),
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
@@ -883,6 +897,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           countries,
           regions,
           cities,
+          annotations,
+          aiTraffic,
+          siteSearch,
           scrollDepth,
           properties,
         ]) => {
@@ -904,6 +921,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             countries,
             regions,
             cities,
+            annotations,
             aiTraffic,
             siteSearch,
             properties,
@@ -1160,6 +1178,43 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       setFunnelError(cause instanceof Error ? cause.message : "Funnel report unavailable");
     } finally {
       setFunnelLoading(false);
+    }
+  };
+
+  const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!projectApiKey || isSharedView || !annotationLabel.trim()) return;
+    setAnnotationLoading(true);
+    setAnnotationError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/annotations", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ date: annotationDate, label: annotationLabel.trim() }),
+      });
+      if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
+      const annotation = (await response.json()) as Annotation;
+      setAnalytics((current) => current ? {
+        ...current,
+        annotations: [...current.annotations, annotation].sort((a, b) => a.annotation_date.localeCompare(b.annotation_date)),
+      } : current);
+      setAnnotationLabel("");
+    } catch (cause) {
+      setAnnotationError(cause instanceof Error ? cause.message : "Could not save annotation");
+    } finally { setAnnotationLoading(false); }
+  };
+
+  const removeAnnotation = async (id: string) => {
+    if (!projectApiKey || isSharedView) return;
+    setAnnotationError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/annotations/" + id, {
+        method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
+      setAnalytics((current) => current ? { ...current, annotations: current.annotations.filter((item) => item.id !== id) } : current);
+    } catch (cause) {
+      setAnnotationError(cause instanceof Error ? cause.message : "Could not delete annotation");
     }
   };
 
@@ -1488,6 +1543,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                           <span className="chart-value">{formatCount(point.pageviews)}</span>
                           <div className="chart-track">
                             <div className="chart-bar" style={{ height: `${height}%` }} />
+                            {analytics.annotations.some((annotation) => annotation.annotation_date === point.date) && (
+                              <span className="chart-annotation-marker" title={analytics.annotations.filter((annotation) => annotation.annotation_date === point.date).map((item) => item.label).join("; ")} />
+                            )}
                           </div>
                           <span className="chart-label">{label}</span>
                         </div>
@@ -1497,6 +1555,24 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 ) : (
                   <p className="empty-state">No pageviews for this period yet.</p>
                 )}
+              </section>
+              <section className="analytics-card annotation-card">
+                <div className="card-heading"><h3>Annotations</h3><span>Mark important changes on your timeline</span></div>
+                {!isSharedView && (
+                  <form className="annotation-form" onSubmit={(event) => void createAnnotation(event)}>
+                    <label>Date<input type="date" value={annotationDate} onChange={(event) => setAnnotationDate(event.target.value)} required /></label>
+                    <label>Note<input value={annotationLabel} maxLength={160} placeholder="Campaign launch, product update…" onChange={(event) => setAnnotationLabel(event.target.value)} required /></label>
+                    <button type="submit" disabled={annotationLoading || !annotationLabel.trim()}>{annotationLoading ? "Saving…" : "Add annotation"}</button>
+                  </form>
+                )}
+                {annotationError && <p className="analytics-error" role="alert">{annotationError}</p>}
+                {analytics.annotations.length > 0 && <ul className="annotation-list">{analytics.annotations.map((annotation) => (
+                  <li key={annotation.id}>
+                    <span className="annotation-date">{annotation.annotation_date}</span>
+                    <span className="annotation-label">{annotation.label}</span>
+                    {!isSharedView && <button type="button" aria-label={"Delete annotation " + annotation.label} onClick={() => void removeAnnotation(annotation.id)}>Remove</button>}
+                  </li>
+                ))}</ul>}
               </section>
               <TopList
                 title="Top pages"
