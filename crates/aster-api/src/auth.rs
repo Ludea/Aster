@@ -632,6 +632,31 @@ pub(crate) async fn oidc_logout(
     response
 }
 
+fn session_token_from_headers(headers: &HeaderMap) -> Option<&str> {
+    let cookies = headers.get("cookie")?.to_str().ok()?;
+    cookies.split(';').find_map(|cookie| {
+        let (name, value) = cookie.trim().split_once('=')?;
+        (name == "aster_session"
+            && value.len() == 64
+            && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then_some(value)
+    })
+}
+
+pub(crate) async fn authenticated_user_id(
+    state: &crate::ingestion::AppState,
+    headers: &HeaderMap,
+) -> Result<Option<Uuid>, StorageError> {
+    let (Some(token), Some(settings)) = (
+        session_token_from_headers(headers),
+        state.oidc.as_ref(),
+    ) else {
+        return Ok(None);
+    };
+    let digest = session_token_digest(token, &settings.session_secret);
+    state.postgres.authenticate_user_session(&digest).await
+}
+
 fn session_token_digest(token: &str, secret: &str) -> [u8; 32] {
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
     let tag = ring::hmac::sign(&key, token.as_bytes());
