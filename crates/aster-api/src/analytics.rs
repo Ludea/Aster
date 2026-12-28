@@ -2452,6 +2452,26 @@ mod tests {
     }
 
     #[test]
+    fn project_timezone_accepts_iana_names_and_rejects_invalid_values() {
+        let paris = AnalyticsQuery {
+            timezone: Some("Europe/Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        assert_eq!(resolve_timezone(&paris).unwrap(), chrono_tz::Europe::Paris);
+
+        let invalid = AnalyticsQuery {
+            timezone: Some("Mars/Olympus".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        assert!(resolve_timezone(&invalid).is_err());
+
+        assert_eq!(
+            resolve_timezone(&AnalyticsQuery::default()).unwrap(),
+            chrono_tz::UTC
+        );
+    }
+
+    #[test]
     fn channels_query_classifies_utm_and_referrer_sources() {
         for channel in [
             "Paid Search",
