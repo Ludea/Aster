@@ -1300,7 +1300,7 @@ pub async fn annotations(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<aster_storage::AnalyticsAnnotation>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     Ok(Json(
         state
             .postgres
@@ -1596,7 +1596,7 @@ pub async fn summary(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<AnalyticsSummary>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -1614,7 +1614,7 @@ pub async fn timeseries(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TimeSeriesPoint>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from_date, to_date) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from_date, to_date) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from_date.format("%Y-%m-%d").to_string();
     let to = to_date.format("%Y-%m-%d").to_string();
@@ -1632,7 +1632,7 @@ pub async fn top_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1657,7 +1657,7 @@ pub async fn goals(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<GoalAnalytics>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let goals = state.postgres.list_goals(project_id).await?;
     if goals.is_empty() {
         return Ok(Json(Vec::new()));
@@ -1943,7 +1943,7 @@ pub async fn top_events(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopEvent>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1968,7 +1968,7 @@ pub async fn top_referrers(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<TopItem>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let offset = resolve_offset(query.offset)?;
     let project_id = project_id.to_string();
@@ -1993,7 +1993,7 @@ pub async fn entry_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2012,7 +2012,7 @@ pub async fn exit_pages(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SessionPageMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2031,7 +2031,7 @@ pub async fn devices(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2050,7 +2050,7 @@ pub async fn browsers(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2069,7 +2069,7 @@ pub async fn operating_systems(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2088,7 +2088,7 @@ pub async fn countries(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2107,7 +2107,7 @@ pub async fn regions(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2126,7 +2126,7 @@ pub async fn cities(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2163,7 +2163,7 @@ pub async fn scroll_depth(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<ScrollDepthMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2194,7 +2194,7 @@ pub async fn journeys(
         ));
     }
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let limit = resolve_limit(query.limit)?;
     let depth = query.depth.unwrap_or(1);
     if !(1..=3).contains(&depth) {
@@ -2227,7 +2227,7 @@ pub async fn url_query_parameters(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2246,7 +2246,7 @@ pub async fn site_search(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<SiteSearchMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2265,7 +2265,7 @@ pub async fn ai_traffic(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<AiTrafficMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2284,7 +2284,7 @@ pub async fn properties(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<PropertyMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2314,7 +2314,7 @@ pub async fn property_values(
     }
 
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2334,7 +2334,7 @@ pub async fn channels(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<DimensionMetric>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
@@ -2353,7 +2353,7 @@ pub async fn campaigns(
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<Vec<CampaignAnalytics>>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
-    let (from, to) = resolve_date_range(&query, Utc::now().date_naive())?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
