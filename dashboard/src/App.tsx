@@ -1380,10 +1380,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   });
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
+  const invitationAttempted = useRef(false);
+  const [invitationStatus, setInvitationStatus] = useState<string | null>(null);
   const searchParams = new URLSearchParams(globalThis.location?.search || "");
   const shareToken = searchParams.get("share");
   const shareSiteId = searchParams.get("site");
   const isSharedView = Boolean(shareToken);
+  const invitationId = searchParams.get("invitation_id");
+  const invitationToken = searchParams.get("invitation_token");
   const availableSites = sites?.length ? sites : sessionSites;
   const activeSite = isSharedView
     ? availableSites.find((site) => site.id === shareSiteId)
@@ -1453,6 +1457,40 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
       });
     return () => controller.abort();
   }, [sites, rootApiBase]);
+
+  useEffect(() => {
+    if (!invitationId || !invitationToken || !apiBase || invitationAttempted.current) return;
+    invitationAttempted.current = true;
+    void apiFetch(`${apiBase}/api/v1/auth/me`)
+      .then(async (response) => {
+        if (response.status === 401) {
+          setInvitationStatus("Sign in to accept this organization invitation.");
+          return false;
+        }
+        if (!response.ok) throw new Error("Unable to verify your Aster session");
+        return true;
+      })
+      .then(async (authenticated) => {
+        if (!authenticated) return;
+        const response = await apiFetch(`${apiBase}/api/v1/invitations/accept`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invitation_id: invitationId,
+            token: invitationToken,
+          }),
+        });
+        if (!response.ok) {
+          const body = (await response.json()) as { error?: string };
+          throw new Error(body.error ?? `Invitation acceptance failed (HTTP ${response.status})`);
+        }
+        setInvitationStatus("Invitation accepted. Loading your organization…");
+        globalThis.location.assign(globalThis.location.pathname);
+      })
+      .catch((cause: unknown) => {
+        setInvitationStatus(cause instanceof Error ? cause.message : "Invitation acceptance failed");
+      });
+  }, [apiBase, invitationId, invitationToken]);
 
   useEffect(() => {
     setProjectTimezone("UTC");
@@ -2814,13 +2852,35 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
           </div>
         </div>
 
+        {invitationStatus && (
+          <div className="analytics-notice" role="status">
+            {invitationStatus}
+            {!invitationStatus.startsWith("Invitation accepted") && (
+              <p>
+                <a
+                  href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
+                    globalThis.location.pathname + globalThis.location.search,
+                  )}`}
+                >
+                  Sign in with your identity provider
+                </a>
+              </p>
+            )}
+          </div>
+        )}
         {!hasProjectAccess ? (
           <div className="analytics-notice">
-            <strong>Connect a project</strong>
+            <strong>Sign in to Aster</strong>
             <p>
-              Pass a read-scoped project key through the <code>analyticsKey</code> prop to load
-              analytics. Never use the administrator token in a browser.
+              <a
+                href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
+                  globalThis.location.pathname + globalThis.location.search,
+                )}`}
+              >
+                Sign in with your identity provider
+              </a>
             </p>
+            <p>Project access is granted through organization membership. Project API keys remain available for integrations.</p>
           </div>
         ) : analyticsLoading && !analytics ? (
           <p className="empty-state">Loading analytics…</p>
