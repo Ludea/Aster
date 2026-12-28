@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -19,6 +19,9 @@ pub struct UpdateProjectAlertSettings {
     webhook_url: Option<String>,
     weekly_report_enabled: Option<bool>,
     monthly_report_enabled: Option<bool>,
+    email_recipients: Option<Vec<String>>,
+    weekly_email_report_enabled: Option<bool>,
+    monthly_email_report_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -468,8 +471,33 @@ pub async fn update_project_alert_settings(
         && webhook_url.is_none()
     {
         return Err(ControlPlaneError::Invalid(
-            "a Slack incoming webhook URL is required when alerts or scheduled reports are enabled",
+            "a Slack incoming webhook URL is required when Slack alerts or reports are enabled",
         ));
+    }
+
+    let email_recipients = input
+        .email_recipients
+        .as_deref()
+        .map(validate_email_recipients)
+        .transpose()?
+        .unwrap_or_else(|| existing.email_recipients.clone());
+    let weekly_email_enabled = input
+        .weekly_email_report_enabled
+        .unwrap_or(existing.weekly_email_report_enabled);
+    let monthly_email_enabled = input
+        .monthly_email_report_enabled
+        .unwrap_or(existing.monthly_email_report_enabled);
+    if weekly_email_enabled || monthly_email_enabled {
+        if state.email_api_key.is_none() || state.email_from.is_none() {
+            return Err(ControlPlaneError::Invalid(
+                "scheduled email reports require ASTER_EMAIL_API_KEY and ASTER_EMAIL_FROM",
+            ));
+        }
+        if email_recipients.is_empty() {
+            return Err(ControlPlaneError::Invalid(
+                "at least one email recipient is required for scheduled email reports",
+            ));
+        }
     }
     if let Some(url) = webhook_url
         && (!url.starts_with("https://hooks.slack.com/services/")
@@ -496,9 +524,67 @@ pub async fn update_project_alert_settings(
                 webhook_url,
                 weekly_report_enabled: input.weekly_report_enabled,
                 monthly_report_enabled: input.monthly_report_enabled,
+                email_recipients: input.email_recipients.as_ref().map(|_| email_recipients.as_slice()),
+                weekly_email_report_enabled: input.weekly_email_report_enabled,
+                monthly_email_report_enabled: input.monthly_email_report_enabled,
             })
             .await?,
     ))
+}
+
+fn validate_email_recipients(values: &[String]) -> Result<Vec<String>, ControlPlaneError> {
+    if values.len() > 20 {
+        return Err(ControlPlaneError::Invalid(
+            "email_recipients cannot contain more than 20 addresses",
+        ));
+    }
+    let mut recipients = Vec::with_capacity(values.len());
+    let mut unique = BTreeSet::new();
+    for value in values {
+        let address = value.trim();
+        let Some((local, domain)) = address.split_once('@') else {
+            return Err(ControlPlaneError::Invalid(
+                "email_recipients must contain valid email addresses",
+            ));
+        };
+        let valid_local = !local.is_empty()
+            && local.len() <= 64
+            && !local.starts_with('.')
+            && !local.ends_with('.')
+            && !local.contains("..")
+            && local.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric()
+                    || b".!#$%&'*+/=?^_{|}~-".contains(&byte)
+            });
+        let labels: Vec<_> = domain.split('.').collect();
+        let valid_domain = domain.len() <= 253
+            && labels.len() >= 2
+            && labels.iter().all(|label| {
+                !label.is_empty()
+                    && label.len() <= 63
+                    && label.as_bytes()[0].is_ascii_alphanumeric()
+                    && label.as_bytes()[label.len() - 1].is_ascii_alphanumeric()
+                    && label
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            });
+        if address.len() > 254
+            || address.bytes().any(|byte| !byte.is_ascii() || byte.is_ascii_whitespace())
+            || !valid_local
+            || !valid_domain
+        {
+            return Err(ControlPlaneError::Invalid(
+                "email_recipients must contain valid email addresses",
+            ));
+        }
+        if !unique.insert(address.to_ascii_lowercase()) {
+            return Err(ControlPlaneError::Invalid(
+                "email_recipients cannot contain duplicate addresses",
+            ));
+        }
+        recipients.push(address.to_owned());
+    }
+    Ok(recipients)
 }
 
 pub async fn set_project_domain(
