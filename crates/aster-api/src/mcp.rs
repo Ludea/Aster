@@ -396,11 +396,22 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("MCP-Protocol-Version", CURRENT_PROTOCOL_VERSION.parse().unwrap());
         headers.insert("Mcp-Method", "tools/list".parse().unwrap());
+        headers.insert(ACCEPT, "application/json, text/event-stream".parse().unwrap());
         let params = json!({
-            "_meta": { "io.modelcontextprotocol/protocolVersion": CURRENT_PROTOCOL_VERSION }
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": CURRENT_PROTOCOL_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }
         });
         assert!(validate_protocol(&headers, "tools/list", &params).is_ok());
         assert!(validate_protocol(&headers, "tools/call", &params).is_err());
+    }
+
+    #[test]
+    fn legacy_initialize_can_negotiate_without_protocol_header() {
+        let headers = HeaderMap::new();
+        assert!(validate_protocol(&headers, "initialize", &json!({})).is_ok());
+        assert!(validate_protocol(&headers, "tools/list", &json!({})).is_err());
     }
 
     #[test]
