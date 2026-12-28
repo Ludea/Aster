@@ -4,6 +4,7 @@ mod auth;
 mod control_plane;
 mod geoip;
 mod ingestion;
+mod mcp;
 mod search_console;
 
 use analytics::{
@@ -40,6 +41,7 @@ use control_plane::{
 use geoip::GeoIpResolver;
 use ingestion::{AppState, import_historical_events, ingest_events};
 use ipnet::IpNet;
+use mcp::handle as mcp_handler;
 use search_console::{
     get_settings as get_search_console_settings, report as search_console_report,
     update_settings as update_search_console_settings,
@@ -91,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
         google_oauth_refresh_token: settings.google_oauth_refresh_token.clone(),
         email_api_key: settings.email_api_key.clone(),
         email_from: settings.email_from.clone(),
+        allowed_origins: settings.cors_origins.clone(),
     };
 
     let alert_state = state.clone();
@@ -124,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let app = Router::new()
+        .route("/mcp", post(mcp_handler))
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
