@@ -427,15 +427,15 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     }
 }
 
-#[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
     headers: HeaderMap,
     Query(query): Query<OidcCallbackQuery>,
 ) -> Response {
-    let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
+    let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let http = state.domain_verifier.clone();
     if query.error.is_some() {
         return (
             StatusCode::UNAUTHORIZED,
@@ -470,9 +470,9 @@ pub(crate) async fn oidc_callback(
     };
 
     let tokens = match exchange_oidc_code(
-        settings,
-        metadata,
-        &state.domain_verifier,
+        &settings,
+        &metadata,
+        &http,
         &code,
         &transaction.code_verifier,
     )
@@ -489,7 +489,7 @@ pub(crate) async fn oidc_callback(
             return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
         }
     };
-    let jwks = match fetch_oidc_jwks(metadata, &state.domain_verifier).await {
+    let jwks = match fetch_oidc_jwks(&metadata, &http).await {
         Ok(jwks) => jwks,
         Err(_) => {
             tracing::error!("failed to retrieve OIDC signing keys");
@@ -498,7 +498,7 @@ pub(crate) async fn oidc_callback(
     };
     let claims = match verify_oidc_id_token(
         &tokens.id_token,
-        settings,
+        &settings,
         &transaction.nonce,
         &jwks,
         Utc::now().timestamp(),
