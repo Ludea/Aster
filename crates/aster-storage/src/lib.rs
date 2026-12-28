@@ -1158,6 +1158,17 @@ impl PostgresStore {
 }
 
 #[derive(Clone)]
+
+fn encode_form_component(value: &str) -> String {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    serializer.append_pair("v", value);
+    serializer
+        .finish()
+        .strip_prefix("v=")
+        .unwrap_or_default()
+        .to_owned()
+}
+
 pub struct DomainVerifier {
     client: ClickHouseHttpClient,
 }
@@ -1241,7 +1252,11 @@ impl DomainVerifier {
             return Err(StorageError::UnsafeOidcEndpoint);
         }
 
-        let credentials = STANDARD.encode(format!("{client_id}:{client_secret}"));
+        let credentials = STANDARD.encode(format!(
+            "{}:{}",
+            encode_form_component(client_id),
+            encode_form_component(client_secret)
+        ));
         let request = Request::post(endpoint.as_str())
             .header(AUTHORIZATION, format!("Basic {credentials}"))
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
