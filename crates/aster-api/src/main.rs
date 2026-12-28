@@ -1,3 +1,4 @@
+mod alerts;
 mod analytics;
 mod auth;
 mod control_plane;
@@ -80,6 +81,11 @@ async fn main() -> anyhow::Result<()> {
         geoip,
         trusted_proxies,
     };
+
+    let alert_state = state.clone();
+    tokio::spawn(async move {
+        alerts::run_worker(alert_state).await;
+    });
 
     let allowed_origins = settings
         .cors_origins
