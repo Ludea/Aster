@@ -245,6 +245,17 @@ pub struct NewGoal<'a> {
     pub property_filters: &'a serde_json::Value,
 }
 
+pub struct ProjectAlertSettingsInput<'a> {
+    pub project_id: Uuid,
+    pub spike_enabled: bool,
+    pub spike_threshold: i32,
+    pub drop_enabled: bool,
+    pub drop_threshold: i32,
+    pub webhook_url: Option<&'a str>,
+    pub weekly_report_enabled: Option<bool>,
+    pub monthly_report_enabled: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ProjectAlertSettings {
     pub project_id: Uuid,
@@ -458,26 +469,19 @@ impl PostgresStore {
 
     pub async fn update_project_alert_settings(
         &self,
-        project_id: Uuid,
-        spike_enabled: bool,
-        spike_threshold: i32,
-        drop_enabled: bool,
-        drop_threshold: i32,
-        webhook_url: Option<&str>,
-        weekly_report_enabled: Option<bool>,
-        monthly_report_enabled: Option<bool>,
+        input: ProjectAlertSettingsInput<'_>,
     ) -> Result<ProjectAlertSettings, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
             "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, weekly_report_enabled, monthly_report_enabled) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, FALSE)) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, weekly_report_enabled = COALESCE($7, project_alert_settings.weekly_report_enabled), monthly_report_enabled = COALESCE($8, project_alert_settings.monthly_report_enabled), updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at",
         )
-        .bind(project_id)
-        .bind(spike_enabled)
-        .bind(spike_threshold)
-        .bind(drop_enabled)
-        .bind(drop_threshold)
-        .bind(webhook_url)
-        .bind(weekly_report_enabled)
-        .bind(monthly_report_enabled)
+        .bind(input.project_id)
+        .bind(input.spike_enabled)
+        .bind(input.spike_threshold)
+        .bind(input.drop_enabled)
+        .bind(input.drop_threshold)
+        .bind(input.webhook_url)
+        .bind(input.weekly_report_enabled)
+        .bind(input.monthly_report_enabled)
         .fetch_one(&self.pool)
         .await?)
     }
