@@ -62,16 +62,21 @@ pub(crate) async fn enforce_session_origin(
         .and_then(|value| value.to_str().ok())
         .is_some_and(|cookies| {
             cookies.split(';').any(|cookie| {
-                cookie.trim().split_once('=').is_some_and(|(name, value)| {
-                    name == "aster_session" && !value.is_empty()
-                })
+                cookie
+                    .trim()
+                    .split_once('=')
+                    .is_some_and(|(name, value)| name == "aster_session" && !value.is_empty())
             })
         });
     if !has_session_cookie {
         return next.run(request).await;
     }
 
-    if let Some(origin) = request.headers().get(ORIGIN).and_then(|value| value.to_str().ok()) {
+    if let Some(origin) = request
+        .headers()
+        .get(ORIGIN)
+        .and_then(|value| value.to_str().ok())
+    {
         let api_origin = state
             .oidc
             .as_ref()
