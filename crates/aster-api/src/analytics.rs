@@ -207,7 +207,8 @@ SELECT
     pathname AS value,
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
-    uniqCombined64If(session_id, session_id != '') AS visits
+    uniqCombined64If(session_id, session_id != '') AS visits,
+    round(count() / sum(count()) OVER () * 100, 1) AS share
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -311,7 +312,8 @@ SELECT
     referrer_source AS value,
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
-    uniqCombined64If(session_id, session_id != '') AS visits
+    uniqCombined64If(session_id, session_id != '') AS visits,
+    round(count() / sum(count()) OVER () * 100, 1) AS share
 FROM events
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -1277,6 +1279,8 @@ pub struct TopItem {
     pub pageviews: u64,
     pub visitors: u64,
     pub visits: u64,
+    /// Percentage of pageviews attributed to this row across the full filtered report.
+    pub share: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -3332,6 +3336,14 @@ mod tests {
         assert_eq!(points[25].pageviews, 3);
         assert_eq!(points[24].pageviews, 0);
         assert_eq!(points[47].date, "2026-12-28T23:00:00+00:00");
+    }
+
+    #[test]
+    fn top_page_and_referrer_reports_calculate_share_before_pagination() {
+        for query in [TOP_PAGES_QUERY, TOP_REFERRERS_QUERY] {
+            assert!(query.contains("round(count() / sum(count()) OVER () * 100, 1) AS share"));
+            assert!(query.contains("LIMIT {limit:UInt8} OFFSET {offset:UInt32}"));
+        }
     }
 
     #[test]
