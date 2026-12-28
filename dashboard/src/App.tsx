@@ -1150,7 +1150,7 @@ function AllSitesOverview({
           apiBaseUrl ??
           import.meta.env.VITE_ASTER_API_BASE_URL ??
           ""
-        ).replace(/\\/+$/, "");
+        ).replace(/\/+$/, "");
         if (!base || !site.analyticsKey) {
           return {
             site,
