@@ -67,6 +67,8 @@ The SDK starts a new session after 30 minutes without tracked activity. Session 
 
 ## Automatic event capture
 
+For CSS-only custom event tracking, add classes such as `plausible-event-name=Sign+Up plausible-event-plan=pro` to a clickable element. A click emits the `Sign Up` event with `{ plan: "pro" }`; `+` is converted to a space. CMSs that replace `=` with `-` can use `plausible-event-name--Sign+Up` and `plausible-event-plan--pro`. Up to 30 properties are accepted per click.
+
 Automatic capture is enabled by default and can be disabled with `autoCapture: false`.
 
 - External HTTP(S) links emit `Outbound Link: Click`.
