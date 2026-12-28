@@ -248,6 +248,18 @@ fn tools() -> Vec<Value> {
         "additionalProperties": false
     });
 
+    let search_console_schema = json!({
+        "type": "object",
+        "properties": {
+            "from": { "type": "string", "format": "date" },
+            "to": { "type": "string", "format": "date" },
+            "dimension": { "type": "string", "enum": ["query", "page", "country", "device", "date", "searchAppearance"] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 25000 },
+            "start_row": { "type": "integer", "minimum": 0, "maximum": 250000 }
+        },
+        "additionalProperties": false
+    });
+
     let definitions = [
         ("summary", "Get pageviews, unique visitors, sessions, bounce rate and average visit duration."),
         ("timeseries", "Get daily or hourly pageview and visitor trends."),
@@ -288,7 +300,15 @@ fn tools() -> Vec<Value> {
             json!({
                 "name": name,
                 "description": description,
-                "inputSchema": if name == "funnel" {
+                "annotations": {
+                    "readOnlyHint": true,
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
+                "inputSchema": if name == "search_console" {
+                    search_console_schema.clone()
+                } else if name == "funnel" {
                     json!({
                         "type": "object",
                         "properties": query_schema["properties"],
