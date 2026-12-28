@@ -216,6 +216,7 @@ type AnalyticsData = {
   outboundLinks: TopEvent[];
   fileDownloads: TopEvent[];
   formSubmissions: TopEvent[];
+  notFoundPages: TopEvent[];
   contentPerformance: ContentPerformanceMetric[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
@@ -1087,6 +1088,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`outbound-links${query}&limit=10`),
       getJson<TopEvent[]>(`file-downloads${query}&limit=10`),
       getJson<TopEvent[]>(`form-submissions${query}&limit=10`),
+      getJson<TopEvent[]>(`not-found-pages${query}`),
       getJson<ContentPerformanceMetric[]>(`content-performance${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
@@ -1117,6 +1119,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           outboundLinks,
           fileDownloads,
           formSubmissions,
+          notFoundPages,
           contentPerformance,
           goals,
           campaigns,
@@ -1146,6 +1149,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             outboundLinks,
             fileDownloads,
             formSubmissions,
+            notFoundPages,
             contentPerformance,
             goals,
             campaigns,
@@ -2433,6 +2437,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <InteractionReportList
                 title="Form submissions"
                 items={analytics.formSubmissions}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <InteractionReportList
+                title="404 pages"
+                items={analytics.notFoundPages}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
