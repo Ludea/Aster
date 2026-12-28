@@ -535,3 +535,8 @@ Both endpoints accept the standard analytics date range, dimensions and paginati
 ## Content performance
 
 `GET /api/v1/analytics/content-performance` combines the browser SDK's automatic `Content: Impression` and `Content: Click` events. It groups by the `data-content-name` attribute and returns `content`, `impressions`, `clicks`, approximate unique `visitors`, and `ctr` (clicks divided by impressions, as a percentage). It accepts the standard analytics date range, dimensions and pagination parameters. Only the explicitly assigned content name is collected; the SDK does not read or transmit the content block's text.
+
+
+## Timeseries granularity
+
+`GET /api/v1/analytics/timeseries` accepts `granularity=day` (the default) or `granularity=hour`. Hourly mode returns every hour in the selected date range, including zero-value buckets, using the project's requested timezone. Hourly ranges are limited to 31 calendar days; longer ranges return HTTP 400. The dashboard exposes this choice alongside the pageview chart.

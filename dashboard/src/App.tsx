@@ -920,6 +920,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [chartGranularity, setChartGranularity] = useState<"day" | "hour">("day");
   const [projectTimezone, setProjectTimezone] = useState("UTC");
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [draftFilters, setDraftFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
@@ -1120,7 +1121,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     void Promise.all([
       getJson<AnalyticsSummary>(`summary${query}`),
       getJson<AnalyticsSummary>(`summary?${previousQuery}`),
-      getJson<TimeSeriesPoint[]>(`timeseries${query}`),
+      getJson<TimeSeriesPoint[]>(`timeseries${query}&granularity=${chartGranularity}`),
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
@@ -1244,6 +1245,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     customRange?.from,
     customRange?.to,
     filters,
+    chartGranularity,
   ]);
 
   useEffect(() => {
@@ -2349,28 +2351,65 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <section className="analytics-card chart-card">
                 <div className="card-heading">
                   <h3>Pageviews over time</h3>
-                  <span>Daily</span>
+                  <label>
+                    <span className="visually-hidden">Timeseries granularity</span>
+                    <select
+                      value={chartGranularity}
+                      onChange={(event) =>
+                        setChartGranularity(event.target.value as "day" | "hour")
+                      }
+                    >
+                      <option value="day">Daily</option>
+                      <option value="hour">Hourly (31 days max)</option>
+                    </select>
+                  </label>
                 </div>
                 {analytics.timeseries.length > 0 ? (
-                  <div className="chart" role="img" aria-label="Daily pageviews chart">
+                  <div
+                    className="chart"
+                    role="img"
+                    aria-label={
+                      chartGranularity === "hour"
+                        ? "Hourly pageviews chart"
+                        : "Daily pageviews chart"
+                    }
+                  >
                     {analytics.timeseries.map((point) => {
                       const height = Math.max(3, (point.pageviews / maxPageviews) * 100);
-                      const label = new Date(`${point.date}T00:00:00Z`).toLocaleDateString(
-                        undefined,
-                        { month: "short", day: "numeric", timeZone: "UTC" },
+                      const date = new Date(
+                        chartGranularity === "hour"
+                          ? `${point.date.replace(" ", "T")}Z`
+                          : `${point.date}T00:00:00Z`,
                       );
+                      const label =
+                        chartGranularity === "hour"
+                          ? date.toLocaleString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              timeZone: "UTC",
+                            })
+                          : date.toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              timeZone: "UTC",
+                            });
                       return (
                         <div className="chart-column" key={point.date}>
                           <span className="chart-value">{formatCount(point.pageviews)}</span>
                           <div className="chart-track">
                             <div className="chart-bar" style={{ height: `${height}%` }} />
                             {analytics.annotations.some(
-                              (annotation) => annotation.annotation_date === point.date,
+                              (annotation) =>
+                                annotation.annotation_date === point.date.slice(0, 10),
                             ) && (
                               <span
                                 className="chart-annotation-marker"
                                 title={analytics.annotations
-                                  .filter((annotation) => annotation.annotation_date === point.date)
+                                  .filter(
+                                    (annotation) =>
+                                      annotation.annotation_date === point.date.slice(0, 10),
+                                  )
                                   .map((item) => item.label)
                                   .join("; ")}
                               />
