@@ -556,10 +556,9 @@ function SearchConsoleReport({
         dimension,
         limit: "100",
       });
-      const response = await fetch(
-        `${apiBase}/api/v1/analytics/search-console?${params}`,
-        { headers: { Authorization: `Bearer ${apiKey}` } },
-      );
+      const response = await fetch(`${apiBase}/api/v1/analytics/search-console?${params}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
       const body = (await response.json()) as SearchConsoleResponse | { error?: string };
       if (!response.ok) {
         throw new Error("error" in body && body.error ? body.error : `HTTP ${response.status}`);
