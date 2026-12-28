@@ -89,6 +89,8 @@ async fn main() -> anyhow::Result<()> {
         google_oauth_client_id: settings.google_oauth_client_id.clone(),
         google_oauth_client_secret: settings.google_oauth_client_secret.clone(),
         google_oauth_refresh_token: settings.google_oauth_refresh_token.clone(),
+        email_api_key: settings.email_api_key.clone(),
+        email_from: settings.email_from.clone(),
     };
 
     let alert_state = state.clone();
