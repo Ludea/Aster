@@ -68,7 +68,8 @@ from a reverse proxy as a substitute for validating OIDC tokens.
 
 Use the Kanidm client for lifecycle operations (creating the OAuth2 resource server,
 managing redirect URLs, scope maps, client secrets, and access groups). Aster only
-uses the standard OIDC endpoints exposed for this client. Rotating the client secret
+uses the standard OIDC endpoints exposed for this client. The OIDC client is confidential;
+its secret is only consumed by the backend. Rotating the client secret
 in Kanidm requires updating `ASTER_OIDC_CLIENT_SECRET` in Aster's secret store.
 
 ## Current implementation status
