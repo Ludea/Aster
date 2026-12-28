@@ -4,6 +4,7 @@ mod auth;
 mod control_plane;
 mod geoip;
 mod ingestion;
+mod search_console;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities,
@@ -81,6 +82,9 @@ async fn main() -> anyhow::Result<()> {
         domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
         geoip,
         trusted_proxies,
+        google_oauth_client_id: settings.google_oauth_client_id.clone(),
+        google_oauth_client_secret: settings.google_oauth_client_secret.clone(),
+        google_oauth_refresh_token: settings.google_oauth_refresh_token.clone(),
     };
 
     let alert_state = state.clone();
