@@ -33,10 +33,10 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use control_plane::{
-    create_api_key, create_goal, create_organization, create_project,
-    get_project_alert_settings, get_project_internal_traffic_settings, list_api_keys, list_goals,
-    list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
-    set_project_domain, update_project_alert_settings, update_project_internal_traffic_settings,
+    create_api_key, create_goal, create_organization, create_project, get_project_alert_settings,
+    get_project_internal_traffic_settings, list_api_keys, list_goals, list_organizations,
+    list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key, set_project_domain,
+    update_project_alert_settings, update_project_internal_traffic_settings,
     update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
