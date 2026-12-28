@@ -1575,8 +1575,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       const csv = [
         columns.map(escapeCell).join(","),
         ...events.map((event) => columns.map((column) => escapeCell(event[column])).join(",")),
-      ].join("\\r\\n");
-      const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+      ].join("\r\n");
+      const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
