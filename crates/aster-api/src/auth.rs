@@ -621,15 +621,11 @@ pub(crate) async fn oidc_logout(
 }
 
 fn session_cookie(cookies: &CookieJar) -> Option<&str> {
-    cookies
-        .get("aster_session")
-        .map(|cookie| cookie.value())
+    cookies.get("aster_session").map(|cookie| cookie.value())
 }
 
 fn state_cookie(cookies: &CookieJar) -> Option<&str> {
-    cookies
-        .get("aster_oidc_state")
-        .map(|cookie| cookie.value())
+    cookies.get("aster_oidc_state").map(|cookie| cookie.value())
 }
 
 pub(crate) async fn oidc_me(
