@@ -1541,7 +1541,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     try {
       const params = new URLSearchParams({
         ...analyticsDateRange,
-        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
+        ...Object.fromEntries(
+          Object.entries(filters).filter(([, value]) => value.trim() !== ""),
+        ),
         timezone: projectTimezone,
         export_limit: "1000",
         export_offset: "0",
@@ -1549,10 +1551,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       const events: Record<string, unknown>[] = [];
       for (let offset = 0; offset <= 100_000; offset += 1000) {
         params.set("export_offset", String(offset));
-        const response = await fetch(apiBase + "/api/v1/analytics/raw-events?" + params.toString(), {
-          headers: { Authorization: "Bearer " + projectApiKey },
-        });
-        if (!response.ok) throw new Error("Raw event export returned HTTP " + response.status);
+        const response = await fetch(
+          apiBase + "/api/v1/analytics/raw-events?" + params.toString(),
+          { headers: { Authorization: "Bearer " + projectApiKey } },
+        );
+        if (!response.ok) {
+          throw new Error("Raw event export returned HTTP " + response.status);
+        }
         const batch = (await response.json()) as Record<string, unknown>[];
         events.push(...batch);
         if (batch.length < 1000) break;
@@ -1562,30 +1567,58 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         return;
       }
       const columns = [
-        "event_id", "event_name", "occurred_at", "distinct_id", "session_id",
-        "hostname", "pathname", "referrer_source", "page_title", "properties",
-        "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
+        "event_id",
+        "event_name",
+        "occurred_at",
+        "distinct_id",
+        "session_id",
+        "hostname",
+        "pathname",
+        "referrer_source",
+        "page_title",
+        "properties",
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_content",
+        "utm_term",
       ];
       const escapeCell = (value: unknown) => {
-        const text = value == null ? "" : typeof value === "string" ? value :
-          typeof value === "number" || typeof value === "boolean" ? value.toString() : (JSON.stringify(value) ?? "");
-        const safeText = typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
+        const text =
+          value == null
+            ? ""
+            : typeof value === "string"
+              ? value
+              : typeof value === "number" || typeof value === "boolean"
+                ? value.toString()
+                : (JSON.stringify(value) ?? "");
+        const safeText =
+          typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
         return '"' + safeText.replaceAll('"', '""') + '"';
       };
       const csv = [
         columns.map(escapeCell).join(","),
-        ...events.map((event) => columns.map((column) => escapeCell(event[column])).join(",")),
+        ...events.map((event) =>
+          columns.map((column) => escapeCell(event[column])).join(","),
+        ),
       ].join("\r\n");
       const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "aster-events-" + new Date().toISOString().slice(0, 10) + ".csv";
+      link.download =
+        "aster-events-" + new Date().toISOString().slice(0, 10) + ".csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      if (events.length >= 101_000) setRawExportError("Exported the first 101,000 events; use a narrower date range to export the remainder.");
+      if (events.length >= 101_000) {
+        setRawExportError(
+          "Exported the first 101,000 events; use a narrower date range to export the remainder.",
+        );
+      }
     } catch (cause) {
-      setRawExportError(cause instanceof Error ? cause.message : "Raw event export failed");
+      setRawExportError(
+        cause instanceof Error ? cause.message : "Raw event export failed",
+      );
     } finally {
       setRawExportLoading(false);
     }
@@ -2237,7 +2270,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           <button className="export-button" type="button" onClick={exportCsv} disabled={!analytics}>
             Export CSV
           </button>
-          <button className="export-button" type="button" onClick={() => void exportRawEvents()} disabled={rawExportLoading || !projectApiKey || !analyticsDateRange}>
+          <button
+            className="export-button"
+            type="button"
+            onClick={() => void exportRawEvents()}
+            disabled={rawExportLoading || !projectApiKey || !analyticsDateRange}
+          >
             {rawExportLoading ? "Exporting events…" : "Export events"}
           </button>
           <span className="timezone-label" title="All report dates use this project timezone">
@@ -2248,7 +2286,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
           </span>
         </div>
       </header>
-      {rawExportError && <p className="analytics-error" role="status">{rawExportError}</p>}
+      {rawExportError && (
+        <p className="analytics-error" role="status">
+          {rawExportError}
+        </p>
+      )}
       {(!isSharedView ||
         shareMessage ||
         shareError ||
