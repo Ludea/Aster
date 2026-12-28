@@ -258,6 +258,9 @@ pub struct ProjectAlertSettingsInput<'a> {
     pub webhook_url: Option<&'a str>,
     pub weekly_report_enabled: Option<bool>,
     pub monthly_report_enabled: Option<bool>,
+    pub email_recipients: Option<&'a [String]>,
+    pub weekly_email_report_enabled: Option<bool>,
+    pub monthly_email_report_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -274,6 +277,11 @@ pub struct ProjectAlertSettings {
     pub monthly_report_enabled: bool,
     pub last_weekly_report_period: Option<String>,
     pub last_monthly_report_period: Option<String>,
+    pub email_recipients: Vec<String>,
+    pub weekly_email_report_enabled: bool,
+    pub monthly_email_report_enabled: bool,
+    pub last_weekly_email_report_period: Option<String>,
+    pub last_monthly_email_report_period: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -484,7 +492,7 @@ impl PostgresStore {
         project_id: Uuid,
     ) -> Result<ProjectAlertSettings, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at FROM project_alert_settings WHERE project_id = $1",
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at FROM project_alert_settings WHERE project_id = $1",
         )
         .bind(project_id)
         .fetch_optional(&self.pool)
@@ -502,6 +510,11 @@ impl PostgresStore {
             monthly_report_enabled: false,
             last_weekly_report_period: None,
             last_monthly_report_period: None,
+            email_recipients: Vec::new(),
+            weekly_email_report_enabled: false,
+            monthly_email_report_enabled: false,
+            last_weekly_email_report_period: None,
+            last_monthly_email_report_period: None,
             updated_at: Utc::now(),
         }))
     }
@@ -511,7 +524,7 @@ impl PostgresStore {
         input: ProjectAlertSettingsInput<'_>,
     ) -> Result<ProjectAlertSettings, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, weekly_report_enabled, monthly_report_enabled) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, FALSE)) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, weekly_report_enabled = COALESCE($7, project_alert_settings.weekly_report_enabled), monthly_report_enabled = COALESCE($8, project_alert_settings.monthly_report_enabled), updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at",
+            "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, weekly_report_enabled, monthly_report_enabled, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, FALSE), COALESCE($9, '{}'), COALESCE($10, FALSE), COALESCE($11, FALSE)) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, weekly_report_enabled = COALESCE($7, project_alert_settings.weekly_report_enabled), monthly_report_enabled = COALESCE($8, project_alert_settings.monthly_report_enabled), email_recipients = COALESCE($9, project_alert_settings.email_recipients), weekly_email_report_enabled = COALESCE($10, project_alert_settings.weekly_email_report_enabled), monthly_email_report_enabled = COALESCE($11, project_alert_settings.monthly_email_report_enabled), updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at",
         )
         .bind(input.project_id)
         .bind(input.spike_enabled)
@@ -521,6 +534,9 @@ impl PostgresStore {
         .bind(input.webhook_url)
         .bind(input.weekly_report_enabled)
         .bind(input.monthly_report_enabled)
+        .bind(input.email_recipients)
+        .bind(input.weekly_email_report_enabled)
+        .bind(input.monthly_email_report_enabled)
         .fetch_one(&self.pool)
         .await?)
     }
@@ -529,7 +545,7 @@ impl PostgresStore {
         &self,
     ) -> Result<Vec<ProjectAlertSettings>, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at FROM project_alert_settings WHERE spike_enabled OR drop_enabled OR weekly_report_enabled OR monthly_report_enabled",
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at FROM project_alert_settings WHERE spike_enabled OR drop_enabled OR weekly_report_enabled OR monthly_report_enabled",
         )
         .fetch_all(&self.pool)
         .await?)
@@ -622,6 +638,66 @@ impl PostgresStore {
             "UPDATE project_alert_settings SET last_weekly_report_period = $2, last_weekly_report_claimed_at = NULL WHERE project_id = $1 AND weekly_report_enabled AND last_weekly_report_period IS DISTINCT FROM $2 RETURNING project_id"
         } else {
             "UPDATE project_alert_settings SET last_monthly_report_period = $2, last_monthly_report_claimed_at = NULL WHERE project_id = $1 AND monthly_report_enabled AND last_monthly_report_period IS DISTINCT FROM $2 RETURNING project_id"
+        };
+        Ok(sqlx::query_scalar::<_, Uuid>(query)
+            .bind(project_id)
+            .bind(period)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    /// Atomically claim a weekly or monthly email report period.
+    pub async fn claim_email_report_delivery(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<bool, StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_email_report_period = 'pending:' || $2, last_weekly_email_report_claimed_at = now() WHERE project_id = $1 AND weekly_email_report_enabled AND last_weekly_email_report_period IS DISTINCT FROM $2 AND (last_weekly_email_report_period IS DISTINCT FROM 'pending:' || $2 OR last_weekly_email_report_claimed_at IS NULL OR last_weekly_email_report_claimed_at < now() - INTERVAL '5 minutes') RETURNING project_id"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_email_report_period = 'pending:' || $2, last_monthly_email_report_claimed_at = now() WHERE project_id = $1 AND monthly_email_report_enabled AND last_monthly_email_report_period IS DISTINCT FROM $2 AND (last_monthly_email_report_period IS DISTINCT FROM 'pending:' || $2 OR last_monthly_email_report_claimed_at IS NULL OR last_monthly_email_report_claimed_at < now() - INTERVAL '5 minutes') RETURNING project_id"
+        };
+        Ok(sqlx::query_scalar::<_, Uuid>(query)
+            .bind(project_id)
+            .bind(period)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    /// Release a failed email report claim so the next worker tick can retry.
+    pub async fn release_email_report_delivery_claim(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<(), StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_email_report_period = NULL, last_weekly_email_report_claimed_at = NULL WHERE project_id = $1 AND last_weekly_email_report_period = 'pending:' || $2"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_email_report_period = NULL, last_monthly_email_report_claimed_at = NULL WHERE project_id = $1 AND last_monthly_email_report_period = 'pending:' || $2"
+        };
+        sqlx::query(query)
+            .bind(project_id)
+            .bind(period)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Mark an email report delivered after the provider accepts it.
+    pub async fn mark_email_report_sent(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<bool, StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_email_report_period = $2, last_weekly_email_report_claimed_at = NULL WHERE project_id = $1 AND weekly_email_report_enabled AND last_weekly_email_report_period = 'pending:' || $2 RETURNING project_id"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_email_report_period = $2, last_monthly_email_report_claimed_at = NULL WHERE project_id = $1 AND monthly_email_report_enabled AND last_monthly_email_report_period = 'pending:' || $2 RETURNING project_id"
         };
         Ok(sqlx::query_scalar::<_, Uuid>(query)
             .bind(project_id)
