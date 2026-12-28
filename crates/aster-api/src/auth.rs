@@ -1,13 +1,14 @@
 use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
 use axum::{
-    extract::{Query, Request, State},
+    extract::{Query, State},
     http::{
         HeaderMap, HeaderValue, StatusCode,
-        header::{AUTHORIZATION, COOKIE, SET_COOKIE},
+        header::{AUTHORIZATION, SET_COOKIE},
     },
     response::{IntoResponse, Redirect, Response},
 };
+use axum_extra::extract::CookieJar;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, Utc};
 use serde::Deserialize;
@@ -455,7 +456,7 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
     Query(query): Query<OidcCallbackQuery>,
-    request: Request,
+    cookies: CookieJar,
 ) -> Response {
     let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -474,8 +475,7 @@ pub(crate) async fn oidc_callback(
     if code.is_empty() || code.len() > 4096 || state_value.len() > 256 {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let browser_state = state_cookie(request.headers()).map(str::to_owned);
-    drop(request);
+    let browser_state = state_cookie(&cookies).map(str::to_owned);
     if browser_state.as_deref() != Some(state_value.as_str()) {
         return (StatusCode::UNAUTHORIZED, "Invalid OIDC browser state").into_response();
     }
@@ -595,9 +595,9 @@ pub(crate) async fn oidc_callback(
 
 pub(crate) async fn oidc_logout(
     State(state): State<crate::ingestion::AppState>,
-    headers: HeaderMap,
+    cookies: CookieJar,
 ) -> Response {
-    if let (Some(token), Some(settings)) = (session_cookie(&headers), state.oidc.as_ref()) {
+    if let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) {
         let digest = session_token_digest(token, &settings.session_secret);
         if state.postgres.revoke_user_session(&digest).await.is_err() {
             tracing::error!("failed to revoke browser session");
@@ -620,41 +620,23 @@ pub(crate) async fn oidc_logout(
     response
 }
 
-fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers
-        .get(COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
-        .map(str::trim)
-        .find_map(|cookie| {
-            let (key, value) = cookie.split_once('=')?;
-            (key == name).then_some(value)
-        })
-        .filter(|value| !value.is_empty() && value.len() <= 128)
+fn session_cookie(cookies: &CookieJar) -> Option<&str> {
+    cookies
+        .get("aster_session")
+        .map(|cookie| cookie.value())
 }
 
-fn session_token_digest(token: &str, secret: &str) -> [u8; 32] {
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
-    let tag = ring::hmac::sign(&key, token.as_bytes());
-    let mut digest = [0_u8; 32];
-    digest.copy_from_slice(tag.as_ref());
-    digest
-}
-
-fn session_cookie(headers: &HeaderMap) -> Option<&str> {
-    cookie_value(headers, "aster_session")
-}
-
-fn state_cookie(headers: &HeaderMap) -> Option<&str> {
-    cookie_value(headers, "aster_oidc_state")
+fn state_cookie(cookies: &CookieJar) -> Option<&str> {
+    cookies
+        .get("aster_oidc_state")
+        .map(|cookie| cookie.value())
 }
 
 pub(crate) async fn oidc_me(
     State(state): State<crate::ingestion::AppState>,
-    headers: HeaderMap,
+    cookies: CookieJar,
 ) -> Response {
-    let (Some(token), Some(settings)) = (session_cookie(&headers), state.oidc.as_ref()) else {
+    let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let digest = session_token_digest(token, &settings.session_secret);
