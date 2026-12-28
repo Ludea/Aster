@@ -133,6 +133,7 @@ async fn main() -> anyhow::Result<()> {
     } else {
         CorsLayer::new()
             .allow_origin(AllowOrigin::list(allowed_origins))
+            .allow_credentials(true)
             .allow_methods([
                 Method::GET,
                 Method::POST,
