@@ -38,7 +38,7 @@ ASTER_SESSION_SECRET=<at-least-32-random-bytes>
 ```
 
 The issuer is client-specific. Do not configure the Kanidm server root as issuer.
-Aster obtains the discovery document from:
+Aster obtains the discovery document from the client-specific discovery endpoint:
 
 ```text
 https://idm.example.com/oauth2/openid/aster/.well-known/openid-configuration
