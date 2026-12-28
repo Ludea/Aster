@@ -75,6 +75,7 @@ type DashboardSite = {
   /** Read-scoped project key for this site. Never pass an administrator token. */
   analyticsKey?: string;
   role?: "owner" | "admin" | "editor" | "viewer";
+  organizationId?: string;
 };
 
 type DashboardProps = {
@@ -1290,6 +1291,313 @@ function AllSitesOverview({
   );
 }
 
+
+type OrganizationMember = {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: "owner" | "admin" | "editor" | "viewer";
+};
+
+type OrganizationInvitation = {
+  id: string;
+  email: string;
+  role: "admin" | "editor" | "viewer";
+  expires_at: string;
+};
+
+function OrganizationAccessPanel({
+  apiBase,
+  organizationId,
+  role,
+}: {
+  apiBase: string;
+  organizationId: string;
+  role: "owner" | "admin";
+}) {
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "editor" | "viewer">("editor");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function load() {
+    const [memberResponse, invitationResponse] = await Promise.all([
+      apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/members`),
+      apiFetch(`${apiBase}/api/v1/organizations/${organizationId}/invitations`),
+    ]);
+    if (!memberResponse.ok || !invitationResponse.ok) {
+      throw new Error("Unable to load organization access settings");
+    }
+    setMembers((await memberResponse.json()) as OrganizationMember[]);
+    setInvitations((await invitationResponse.json()) as OrganizationInvitation[]);
+  }
+
+  useEffect(() => {
+    let active = true;
+    void load().catch((cause: unknown) => {
+      if (active) setError(cause instanceof Error ? cause.message : "Unable to load members");
+    });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, organizationId]);
+
+  async function perform(
+    path: string,
+    init: RequestInit,
+    successMessage: string,
+  ) {
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const response = await apiFetch(`${apiBase}${path}`, init);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? `Organization API returned HTTP ${response.status}`);
+      }
+      setMessage(successMessage);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Organization update failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Organization access</h3>
+        <span>Members, invitations and roles</span>
+      </div>
+      <form
+        className="filter-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void perform(
+            `/api/v1/organizations/${organizationId}/invitations`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: email.trim(), role: inviteRole }),
+            },
+            "Invitation sent",
+          ).then(() => setEmail(""));
+        }}
+      >
+        <label>
+          Invite by email
+          <input
+            type="email"
+            required
+            maxLength={320}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="person@example.com"
+          />
+        </label>
+        <label>
+          Role
+          <select
+            value={inviteRole}
+            onChange={(event) => setInviteRole(event.target.value as typeof inviteRole)}
+          >
+            {role === "owner" && <option value="admin">Admin</option>}
+            <option value="editor">Editor</option>
+            <option value="viewer">Viewer</option>
+          </select>
+        </label>
+        <button type="submit" disabled={loading || !email.trim()}>
+          Send invitation
+        </button>
+      </form>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {message && <p className="empty-state" role="status">{message}</p>}
+      <h4>Members</h4>
+      <ol className="top-list">
+        {members.map((member) => (
+          <li key={member.user_id}>
+            <span className="top-value">
+              {member.display_name || member.email}
+              <small className="goal-event">{member.email}</small>
+            </span>
+            {member.role === "owner" ? (
+              <span className="top-count">Owner</span>
+            ) : (
+              <div className="filter-fields">
+                <select
+                  aria-label={`Role for ${member.email}`}
+                  value={member.role}
+                  disabled={loading || (role === "admin" && member.role === "admin")}
+                  onChange={(event) =>
+                    void perform(
+                      `/api/v1/organizations/${organizationId}/members/${member.user_id}`,
+                      {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ role: event.target.value }),
+                      },
+                      "Member role updated",
+                    )
+                  }
+                >
+                  {role === "owner" && <option value="admin">Admin</option>}
+                  <option value="editor">Editor</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                {!(role === "admin" && member.role === "admin") && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      void perform(
+                        `/api/v1/organizations/${organizationId}/members/${member.user_id}`,
+                        { method: "DELETE" },
+                        "Member removed",
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
+                {role === "owner" && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      void perform(
+                        `/api/v1/organizations/${organizationId}/transfer-ownership`,
+                        {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ new_owner_id: member.user_id }),
+                        },
+                        "Ownership transferred",
+                      )
+                    }
+                  >
+                    Transfer ownership
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <h4>Pending invitations</h4>
+      <ol className="top-list">
+        {invitations.map((invitation) => (
+          <li key={invitation.id}>
+            <span className="top-value">
+              {invitation.email}
+              <small className="goal-event">{invitation.role} · expires {new Date(invitation.expires_at).toLocaleDateString()}</small>
+            </span>
+            {!(role === "admin" && invitation.role === "admin") && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  void perform(
+                    `/api/v1/organizations/${organizationId}/invitations/${invitation.id}`,
+                    { method: "DELETE" },
+                    "Invitation revoked",
+                  )
+                }
+              >
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+        {invitations.length === 0 && <li><span className="empty-state">No pending invitations.</span></li>}
+      </ol>
+    </section>
+  );
+}
+
+function OrganizationOnboarding({
+  apiBase,
+  onCreated,
+}: {
+  apiBase: string;
+  onCreated: () => void;
+}) {
+  const [organizationName, setOrganizationName] = useState("");
+  const [organizationSlug, setOrganizationSlug] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const organizationResponse = await apiFetch(`${apiBase}/api/v1/organizations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: organizationName.trim(), slug: organizationSlug.trim() }),
+      });
+      const organization = (await organizationResponse.json()) as { id?: string; error?: string };
+      if (!organizationResponse.ok || !organization.id) {
+        throw new Error(organization.error ?? "Unable to create organization");
+      }
+      const projectResponse = await apiFetch(
+        `${apiBase}/api/v1/organizations/${organization.id}/projects`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: projectName.trim(), platform: "web", timezone: "UTC" }),
+        },
+      );
+      const project = (await projectResponse.json()) as { error?: string };
+      if (!projectResponse.ok) {
+        throw new Error(project.error ?? "Organization created, but project creation failed");
+      }
+      onCreated();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create your organization");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Create your Aster workspace</h3>
+        <span>Your account is signed in, but no project is available yet.</span>
+      </div>
+      <form className="filter-fields" onSubmit={(event) => void submit(event)}>
+        <label>
+          Organization name
+          <input value={organizationName} required maxLength={120} onChange={(event) => {
+            const value = event.target.value;
+            setOrganizationName(value);
+            setOrganizationSlug(value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63));
+          }} />
+        </label>
+        <label>
+          Organization slug
+          <input value={organizationSlug} required maxLength={63} onChange={(event) => setOrganizationSlug(event.target.value)} />
+        </label>
+        <label>
+          First project name
+          <input value={projectName} required maxLength={120} onChange={(event) => setProjectName(event.target.value)} />
+        </label>
+        <button type="submit" disabled={loading || !organizationName.trim() || !organizationSlug.trim() || !projectName.trim()}>
+          {loading ? "Creating…" : "Create organization and project"}
+        </button>
+      </form>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 export default function Dashboard({
   apiBaseUrl,
   analyticsKey,
@@ -1486,6 +1794,7 @@ export default function Dashboard({
               name: project.name,
               apiBaseUrl: rootApiBase,
               analyticsKey: "",
+              organizationId: project.organization_id,
               role: identity.organizations.find(
                 (organization) => organization.organization_id === project.organization_id,
               )?.role,
@@ -2815,6 +3124,21 @@ export default function Dashboard({
           to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
         />
       )}
+      {sessionAuthenticated && sessionSites.length === 0 && !hasProjectAccess && (
+        <OrganizationOnboarding
+          apiBase={rootApiBase}
+          onCreated={() => globalThis.location.assign(globalThis.location.pathname)}
+        />
+      )}
+      {sessionAuthenticated &&
+        activeSite?.organizationId &&
+        (activeSite.role === "owner" || activeSite.role === "admin") && (
+          <OrganizationAccessPanel
+            apiBase={apiBase}
+            organizationId={activeSite.organizationId}
+            role={activeSite.role}
+          />
+        )}
       <section className="analytics-section">
         <div className="section-heading">
           <div>
