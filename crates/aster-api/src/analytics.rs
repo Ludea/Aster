@@ -511,7 +511,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
             "candidate.event_index > previous.event_index"
         };
         sql.push_str(&format!(
-            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, {timezone:String}) = toDate(previous.first_occurred_at, {timezone:String}) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
+            ", step_{current} AS (SELECT candidate.session_id, min(candidate.occurred_at) AS occurred_at, min(candidate.event_index) AS event_index, min(previous.first_occurred_at) AS first_occurred_at FROM filtered_events AS candidate INNER JOIN step_{previous} AS previous USING (session_id) WHERE candidate.event_name = {{step_{index}_event:String}} AND ({{step_{index}_path:String}} = '' OR candidate.pathname = {{step_{index}_path:String}}) AND arrayAll(key -> JSONExtractRaw(candidate.properties, key) = JSONExtractRaw({{step_{index}_filters:String}}, key), JSONExtractKeys({{step_{index}_filters:String}})) AND ({{step_{index}_revenue:String}} = '' OR JSONHas(candidate.properties, {{step_{index}_revenue:String}})) AND {order_condition} AND toDate(candidate.occurred_at, {{timezone:String}}) = toDate(previous.first_occurred_at, {{timezone:String}}) AND candidate.occurred_at <= previous.first_occurred_at + INTERVAL 24 HOUR GROUP BY candidate.session_id)"
         ));
     }
 
@@ -1743,8 +1743,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
-             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1794,8 +1794,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = 'pageview' AND pathname = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
-             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
-             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
@@ -1848,8 +1848,8 @@ pub async fn goals(
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 AND JSONHas(properties, goal.3) \\
              AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.5, key), JSONExtractKeys(goal.5)) \\
-             AND occurred_at >= toDateTime({{from:Date}}, {timezone:String}) \\
-             AND occurred_at < toDateTime({{to:Date}}, {timezone:String}) + INTERVAL 1 DAY \\
+             AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
+             AND occurred_at < toDateTime({{to:Date}}, {{timezone:String}}) + INTERVAL 1 DAY \\
              GROUP BY goal_id, currency FORMAT JSONEachRow"
         );
         let mut parameters = base_parameters.clone();
