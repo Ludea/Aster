@@ -14,6 +14,9 @@ pub struct Settings {
     pub admin_token: String,
     pub geoip_database: Option<String>,
     pub trusted_proxies: Vec<String>,
+    pub google_oauth_client_id: Option<String>,
+    pub google_oauth_client_secret: Option<String>,
+    pub google_oauth_refresh_token: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +54,9 @@ impl Settings {
             admin_token: value("ASTER_ADMIN_TOKEN", ""),
             geoip_database: optional_value("ASTER_GEOIP_DATABASE"),
             trusted_proxies: parse_origins(&value("ASTER_TRUSTED_PROXIES", "")),
+            google_oauth_client_id: optional_value("ASTER_GOOGLE_OAUTH_CLIENT_ID"),
+            google_oauth_client_secret: optional_value("ASTER_GOOGLE_OAUTH_CLIENT_SECRET"),
+            google_oauth_refresh_token: optional_value("ASTER_GOOGLE_OAUTH_REFRESH_TOKEN"),
         };
 
         for (variable, setting) in [
@@ -67,6 +73,19 @@ impl Settings {
             if setting.trim().is_empty() {
                 return Err(ConfigError { variable });
             }
+        }
+
+        let google_values = [
+            settings.google_oauth_client_id.is_some(),
+            settings.google_oauth_client_secret.is_some(),
+            settings.google_oauth_refresh_token.is_some(),
+        ];
+        if google_values.iter().any(|configured| *configured)
+            && !google_values.iter().all(|configured| *configured)
+        {
+            return Err(ConfigError {
+                variable: "ASTER_GOOGLE_OAUTH_CLIENT_ID, ASTER_GOOGLE_OAUTH_CLIENT_SECRET and ASTER_GOOGLE_OAUTH_REFRESH_TOKEN",
+            });
         }
 
         Ok(settings)

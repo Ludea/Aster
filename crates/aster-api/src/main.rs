@@ -4,6 +4,7 @@ mod auth;
 mod control_plane;
 mod geoip;
 mod ingestion;
+mod search_console;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities,
@@ -39,6 +40,10 @@ use control_plane::{
 use geoip::GeoIpResolver;
 use ingestion::{AppState, import_historical_events, ingest_events};
 use ipnet::IpNet;
+use search_console::{
+    get_settings as get_search_console_settings, report as search_console_report,
+    update_settings as update_search_console_settings,
+};
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing_subscriber::EnvFilter;
@@ -81,6 +86,9 @@ async fn main() -> anyhow::Result<()> {
         domain_verifier: DomainVerifier::new().context("could not initialize DNS TXT verifier")?,
         geoip,
         trusted_proxies,
+        google_oauth_client_id: settings.google_oauth_client_id.clone(),
+        google_oauth_client_secret: settings.google_oauth_client_secret.clone(),
+        google_oauth_refresh_token: settings.google_oauth_refresh_token.clone(),
     };
 
     let alert_state = state.clone();
@@ -122,6 +130,10 @@ async fn main() -> anyhow::Result<()> {
             post(import_historical_events),
         )
         .route("/api/v1/analytics/settings", get(analytics_settings))
+        .route(
+            "/api/v1/analytics/search-console",
+            get(search_console_report),
+        )
         .route("/api/v1/analytics/raw-events", get(raw_events))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
@@ -231,6 +243,10 @@ async fn main() -> anyhow::Result<()> {
             delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/search-console",
+            get(get_search_console_settings).put(update_search_console_settings),
+        )
         .route(
             "/api/v1/admin/projects/{project_id}/alerts",
             get(get_project_alert_settings).put(update_project_alert_settings),
