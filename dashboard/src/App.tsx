@@ -61,10 +61,20 @@ type Health = {
   version: string;
 };
 
+type DashboardSite = {
+  id: string;
+  name: string;
+  apiBaseUrl?: string;
+  /** Read-scoped project key for this site. Never pass an administrator token. */
+  analyticsKey: string;
+};
+
 type DashboardProps = {
   apiBaseUrl?: string;
   /** Read-scoped project key; never pass the administrator token here. */
   analyticsKey?: string;
+  /** Optional sites supplied by the authenticated host; each site needs its own read key. */
+  sites?: DashboardSite[];
 };
 
 type AnalyticsSummary = {
@@ -884,7 +894,8 @@ function GoalList({ items, rangeLabel }: { items: GoalMetric[]; rangeLabel: stri
   );
 }
 
-export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps = {}) {
+export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: DashboardProps = {}) {
+  const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? "");
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -969,13 +980,37 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   });
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const analyticsRequestId = useRef(0);
-  const apiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(/\/+$/, "");
-  const shareToken = new URLSearchParams(globalThis.location?.search || "").get("share");
-  const projectApiKey =
-    shareToken || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "";
+  const searchParams = new URLSearchParams(globalThis.location?.search || "");
+  const shareToken = searchParams.get("share");
+  const shareSiteId = searchParams.get("site");
   const isSharedView = Boolean(shareToken);
+  const activeSite = isSharedView
+    ? sites?.find((site) => site.id === shareSiteId)
+    : (sites?.find((site) => site.id === selectedSiteId) ?? sites?.[0]);
+  const apiBase = (
+    activeSite?.apiBaseUrl ??
+    apiBaseUrl ??
+    import.meta.env.VITE_ASTER_API_BASE_URL ??
+    ""
+  ).replace(/\/+$/, "");
+  const projectApiKey =
+    shareToken ||
+    (activeSite
+      ? activeSite.analyticsKey
+      : (analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? ""));
 
   useEffect(() => {
+    if (!sites?.length) {
+      setSelectedSiteId("");
+      return;
+    }
+    if (!sites.some((site) => site.id === selectedSiteId)) {
+      setSelectedSiteId(sites[0].id);
+    }
+  }, [sites, selectedSiteId]);
+
+  useEffect(() => {
+    setProjectTimezone("UTC");
     if (!projectApiKey) return;
     const controller = new AbortController();
     fetch(`${apiBase}/api/v1/analytics/settings`, {
@@ -1981,6 +2016,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       const result = (await response.json()) as { token: string; expires_at: string };
       const url = new URL(globalThis.location?.href || "http://localhost");
       url.searchParams.set("share", result.token);
+      if (activeSite) url.searchParams.set("site", activeSite.id);
       setShareUrl(url.toString());
       try {
         await refreshShareLinks();
@@ -2098,6 +2134,25 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           <div>
             <p className="eyebrow">OVERVIEW</p>
             <h2>Product analytics</h2>
+            {!isSharedView &&
+              activeSite &&
+              (sites && sites.length > 1 ? (
+                <label className="site-switcher">
+                  <span>Website</span>
+                  <select
+                    value={activeSite.id}
+                    onChange={(event) => setSelectedSiteId(event.target.value)}
+                  >
+                    {sites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="site-name">{activeSite.name}</p>
+              ))}
           </div>
           <div className="range-picker">
             <div className="range-controls" role="group" aria-label="Analytics date presets">
