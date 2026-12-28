@@ -114,3 +114,30 @@ This is a security-sensitive cross-cutting change. A schema-only migration or da
 role selector is not a functioning access-control implementation. The feature is complete
 only when identity, persistence, API authorization, dashboard session handling, and tests
 are delivered together.
+
+
+## HTTP API and browser dashboard
+
+The API exposes the organization workflow using the authenticated OIDC browser session:
+
+- `POST /api/v1/organizations` creates an organization and atomically assigns its creator as the first Owner.
+- `GET /api/v1/organizations/{organization_id}/projects` lists projects for any organization member.
+- `POST /api/v1/organizations/{organization_id}/projects` creates a project for Owner/Admin.
+- `GET /api/v1/organizations/{organization_id}/members` and `GET /api/v1/organizations/{organization_id}/invitations` are available to Owner/Admin.
+- `POST /api/v1/organizations/{organization_id}/invitations` invites an Admin/Editor/Viewer according to the caller's role. Invitations expire after seven days and are sent by the configured email provider. The raw invitation token is never returned by the API.
+- `POST /api/v1/invitations/accept` consumes an invitation once and requires the authenticated user's verified email to match.
+- `DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}` revokes an invitation.
+- `PATCH /api/v1/organizations/{organization_id}/members/{user_id}` changes a member role.
+- `DELETE /api/v1/organizations/{organization_id}/members/{user_id}` removes a member.
+- `POST /api/v1/organizations/{organization_id}/transfer-ownership` transfers the Owner role transactionally.
+- `PUT /api/v1/projects/{project_id}/timezone` lets Owner/Admin/Editor update the analytics timezone.
+
+For an existing organization with no memberships, a service administrator can perform the one-time bootstrap using `POST /api/v1/admin/organizations/{organization_id}/bootstrap-owner` with a verified OIDC email. The operation locks the organization, refuses to run if any membership already exists, assigns the first Owner, and records an audit event. It is intentionally protected by `ASTER_ADMIN_TOKEN`; it is not a public self-service route.
+
+### Analytics authorization
+
+Analytics and Search Console report endpoints accept either their existing project-scoped read API key or an OIDC browser session. For browser sessions the dashboard sends `X-Aster-Project-Id`; the API resolves the project's organization and checks membership on every request. Viewer can read reports. Owner/Admin/Editor can use analytics configuration endpoints. The project ID header is untrusted input and never grants access by itself.
+
+The dashboard can discover the signed-in user's organizations and projects through `/api/v1/auth/me` and the organization project endpoint. It sends browser cookies with credentialed CORS requests and uses the membership role to hide editing controls for Viewer. A supplied project API key remains supported for integrations and existing embeds.
+
+Invitation links preserve their local dashboard return path across OIDC login. The return path is accepted only when it is a relative path on the Aster origin, preventing an open redirect.
