@@ -8,7 +8,6 @@ use axum::{
     http::{HeaderMap, StatusCode, header::ORIGIN},
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
 use serde_json::{Value, json};
 
 const LEGACY_PROTOCOL_VERSION: &str = "2025-11-25";
@@ -21,7 +20,7 @@ pub async fn handle(
     headers: HeaderMap,
     Json(message): Json<Value>,
 ) -> Response {
-    if !valid_origin(&state, &headers) {
+    if !valid_origin(&state.allowed_origins, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
 
@@ -112,14 +111,14 @@ pub async fn handle(
     }
 }
 
-fn valid_origin(state: &AppState, headers: &HeaderMap) -> bool {
+fn valid_origin(allowed_origins: &[String], headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(ORIGIN) else {
         return true;
     };
     let Ok(origin) = origin.to_str() else {
         return false;
     };
-    state.allowed_origins.iter().any(|allowed| allowed == origin)
+    allowed_origins.iter().any(|allowed| allowed == origin)
 }
 
 fn validate_protocol(
@@ -270,7 +269,7 @@ fn tools() -> Vec<Value> {
             json!({
                 "name": name,
                 "description": description,
-                "inputSchema": query_schema
+                "inputSchema": query_schema.clone()
             })
         })
         .collect()
@@ -366,7 +365,12 @@ mod tests {
 
     #[test]
     fn origins_are_restricted_to_the_configured_allowlist() {
-        let state = test_state_unavailable();
-        let _ = state;
+        let mut headers = HeaderMap::new();
+        headers.insert(ORIGIN, "https://dashboard.example".parse().unwrap());
+        assert!(valid_origin(
+            &["https://dashboard.example".to_owned()],
+            &headers
+        ));
+        assert!(!valid_origin(&[], &headers));
     }
 }
