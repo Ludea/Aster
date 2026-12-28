@@ -217,6 +217,7 @@ type AnalyticsData = {
   fileDownloads: TopEvent[];
   formSubmissions: TopEvent[];
   notFoundPages: TopEvent[];
+  contactLinks: TopEvent[];
   contentPerformance: ContentPerformanceMetric[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
@@ -1089,6 +1090,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopEvent[]>(`file-downloads${query}&limit=10`),
       getJson<TopEvent[]>(`form-submissions${query}&limit=10`),
       getJson<TopEvent[]>(`not-found-pages${query}`),
+      getJson<TopEvent[]>(`contact-links${query}`),
       getJson<ContentPerformanceMetric[]>(`content-performance${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
@@ -1120,6 +1122,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           fileDownloads,
           formSubmissions,
           notFoundPages,
+          contactLinks,
           contentPerformance,
           goals,
           campaigns,
@@ -1150,6 +1153,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             fileDownloads,
             formSubmissions,
             notFoundPages,
+            contactLinks,
             contentPerformance,
             goals,
             campaigns,
@@ -2444,6 +2448,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <InteractionReportList
                 title="404 pages"
                 items={analytics.notFoundPages}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <InteractionReportList
+                title="Email and phone links"
+                items={analytics.contactLinks}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
