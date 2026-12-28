@@ -23,6 +23,15 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   region: "",
 };
 
+type SavedSegment = {
+  id: string;
+  project_id: string;
+  name: string;
+  filters: AnalyticsFilters;
+  created_at: string;
+  updated_at: string;
+};
+
 type Health = {
   status: string;
   service: string;
@@ -717,6 +726,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [rangeDays, setRangeDays] = useState(30);
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
   const [draftFilters, setDraftFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
+  const [savedSegments, setSavedSegments] = useState<SavedSegment[]>([]);
+  const [selectedSegmentId, setSelectedSegmentId] = useState("");
+  const [segmentName, setSegmentName] = useState("");
+  const [segmentLoading, setSegmentLoading] = useState(false);
+  const [segmentError, setSegmentError] = useState<string | null>(null);
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [draftFrom, setDraftFrom] = useState(() => {
     const today = new Date();
@@ -1181,6 +1195,83 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     }
   };
 
+  useEffect(() => {
+    if (!projectApiKey || isSharedView) return;
+    let active = true;
+    fetch(apiBase + "/api/v1/analytics/segments", {
+      headers: { Authorization: "Bearer " + projectApiKey },
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
+      return (await response.json()) as SavedSegment[];
+    }).then((segments) => {
+      if (active) { setSavedSegments(segments); setSegmentError(null); }
+    }).catch((cause) => {
+      if (active) setSegmentError(cause instanceof Error ? cause.message : "Could not load saved segments");
+    });
+    return () => { active = false; };
+  }, [apiBase, projectApiKey, isSharedView]);
+
+  const applySavedSegment = (id: string) => {
+    setSelectedSegmentId(id);
+    const segment = savedSegments.find((item) => item.id === id);
+    if (!segment) return;
+    const nextFilters = { ...EMPTY_FILTERS, ...segment.filters };
+    setDraftFilters(nextFilters);
+    setFilters(nextFilters);
+    setSegmentName(segment.name);
+    setCustomRange(null);
+  };
+
+  const saveSegment = async () => {
+    if (!projectApiKey || isSharedView || !segmentName.trim()) return;
+    setSegmentLoading(true); setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
+      });
+      if (!response.ok) throw new Error("Save segment API returned HTTP " + response.status);
+      const segment = (await response.json()) as SavedSegment;
+      setSavedSegments((current) => [...current, segment].sort((a, b) => a.name.localeCompare(b.name)));
+      setSelectedSegmentId(segment.id); setSegmentName(segment.name);
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not save segment");
+    } finally { setSegmentLoading(false); }
+  };
+
+  const updateSegment = async () => {
+    if (!projectApiKey || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
+    setSegmentLoading(true); setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
+      });
+      if (!response.ok) throw new Error("Update segment API returned HTTP " + response.status);
+      const segment = (await response.json()) as SavedSegment;
+      setSavedSegments((current) => current.map((item) => item.id === segment.id ? segment : item));
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not update segment");
+    } finally { setSegmentLoading(false); }
+  };
+
+  const deleteSegment = async () => {
+    if (!projectApiKey || isSharedView || !selectedSegmentId) return;
+    setSegmentLoading(true); setSegmentError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
+        method: "DELETE", headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Delete segment API returned HTTP " + response.status);
+      setSavedSegments((current) => current.filter((item) => item.id !== selectedSegmentId));
+      setSelectedSegmentId(""); setSegmentName("");
+    } catch (cause) {
+      setSegmentError(cause instanceof Error ? cause.message : "Could not delete segment");
+    } finally { setSegmentLoading(false); }
+  };
+
   const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!projectApiKey || isSharedView || !annotationLabel.trim()) return;
@@ -1415,6 +1506,27 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 <h3>Filters</h3>
                 <span>Combine dimensions to segment your traffic</span>
               </div>
+              {!isSharedView && (
+                <div className="saved-segment-controls">
+                  <label>
+                    Saved segment
+                    <select value={selectedSegmentId} onChange={(event) => applySavedSegment(event.target.value)}>
+                      <option value="">Choose a saved segment</option>
+                      {savedSegments.map((segment) => <option key={segment.id} value={segment.id}>{segment.name}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Segment name
+                    <input value={segmentName} maxLength={80} placeholder="Returning mobile visitors" onChange={(event) => setSegmentName(event.target.value)} />
+                  </label>
+                  <div className="saved-segment-actions">
+                    <button type="button" onClick={() => void saveSegment()} disabled={segmentLoading || !segmentName.trim()}>Save as new</button>
+                    <button type="button" onClick={() => void updateSegment()} disabled={segmentLoading || !selectedSegmentId || !segmentName.trim()}>Update</button>
+                    <button type="button" onClick={() => void deleteSegment()} disabled={segmentLoading || !selectedSegmentId}>Delete</button>
+                  </div>
+                </div>
+              )}
+              {segmentError && <p className="analytics-error" role="alert">{segmentError}</p>}
               <div className="filter-fields">
                 <label>
                   Device
