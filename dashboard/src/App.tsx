@@ -1506,6 +1506,105 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     };
   }, [apiBase, projectApiKey, goalRevision]);
 
+  const resetGoalForm = () => {
+    setSelectedGoalId("");
+    setGoalName("");
+    setGoalType("event");
+    setGoalEventName("");
+    setGoalPathname("");
+    setGoalRevenueProperty("");
+    setGoalCurrencyProperty("");
+    setGoalPropertyFilters("{}");
+    setGoalManagementError(null);
+  };
+
+  const applyGoalDefinition = (id: string) => {
+    setSelectedGoalId(id);
+    const goal = goalDefinitions.find((item) => item.id === id);
+    if (!goal) return;
+    setGoalName(goal.name);
+    setGoalType(goal.goal_type);
+    setGoalEventName(goal.event_name ?? "");
+    setGoalPathname(goal.pathname ?? "");
+    setGoalRevenueProperty(goal.revenue_property ?? "");
+    setGoalCurrencyProperty(goal.currency_property ?? "");
+    setGoalPropertyFilters(JSON.stringify(goal.property_filters ?? {}, null, 2));
+    setGoalManagementError(null);
+  };
+
+  const saveGoalDefinition = async () => {
+    if (!projectApiKey || isSharedView || !goalName.trim()) return;
+    let propertyFilters: Record<string, string | number | boolean>;
+    try {
+      const parsed = JSON.parse(goalPropertyFilters || "{}") as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Property filters must be a JSON object.");
+      }
+      propertyFilters = parsed as Record<string, string | number | boolean>;
+    } catch (cause) {
+      setGoalManagementError(cause instanceof Error ? cause.message : "Invalid property filter JSON");
+      return;
+    }
+    const body = {
+      name: goalName.trim(),
+      goal_type: goalType,
+      event_name: goalType === "pageview" ? null : goalEventName.trim(),
+      pathname: goalType === "pageview" ? goalPathname.trim() : null,
+      revenue_property: goalType === "revenue" ? goalRevenueProperty.trim() : null,
+      currency_property:
+        goalType === "revenue" && goalCurrencyProperty.trim()
+          ? goalCurrencyProperty.trim()
+          : null,
+      property_filters: propertyFilters,
+    };
+    setGoalManagementLoading(true);
+    setGoalManagementError(null);
+    try {
+      const editing = Boolean(selectedGoalId);
+      const response = await fetch(
+        apiBase +
+          "/api/v1/analytics/goal-definitions" +
+          (editing ? "/" + selectedGoalId : ""),
+        {
+          method: editing ? "PUT" : "POST",
+          headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!response.ok) throw new Error("Goal API returned HTTP " + response.status);
+      const saved = (await response.json()) as GoalDefinition;
+      setSelectedGoalId(saved.id);
+      setGoalName(saved.name);
+      setGoalRevision((current) => current + 1);
+    } catch (cause) {
+      setGoalManagementError(cause instanceof Error ? cause.message : "Could not save goal");
+    } finally {
+      setGoalManagementLoading(false);
+    }
+  };
+
+  const deleteGoalDefinition = async () => {
+    if (!projectApiKey || isSharedView || !selectedGoalId) return;
+    setGoalManagementLoading(true);
+    setGoalManagementError(null);
+    try {
+      const response = await fetch(
+        apiBase + "/api/v1/analytics/goal-definitions/" + selectedGoalId,
+        {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + projectApiKey },
+        },
+      );
+      if (!response.ok) throw new Error("Delete goal API returned HTTP " + response.status);
+      resetGoalForm();
+      setGoalRevision((current) => current + 1);
+    } catch (cause) {
+      setGoalManagementError(cause instanceof Error ? cause.message : "Could not delete goal");
+    } finally {
+      setGoalManagementLoading(false);
+    }
+  };
+
   const applySavedSegment = (id: string) => {
     setSelectedSegmentId(id);
     const segment = savedSegments.find((item) => item.id === id);
