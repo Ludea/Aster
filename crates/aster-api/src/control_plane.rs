@@ -6,6 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -30,6 +31,7 @@ pub struct CreateGoal {
     pathname: Option<String>,
     revenue_property: Option<String>,
     currency_property: Option<String>,
+    property_filters: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -158,6 +160,35 @@ pub async fn list_goals(
     Ok(Json(state.postgres.list_goals(project_id).await?))
 }
 
+fn validate_goal_property_filters(
+    filters: Option<BTreeMap<String, serde_json::Value>>,
+) -> Result<serde_json::Value, ControlPlaneError> {
+    let filters = filters.unwrap_or_default();
+    if filters.len() > 3 {
+        return Err(ControlPlaneError::Invalid(
+            "goal property filters support at most three properties",
+        ));
+    }
+    for (key, value) in &filters {
+        if key.trim().is_empty() || key.trim() != key.as_str() || key.len() > 128 {
+            return Err(ControlPlaneError::Invalid(
+                "goal property names must contain 1 to 128 bytes",
+            ));
+        }
+        match value {
+            serde_json::Value::String(value) if !value.is_empty() && value.len() <= 256 => {}
+            serde_json::Value::Number(value) if value.to_string().len() <= 256 => {}
+            serde_json::Value::Bool(_) => {}
+            _ => {
+                return Err(ControlPlaneError::Invalid(
+                    "goal property values must be non-empty strings, numbers or booleans of at most 256 bytes",
+                ));
+            }
+        }
+    }
+    Ok(serde_json::to_value(filters).expect("serializing a property filter map cannot fail"))
+}
+
 pub async fn create_goal(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -172,6 +203,7 @@ pub async fn create_goal(
         ));
     }
 
+    let property_filters = validate_goal_property_filters(input.property_filters)?;
     let goal_type = input.goal_type.as_deref().unwrap_or("event");
     let (event_name, pathname, revenue_property, currency_property) = match goal_type {
         "event" => {
@@ -266,6 +298,7 @@ pub async fn create_goal(
             pathname,
             revenue_property,
             currency_property,
+            property_filters: &property_filters,
         })
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
@@ -493,6 +526,46 @@ pub async fn revoke_api_key(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goal_property_filters_accept_up_to_three_scalar_values() {
+        let filters = BTreeMap::from([
+            ("plan".to_owned(), serde_json::json!("pro")),
+            ("cycle".to_owned(), serde_json::json!("annual")),
+            ("trial".to_owned(), serde_json::json!(true)),
+        ]);
+        let validated = validate_goal_property_filters(Some(filters)).unwrap();
+        assert_eq!(
+            validated,
+            serde_json::json!({
+                "plan": "pro",
+                "cycle": "annual",
+                "trial": true
+            })
+        );
+    }
+
+    #[test]
+    fn goal_property_filters_reject_too_many_or_complex_values() {
+        let too_many = BTreeMap::from([
+            ("one".to_owned(), serde_json::json!("1")),
+            ("two".to_owned(), serde_json::json!("2")),
+            ("three".to_owned(), serde_json::json!("3")),
+            ("four".to_owned(), serde_json::json!("4")),
+        ]);
+        assert!(validate_goal_property_filters(Some(too_many)).is_err());
+
+        let complex = BTreeMap::from([("plan".to_owned(), serde_json::json!({"tier": "pro"}))]);
+        assert!(validate_goal_property_filters(Some(complex)).is_err());
+
+        let empty = BTreeMap::from([("plan".to_owned(), serde_json::json!(""))]);
+        assert!(validate_goal_property_filters(Some(empty)).is_err());
+
+        assert_eq!(
+            validate_goal_property_filters(None).unwrap(),
+            serde_json::json!({})
+        );
+    }
 
     #[test]
     fn generated_api_keys_have_expected_prefix_and_entropy_length() {

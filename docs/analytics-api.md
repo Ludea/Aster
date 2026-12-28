@@ -132,9 +132,12 @@ The endpoint uses the same inclusive date range, `limit` (1–50, default 10), a
 
 ## Goal conversions
 
-Projects can define goals in the control plane. Each goal maps a readable name
-to an event name. The read-scoped analytics endpoint reports the total matching
-events and approximate unique visitors for every configured goal:
+Projects can define event, pageview and revenue goals through the admin
+control plane. Goals can optionally include up to three custom-property filters.
+A filter compares the exact JSON value sent with the event, so strings, numbers
+and booleans are supported. Property filters apply to event, pageview and
+revenue goals; the analytics endpoint reports counts separately for each goal,
+even when multiple goals share the same event name:
 
 ```http
 GET /api/v1/analytics/goals?from=2026-12-01&to=2026-12-27
@@ -149,14 +152,35 @@ Response:
     "id": "00000000-0000-0000-0000-000000000001",
     "name": "Signups",
     "event_name": "signup",
-    "events": 180,
+    "property_filters": { "plan": "pro", "billing_cycle": "annual" },
+    "events": 42,
     "visitors": 176
   }
 ]
 ```
 
 Goals with no matching events are still returned with zero counts. Goal metrics
-use the same inclusive date range as the other analytics endpoints.
+use the same inclusive date range and active dashboard filters as the other
+analytics endpoints. Create goals with `POST /api/v1/admin/projects/{project_id}/goals` using
+the server-side `ASTER_ADMIN_TOKEN`. Never send that token to a browser.
+Include a `property_filters` object in the request, for example:
+
+```json
+{
+  "name": "Pro annual purchases",
+  "goal_type": "revenue",
+  "event_name": "Purchase",
+  "revenue_property": "amount",
+  "currency_property": "currency",
+  "property_filters": {
+    "plan": "pro",
+    "billing_cycle": "annual"
+  }
+}
+```
+
+Property names must be 1–128 bytes. Values must be non-empty strings of at most
+256 bytes, numbers or booleans. Null, arrays and objects are rejected.
 
 ## Counting and errors
 
@@ -253,7 +277,10 @@ Only events collected after scroll-depth capture was enabled are included.
 ## Conversion funnels
 
 `GET /api/v1/analytics/funnel?steps=pageview,signup,purchase&mode=sequential`
-reports a funnel for two to eight event names. The optional `mode` parameter
+reports a funnel for two to eight steps. Each step can be an event name such as
+`signup` or a configured goal reference in the form `goal:<uuid>`. Goal steps
+use their event/pageview definition and any custom-property filters; revenue
+goal steps also require the configured revenue property. The optional `mode` parameter
 accepts:
 
 - `sequential` (default): every step is required in order; other events may
@@ -268,7 +295,7 @@ All modes require steps to occur in the same session, on the same UTC calendar
 day and within 24 hours of the first step. Results include each step's session
 count and conversion rate relative to the first step. Standard date and report
 filters, including country and region, apply. The dashboard lets users select
-the funnel type and define two to eight comma-separated event names.
+the funnel type and define two to eight comma-separated event names or goal references.
 
 
 ## Dashboard CSV export

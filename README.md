@@ -16,7 +16,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Automatic contact-link, content impression/click, pretty URL and explicit 404 event tracking.
 - Scroll-depth reports for 25%, 50%, 75% and 100% milestones captured by the browser SDK.
 - Custom event property reports with key and value breakdowns.
-- Event, pageview and revenue conversion goals, with sequential, flexible and strict funnel analysis.
+- Event, pageview and revenue conversion goals with up to three custom-property filters, reusable as funnel steps in sequential, flexible and strict funnels.
 - Page-to-page user journey exploration within sessions.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.

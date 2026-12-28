@@ -240,6 +240,7 @@ pub struct NewGoal<'a> {
     pub pathname: Option<&'a str>,
     pub revenue_property: Option<&'a str>,
     pub currency_property: Option<&'a str>,
+    pub property_filters: &'a serde_json::Value,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -252,6 +253,7 @@ pub struct Goal {
     pub pathname: Option<String>,
     pub revenue_property: Option<String>,
     pub currency_property: Option<String>,
+    pub property_filters: serde_json::Value,
     pub created_at: DateTime<Utc>,
 }
 
@@ -376,7 +378,7 @@ impl PostgresStore {
 
     pub async fn list_goals(&self, project_id: Uuid) -> Result<Vec<Goal>, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "SELECT id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
+            "SELECT id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters, created_at FROM goals WHERE project_id = $1 ORDER BY created_at, name",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -385,7 +387,7 @@ impl PostgresStore {
 
     pub async fn create_goal(&self, input: NewGoal<'_>) -> Result<Goal, StorageError> {
         Ok(sqlx::query_as::<_, Goal>(
-            "INSERT INTO goals (project_id, name, goal_type, event_name, pathname, revenue_property, currency_property) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, created_at",
+            "INSERT INTO goals (project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters, created_at",
         )
         .bind(input.project_id)
         .bind(input.name)
@@ -394,6 +396,7 @@ impl PostgresStore {
         .bind(input.pathname)
         .bind(input.revenue_property)
         .bind(input.currency_property)
+        .bind(input.property_filters)
         .fetch_one(&self.pool)
         .await?)
     }
