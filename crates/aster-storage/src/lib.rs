@@ -388,12 +388,12 @@ impl PostgresStore {
     }
 
     pub async fn project_timezone(&self, project_id: Uuid) -> Result<String, StorageError> {
-        Ok(sqlx::query_scalar::<_, String>(
-            "SELECT timezone FROM projects WHERE id = $1",
+        Ok(
+            sqlx::query_scalar::<_, String>("SELECT timezone FROM projects WHERE id = $1")
+                .bind(project_id)
+                .fetch_one(&self.pool)
+                .await?,
         )
-        .bind(project_id)
-        .fetch_one(&self.pool)
-        .await?)
     }
 
     pub async fn update_project_timezone(

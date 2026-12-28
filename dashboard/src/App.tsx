@@ -928,7 +928,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     const activeFilters = Object.fromEntries(
       Object.entries(filters).filter(([, value]) => value.trim() !== ""),
     );
-    const queryParams = new URLSearchParams({ ...dateRange, ...activeFilters, timezone: projectTimezone });
+    const queryParams = new URLSearchParams({
+      ...dateRange,
+      ...activeFilters,
+      timezone: projectTimezone,
+    });
     const query = `?${queryParams.toString()}`;
     const previousTo = new Date(selectedFrom);
     previousTo.setUTCDate(previousTo.getUTCDate() - 1);
@@ -1052,7 +1056,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       });
 
     return () => controller.abort();
-  }, [apiBase, projectApiKey, projectTimezone, rangeDays, customRange?.from, customRange?.to, filters]);
+  }, [
+    apiBase,
+    projectApiKey,
+    projectTimezone,
+    rangeDays,
+    customRange?.from,
+    customRange?.to,
+    filters,
+  ]);
 
   useEffect(() => {
     if (!projectApiKey || !selectedProperty || !analyticsDateRange) {
