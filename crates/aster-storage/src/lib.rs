@@ -225,6 +225,14 @@ pub enum StorageError {
     DnsResolverRejected { status: StatusCode, body: String },
     #[error("DNS-over-HTTPS query timed out")]
     DnsResolverTimeout,
+    #[error("OIDC provider rejected the request ({status}): {body}")]
+    OidcProviderRejected { status: StatusCode, body: String },
+    #[error("OIDC provider request timed out")]
+    OidcProviderTimeout,
+    #[error("OIDC provider response exceeded the size limit")]
+    OidcProviderResponseTooLarge,
+    #[error("unsafe OIDC provider endpoint")]
+    UnsafeOidcEndpoint,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -1166,6 +1174,45 @@ impl DomainVerifier {
             tls: TlsConnector::from(Arc::new(tls_config)),
         });
         Ok(Self { client })
+    }
+
+    /// Fetch bounded JSON metadata from a validated HTTPS OIDC endpoint.
+    pub async fn fetch_oidc_json<T: DeserializeOwned>(
+        &self,
+        endpoint: &Url,
+    ) -> Result<T, StorageError> {
+        if endpoint.scheme() != "https"
+            || endpoint.host_str().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err(StorageError::UnsafeOidcEndpoint);
+        }
+
+        let request = Request::get(endpoint.as_str())
+            .header("accept", "application/json")
+            .body(Full::new(Bytes::new()))?;
+        let (status, body) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let response = self.client.request(request).await?;
+            let status = response.status();
+            let body = response.into_body().collect().await?.to_bytes();
+            Ok::<_, StorageError>((status, body))
+        })
+        .await
+        .map_err(|_| StorageError::OidcProviderTimeout)??;
+
+        if body.len() > 1024 * 1024 {
+            return Err(StorageError::OidcProviderResponseTooLarge);
+        }
+        if !status.is_success() {
+            return Err(StorageError::OidcProviderRejected {
+                status,
+                body: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
+            });
+        }
+
+        Ok(serde_json::from_slice(&body)?)
     }
 
     /// Check a TXT record through Cloudflare's DNS-over-HTTPS JSON endpoint.
