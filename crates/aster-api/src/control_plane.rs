@@ -770,6 +770,34 @@ mod tests {
     }
 
     #[test]
+    fn email_recipients_are_trimmed_and_validated() {
+        let values = vec![
+            " analytics@example.com ".to_owned(),
+            "ops+weekly@example.org".to_owned(),
+        ];
+        assert_eq!(
+            validate_email_recipients(&values).unwrap(),
+            ["analytics@example.com", "ops+weekly@example.org"]
+        );
+    }
+
+    #[test]
+    fn email_recipients_reject_invalid_or_duplicate_addresses() {
+        for values in [
+            vec!["not-an-email".to_owned()],
+            vec!["user@localhost".to_owned()],
+            vec!["user @example.com".to_owned()],
+            vec!["user@example.com".to_owned(), "USER@example.com".to_owned()],
+        ] {
+            assert!(validate_email_recipients(&values).is_err());
+        }
+        let too_many = (0..21)
+            .map(|index| format!("user{index}@example.com"))
+            .collect::<Vec<_>>();
+        assert!(validate_email_recipients(&too_many).is_err());
+    }
+
+    #[test]
     fn generated_api_keys_have_expected_prefix_and_entropy_length() {
         let key = generate_api_key();
         assert!(key.starts_with("ast_live_"));
