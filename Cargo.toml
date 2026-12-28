@@ -10,7 +10,7 @@ rust-version = "1.94"
 
 [workspace.dependencies]
 anyhow = "1"
-axum = "0.8"
+axum = { version = "0.8", features = ["macros"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
 base64 = "0.23"
 bytes = "1"
