@@ -87,7 +87,7 @@ The React adapter is available in `sdk/react`, with `AsterProvider`, `usePagevie
 
 ## Analytics API
 
-The authenticated analytics endpoints provide project summaries, daily pageview/visitor series, top pages and top referrers. See [the analytics API guide](docs/analytics-api.md).
+The authenticated analytics endpoints provide project summaries, daily pageview/visitor series, top pages, top referrers, content performance and 404-page reports. See [the analytics API guide](docs/analytics-api.md).
 
 ## Event ingestion
 
