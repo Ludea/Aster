@@ -596,3 +596,26 @@ Both endpoints accept the standard analytics date range, dimensions and paginati
 ## Timeseries granularity
 
 `GET /api/v1/analytics/timeseries` accepts `granularity=day` (the default) or `granularity=hour`. Hourly mode returns every actual hour in the selected date range, including zero-value buckets. Hour timestamps are ISO 8601 strings with an explicit UTC offset, so repeated hours during the autumn clock change remain distinct and nonexistent spring-forward hours are omitted. Hourly ranges are limited to 31 calendar days; longer ranges return HTTP 400. The dashboard exposes this choice alongside the pageview chart.
+
+
+## Google Search Console
+
+`GET /api/v1/analytics/search-console` queries the Search Console property
+assigned to the authenticated project. It requires a read-scoped project API
+key (or a valid read-only share link) and a configured Google OAuth refresh
+token on the Aster deployment.
+
+Parameters:
+
+- `from`, `to`: inclusive ISO dates. Defaults to the preceding 28 complete
+  days (ending three days ago), and the range cannot exceed 16 months.
+- `dimension`: `query` (default), `page`, `country`, `device`, `date`,
+  or `searchAppearance`.
+- `limit`: 1–25,000 rows (default 100).
+- `start_row`: zero-based pagination offset (default 0).
+
+The response contains the property URL, selected date range and dimension,
+and Google Search Console rows with keys, clicks, impressions, CTR and average
+position. Search Console returns top rows rather than a complete event-level
+dataset; totals can therefore differ from other Aster reports. Data is queried
+live and follows Google's freshness and quota limits.
