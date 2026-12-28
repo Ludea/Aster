@@ -233,7 +233,9 @@ WITH session_pages AS (
     SELECT
         session_id,
         argMin(pathname, tuple(occurred_at, event_id)) AS entry_page,
-        argMin(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
+        argMin(distinct_id, tuple(occurred_at, event_id)) AS visitor_id,
+        count() AS pageviews,
+        dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -255,7 +257,9 @@ WITH session_pages AS (
 SELECT
     entry_page AS value,
     count() AS visits,
-    uniqCombined64(visitor_id) AS visitors
+    uniqCombined64(visitor_id) AS visitors,
+    if(count() = 0, 0, countIf(pageviews = 1) / count()) AS bounce_rate,
+    avg(duration_seconds) AS visit_duration
 FROM session_pages
 GROUP BY entry_page
 ORDER BY visits DESC, value ASC
@@ -268,7 +272,9 @@ WITH session_pages AS (
     SELECT
         session_id,
         argMax(pathname, tuple(occurred_at, event_id)) AS exit_page,
-        argMax(distinct_id, tuple(occurred_at, event_id)) AS visitor_id
+        argMax(distinct_id, tuple(occurred_at, event_id)) AS visitor_id,
+        count() AS pageviews,
+        dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -290,7 +296,9 @@ WITH session_pages AS (
 SELECT
     exit_page AS value,
     count() AS visits,
-    uniqCombined64(visitor_id) AS visitors
+    uniqCombined64(visitor_id) AS visitors,
+    if(count() = 0, 0, countIf(pageviews = 1) / count()) AS bounce_rate,
+    avg(duration_seconds) AS visit_duration
 FROM session_pages
 GROUP BY exit_page
 ORDER BY visits DESC, value ASC
@@ -1259,6 +1267,8 @@ pub struct SessionPageMetric {
     pub value: String,
     pub visits: u64,
     pub visitors: u64,
+    pub bounce_rate: f64,
+    pub visit_duration: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -3208,6 +3218,18 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entry_and_exit_page_reports_include_session_engagement_metrics() {
+        for query in [ENTRY_PAGES_QUERY, EXIT_PAGES_QUERY] {
+            assert!(query.contains("count() AS pageviews"));
+            assert!(query.contains(
+                "dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds"
+            ));
+            assert!(query.contains("countIf(pageviews = 1) / count()) AS bounce_rate"));
+            assert!(query.contains("avg(duration_seconds) AS visit_duration"));
+        }
+    }
 
     #[test]
     fn top_list_and_realtime_reports_include_unique_visit_counts() {

@@ -160,6 +160,8 @@ type SessionPageMetric = {
   value: string;
   visits: number;
   visitors: number;
+  bounce_rate: number;
+  visit_duration: number;
 };
 
 type TopItem = {
@@ -297,6 +299,15 @@ function formatDuration(seconds: number): string {
 
 function formatRate(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
+}
+
+function formatSessionPageMetric(item: SessionPageMetric): string {
+  return [
+    `${formatCount(item.visits)} visits`,
+    `${formatCount(item.visitors)} visitors`,
+    `${formatRate(item.bounce_rate)} bounce`,
+    `${formatDuration(item.visit_duration)} avg. duration`,
+  ].join(" · ");
 }
 
 function formatAverage(value: number): string {
@@ -616,7 +627,7 @@ function SessionPageList({
               <span className="top-value" title={item.value}>
                 {item.value}
               </span>
-              <span className="top-count">{formatCount(item.visits)}</span>
+              <span className="top-count">{formatSessionPageMetric(item)}</span>
             </li>
           ))}
         </ol>
