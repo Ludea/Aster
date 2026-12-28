@@ -156,8 +156,20 @@ pub async fn create_invitation(
         )
         .await?;
 
-    let mut invitation_url =
-        Url::parse(&oidc.redirect_uri).map_err(|_| OrganizationApiError::Internal)?;
+    let request_origin = headers
+        .get("origin")
+        .and_then(|value| value.to_str().ok())
+        .filter(|origin| {
+            state
+                .allowed_origins
+                .iter()
+                .any(|allowed| allowed.trim_end_matches('/') == *origin)
+        });
+    let mut invitation_url = match request_origin {
+        Some(origin) => Url::parse(origin),
+        None => Url::parse(&oidc.redirect_uri),
+    }
+    .map_err(|_| OrganizationApiError::Internal)?;
     invitation_url.set_path("/");
     invitation_url.set_query(None);
     invitation_url.set_fragment(None);
