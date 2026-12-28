@@ -404,7 +404,7 @@ fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 #[derive(Deserialize)]
-pub(crate) struct OidcCallbackQuery {
+pub(crate) pub(crate) struct OidcCallbackQuery {
     code: Option<String>,
     state: Option<String>,
     error: Option<String>,
@@ -459,7 +459,18 @@ pub(crate) async fn oidc_callback(
     Query(query): Query<OidcCallbackQuery>,
     cookies: CookieJar,
 ) -> Response {
-    let future = async move {
+    let future = oidc_callback_inner(state, query, cookies);
+    assert_send(&future);
+    future.await
+}
+
+fn assert_send<T: Send>(_: &T) {}
+
+async fn oidc_callback_inner(
+    state: crate::ingestion::AppState,
+    query: OidcCallbackQuery,
+    cookies: CookieJar,
+) -> Response {
     let (Some(settings), Some(metadata)) = (state.oidc.clone(), state.oidc_metadata.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -593,12 +604,7 @@ pub(crate) async fn oidc_callback(
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
-    };
-    assert_send(&future);
-    future.await
 }
-
-fn assert_send<T: Send>(_: &T) {}
 
 pub(crate) async fn oidc_logout(
     State(state): State<crate::ingestion::AppState>,
