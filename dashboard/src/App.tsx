@@ -205,6 +205,8 @@ type AnalyticsData = {
   topPages: TopItem[];
   topReferrers: TopItem[];
   topEvents: TopEvent[];
+  outboundLinks: TopEvent[];
+  fileDownloads: TopEvent[];
   goals: GoalMetric[];
   campaigns: CampaignMetric[];
   channels: DimensionMetric[];
@@ -378,6 +380,40 @@ function TopEventsList({
         <button className="load-more-button" type="button" onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Load more"}
         </button>
+      )}
+    </section>
+  );
+}
+
+function InteractionReportList({
+  title,
+  items,
+  rangeLabel,
+}: {
+  title: string;
+  items: TopEvent[];
+  rangeLabel: string;
+}) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>{title}</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>
+                {item.value}
+              </span>
+              <span className="top-count">{formatCount(item.events)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="empty-state">No activity for this period yet.</p>
       )}
     </section>
   );
@@ -997,6 +1033,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<TopItem[]>(`top-pages${query}&limit=10`),
       getJson<TopItem[]>(`top-referrers${query}&limit=10`),
       getJson<TopEvent[]>(`top-events${query}&limit=10`),
+      getJson<TopEvent[]>(`outbound-links${query}&limit=10`),
+      getJson<TopEvent[]>(`file-downloads${query}&limit=10`),
       getJson<GoalMetric[]>(`goals${query}`),
       getJson<CampaignMetric[]>(`campaigns${query}`),
       getJson<DimensionMetric[]>(`channels${query}`),
@@ -1023,6 +1061,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           topPages,
           topReferrers,
           topEvents,
+          outboundLinks,
+          fileDownloads,
           goals,
           campaigns,
           channels,
@@ -1048,6 +1088,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             topPages,
             topReferrers,
             topEvents,
+            outboundLinks,
+            fileDownloads,
             goals,
             campaigns,
             channels,
@@ -2316,6 +2358,16 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                 hasMore={paginationHasMore.events && analytics.topEvents.length < 10_000}
                 loading={paginationLoading.events}
                 onLoadMore={() => void loadMore("events")}
+              />
+              <InteractionReportList
+                title="Outbound links"
+                items={analytics.outboundLinks}
+                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+              />
+              <InteractionReportList
+                title="File downloads"
+                items={analytics.fileDownloads}
+                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
               />
               <SessionPageList
                 title="Entry pages"
