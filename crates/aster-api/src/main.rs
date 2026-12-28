@@ -29,7 +29,7 @@ use axum::{
 use control_plane::{
     create_api_key, create_goal, create_organization, create_project, list_api_keys, list_goals,
     list_organizations, list_projects, revoke_api_key, revoke_project_api_key, rotate_api_key,
-    set_project_domain, verify_project_domain,
+    set_project_domain, update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
 use ingestion::{AppState, ingest_events};
@@ -192,6 +192,10 @@ async fn main() -> anyhow::Result<()> {
             delete(revoke_project_api_key),
         )
         .route("/api/v1/admin/keys/{key_id}/revoke", post(revoke_api_key))
+        .route(
+            "/api/v1/admin/projects/{project_id}/timezone",
+            put(update_project_timezone),
+        )
         .route(
             "/api/v1/admin/projects/{project_id}/domain",
             put(set_project_domain),
