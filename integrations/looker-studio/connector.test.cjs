@@ -218,6 +218,32 @@ test('converts Aster percentage values to Looker Studio fractions', () => {
   ]);
 });
 
+test('preserves Aster bounce rate fractions for Looker Studio', () => {
+  const h = createHarness();
+  h.context.setCredentials({ key: 'aster_read_key' });
+  h.setResponse(200, {
+    pageviews: 100,
+    visitors: 50,
+    sessions: 60,
+    events: 120,
+    views_per_visit: 1.67,
+    bounce_rate: 0.42,
+    visit_duration: 45
+  });
+  const result = h.context.getData({
+    configParams: {
+      apiBaseUrl: 'https://analytics.example.com',
+      reportType: 'overview',
+      timezone: 'UTC'
+    },
+    dateRange: { startDate: '2026-12-01', endDate: '2026-12-02' },
+    fields: [{ name: 'bounce_rate' }, { name: 'pageviews' }]
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [
+    { values: [0.42, 100] }
+  ]);
+});
+
 test('rejects insecure or credential-bearing API base URLs', () => {
   const h = createHarness();
   for (const url of [
