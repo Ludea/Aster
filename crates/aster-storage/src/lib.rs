@@ -422,12 +422,12 @@ impl PostgresStore {
     }
 
     pub async fn project_exists(&self, project_id: Uuid) -> Result<bool, StorageError> {
-        Ok(sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)",
+        Ok(
+            sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)")
+                .bind(project_id)
+                .fetch_one(&self.pool)
+                .await?,
         )
-        .bind(project_id)
-        .fetch_one(&self.pool)
-        .await?)
     }
 
     pub async fn project_search_console_site_url(
