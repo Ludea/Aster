@@ -5,7 +5,7 @@ use crate::{
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
-    extract::{ConnectInfo, State},
+    extract::{ConnectInfo, Path, State},
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
@@ -256,6 +256,88 @@ pub(crate) async fn ingest_events(
     ))
 }
 
+/// Import historical events for a project using the server-side administrator credential.
+pub(crate) async fn import_historical_events(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(batch): Json<EventBatch>,
+) -> Result<(StatusCode, Json<IngestResponse>), IngestError> {
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
+    if state.admin_token.is_empty() || token != state.admin_token {
+        return Err(IngestError::Unauthorized);
+    }
+
+    state.postgres.project_timezone(project_id).await?;
+    validate_historical_batch(&batch.events)?;
+
+    let records = batch
+        .events
+        .into_iter()
+        .map(|event| {
+            let occurred_at = event
+                .occurred_at
+                .ok_or(IngestError::Invalid("occurred_at is required"))?
+                .format("%Y-%m-%d %H:%M:%S%.3f")
+                .to_string();
+            let properties = event
+                .properties
+                .unwrap_or_else(|| serde_json::json!({}))
+                .to_string();
+
+            Ok(EventRecord {
+                event_id: event.event_id.unwrap_or_else(Uuid::new_v4),
+                project_id,
+                event_name: event.event_name,
+                occurred_at,
+                distinct_id: event.distinct_id,
+                session_id: event.session_id,
+                hostname: event.hostname,
+                pathname: event.pathname,
+                referrer_source: event.referrer_source.unwrap_or_default(),
+                page_title: event.page_title.unwrap_or_default(),
+                country_code: String::new(),
+                region: String::new(),
+                city: String::new(),
+                device_type: "unknown".into(),
+                browser: String::new(),
+                operating_system: String::new(),
+                browser_version: String::new(),
+                operating_system_version: String::new(),
+                screen_width: event.screen_width.unwrap_or_default(),
+                properties,
+                utm_source: event.utm_source.unwrap_or_default(),
+                utm_medium: event.utm_medium.unwrap_or_default(),
+                utm_campaign: event.utm_campaign.unwrap_or_default(),
+                utm_content: event.utm_content.unwrap_or_default(),
+                utm_term: event.utm_term.unwrap_or_default(),
+            })
+        })
+        .collect::<Result<Vec<_>, IngestError>>()?;
+
+    let event_ids = records.iter().map(|event| event.event_id).collect();
+    let accepted = records.len();
+    state.clickhouse.insert_events(&records).await?;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(IngestResponse {
+            accepted,
+            event_ids,
+        }),
+    ))
+}
+
+fn validate_historical_batch(events: &[EventPayload]) -> Result<(), IngestError> {
+    validate_batch(events)?;
+    if events.iter().any(|event| event.occurred_at.is_none()) {
+        return Err(IngestError::Invalid(
+            "occurred_at is required for every imported event",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_batch(events: &[EventPayload]) -> Result<(), IngestError> {
     if events.is_empty() {
         return Err(IngestError::Invalid("events must not be empty"));
@@ -420,6 +502,23 @@ mod tests {
         second.event_id = Some(Uuid::new_v4());
 
         assert!(validate_batch(&[first, second]).is_ok());
+    }
+
+    #[test]
+    fn historical_import_requires_original_timestamps() {
+        let event = valid_event();
+        assert!(validate_historical_batch(&[event]).is_err());
+    }
+
+    #[test]
+    fn historical_import_accepts_events_with_original_timestamps() {
+        let mut event = valid_event();
+        event.occurred_at = Some(
+            "2024-01-02T03:04:05Z"
+                .parse()
+                .expect("valid RFC 3339 timestamp"),
+        );
+        assert!(validate_historical_batch(&[event]).is_ok());
     }
 
     #[test]
