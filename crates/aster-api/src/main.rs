@@ -139,10 +139,15 @@ async fn main() -> anyhow::Result<()> {
                 Method::GET,
                 Method::POST,
                 Method::PUT,
+                Method::PATCH,
                 Method::DELETE,
                 Method::OPTIONS,
             ])
-            .allow_headers([AUTHORIZATION, CONTENT_TYPE])
+            .allow_headers([
+                AUTHORIZATION,
+                CONTENT_TYPE,
+                axum::http::HeaderName::from_static("x-aster-project-id"),
+            ])
     };
 
     let app = Router::new()
