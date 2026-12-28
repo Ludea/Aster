@@ -255,6 +255,10 @@ pub struct ProjectAlertSettings {
     pub webhook_url: Option<String>,
     pub last_spike_notified_at: Option<DateTime<Utc>>,
     pub last_drop_notified_at: Option<DateTime<Utc>>,
+    pub weekly_report_enabled: bool,
+    pub monthly_report_enabled: bool,
+    pub last_weekly_report_period: Option<String>,
+    pub last_monthly_report_period: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -430,7 +434,7 @@ impl PostgresStore {
         project_id: Uuid,
     ) -> Result<ProjectAlertSettings, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, updated_at FROM project_alert_settings WHERE project_id = $1",
+            "SELECT project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at FROM project_alert_settings WHERE project_id = $1",
         )
         .bind(project_id)
         .fetch_optional(&self.pool)
@@ -444,6 +448,10 @@ impl PostgresStore {
             webhook_url: None,
             last_spike_notified_at: None,
             last_drop_notified_at: None,
+            weekly_report_enabled: false,
+            monthly_report_enabled: false,
+            last_weekly_report_period: None,
+            last_monthly_report_period: None,
             updated_at: Utc::now(),
         }))
     }
@@ -456,9 +464,11 @@ impl PostgresStore {
         drop_enabled: bool,
         drop_threshold: i32,
         webhook_url: Option<&str>,
+        weekly_report_enabled: Option<bool>,
+        monthly_report_enabled: Option<bool>,
     ) -> Result<ProjectAlertSettings, StorageError> {
         Ok(sqlx::query_as::<_, ProjectAlertSettings>(
-            "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, updated_at",
+            "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, weekly_report_enabled, monthly_report_enabled) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, FALSE)) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, weekly_report_enabled = COALESCE($7, project_alert_settings.weekly_report_enabled), monthly_report_enabled = COALESCE($8, project_alert_settings.monthly_report_enabled), updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, updated_at",
         )
         .bind(project_id)
         .bind(spike_enabled)
@@ -466,6 +476,8 @@ impl PostgresStore {
         .bind(drop_enabled)
         .bind(drop_threshold)
         .bind(webhook_url)
+        .bind(weekly_report_enabled)
+        .bind(monthly_report_enabled)
         .fetch_one(&self.pool)
         .await?)
     }
@@ -492,6 +504,25 @@ impl PostgresStore {
         };
         Ok(sqlx::query_scalar::<_, Uuid>(query)
             .bind(project_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    pub async fn mark_report_sent(
+        &self,
+        project_id: Uuid,
+        weekly: bool,
+        period: &str,
+    ) -> Result<bool, StorageError> {
+        let query = if weekly {
+            "UPDATE project_alert_settings SET last_weekly_report_period = $2 WHERE project_id = $1 AND weekly_report_enabled AND last_weekly_report_period IS DISTINCT FROM $2 RETURNING project_id"
+        } else {
+            "UPDATE project_alert_settings SET last_monthly_report_period = $2 WHERE project_id = $1 AND monthly_report_enabled AND last_monthly_report_period IS DISTINCT FROM $2 RETURNING project_id"
+        };
+        Ok(sqlx::query_scalar::<_, Uuid>(query)
+            .bind(project_id)
+            .bind(period)
             .fetch_optional(&self.pool)
             .await?
             .is_some())
