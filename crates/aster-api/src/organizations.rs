@@ -156,6 +156,10 @@ pub async fn create_invitation(
         )
         .await?;
 
+    let configured_web_origin = state
+        .allowed_origins
+        .iter()
+        .find(|origin| origin.starts_with("https://"));
     let request_origin = headers
         .get("origin")
         .and_then(|value| value.to_str().ok())
@@ -165,7 +169,10 @@ pub async fn create_invitation(
                 .iter()
                 .any(|allowed| allowed.trim_end_matches('/') == *origin)
         });
-    let mut invitation_url = match request_origin {
+    let invitation_origin = configured_web_origin
+        .map(String::as_str)
+        .or(request_origin);
+    let mut invitation_url = match invitation_origin {
         Some(origin) => Url::parse(origin),
         None => Url::parse(&oidc.redirect_uri),
     }
