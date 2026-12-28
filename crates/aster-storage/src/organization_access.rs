@@ -255,7 +255,7 @@ impl PostgresStore {
             "SELECT id, organization_id, email, role, invited_by, status, expires_at, \
              accepted_by, accepted_at, revoked_at, created_at \
              FROM organization_invitations WHERE organization_id = $1 \
-             AND status = 'pending' ORDER BY created_at DESC",
+             AND status = 'pending' AND expires_at > now() ORDER BY created_at DESC",
         )
         .bind(organization_id)
         .fetch_all(&self.pool)
@@ -489,6 +489,14 @@ impl PostgresStore {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(StorageError::OrganizationAccess("organization not found"))?;
+
+        sqlx::query(
+            "UPDATE organization_invitations SET status = 'expired' \
+             WHERE organization_id = $1 AND status = 'pending' AND expires_at <= now()",
+        )
+        .bind(organization_id)
+        .execute(&mut *tx)
+        .await?;
 
         let actor_role = sqlx::query_scalar::<_, String>(
             "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
