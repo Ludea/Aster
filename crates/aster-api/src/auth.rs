@@ -620,6 +620,14 @@ pub(crate) async fn oidc_logout(
     response
 }
 
+fn session_token_digest(token: &str, secret: &str) -> [u8; 32] {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
+    let tag = ring::hmac::sign(&key, token.as_bytes());
+    let mut digest = [0_u8; 32];
+    digest.copy_from_slice(tag.as_ref());
+    digest
+}
+
 fn session_cookie(cookies: &CookieJar) -> Option<&str> {
     cookies.get("aster_session").map(|cookie| cookie.value())
 }
