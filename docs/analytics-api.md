@@ -326,3 +326,13 @@ and a label (1–160 bytes). Delete an annotation with
 `DELETE /api/v1/analytics/annotations/{annotation_id}`. Annotations are
 project-scoped, stored in PostgreSQL and shown as markers on the daily
 pageviews chart.
+
+
+## Saved segments
+
+`GET /api/v1/analytics/segments` lists project-scoped saved filter sets.
+Create one with `POST /api/v1/analytics/segments`, update it with
+`PUT /api/v1/analytics/segments/{segment_id}`, and delete it with
+`DELETE /api/v1/analytics/segments/{segment_id}`. Each segment stores the
+dashboard's device, browser, operating system, source, campaign, page, country
+and region filters. Mutations require a read-scoped project API key.
