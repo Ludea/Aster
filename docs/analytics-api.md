@@ -210,11 +210,13 @@ Never use or expose `ASTER_ADMIN_TOKEN` in a browser.
 
 ## Period comparison in the dashboard
 
-The dashboard compares each summary metric with the immediately preceding period of equal
-length. For example, a selected seven-day range is compared with the seven calendar days
-before it. Both ranges use inclusive UTC dates. Percentage changes are displayed alongside
-the current totals; when the previous period has no events, the dashboard displays “New”
-instead of dividing by zero.
+The dashboard compares each summary metric with either the immediately preceding period
+of equal length or the same calendar dates one year earlier. Select **Previous period** or
+**Previous year** in the comparison control; the choice also applies to conversion funnel
+comparisons. Both ranges use inclusive UTC dates. Year-over-year comparisons clamp dates
+that do not exist in the prior year (for example, February 29 becomes February 28).
+Percentage changes are displayed alongside the current totals; when the comparison period
+has no events, the dashboard displays “New” instead of dividing by zero.
 
 
 The dashboard initially displays the first 10 rows for each top list. Its **Load more**
