@@ -16,7 +16,8 @@ use uuid::Uuid;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateInternalTrafficSettings {
-    excluded_ip_ranges: Vec<String>,
+    excluded_ip_ranges: Option<Vec<String>>,
+    excluded_hostnames: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -450,9 +451,14 @@ pub async fn get_project_internal_traffic_settings(
         .postgres
         .project_excluded_ip_ranges(project_id)
         .await?;
+    let excluded_hostnames = state
+        .postgres
+        .project_excluded_hostnames(project_id)
+        .await?;
     Ok(Json(serde_json::json!({
         "project_id": project_id,
-        "excluded_ip_ranges": excluded_ip_ranges
+        "excluded_ip_ranges": excluded_ip_ranges,
+        "excluded_hostnames": excluded_hostnames
     })))
 }
 
@@ -466,15 +472,104 @@ pub async fn update_project_internal_traffic_settings(
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
-    let excluded_ip_ranges = validate_excluded_ip_ranges(&input.excluded_ip_ranges)?;
-    let excluded_ip_ranges = state
-        .postgres
-        .set_project_excluded_ip_ranges(project_id, &excluded_ip_ranges)
-        .await?;
+    let excluded_ip_ranges = match input.excluded_ip_ranges.as_deref() {
+        Some(values) => {
+            let values = validate_excluded_ip_ranges(values)?;
+            state
+                .postgres
+                .set_project_excluded_ip_ranges(project_id, &values)
+                .await?
+        }
+        None => {
+            state
+                .postgres
+                .project_excluded_ip_ranges(project_id)
+                .await?
+        }
+    };
+    let excluded_hostnames = match input.excluded_hostnames.as_deref() {
+        Some(values) => {
+            let values = validate_excluded_hostnames(values)?;
+            state
+                .postgres
+                .set_project_excluded_hostnames(project_id, &values)
+                .await?
+        }
+        None => {
+            state
+                .postgres
+                .project_excluded_hostnames(project_id)
+                .await?
+        }
+    };
     Ok(Json(serde_json::json!({
         "project_id": project_id,
-        "excluded_ip_ranges": excluded_ip_ranges
+        "excluded_ip_ranges": excluded_ip_ranges,
+        "excluded_hostnames": excluded_hostnames
     })))
+}
+
+fn validate_excluded_hostnames(values: &[String]) -> Result<Vec<String>, ControlPlaneError> {
+    if values.len() > 100 {
+        return Err(ControlPlaneError::Invalid(
+            "excluded_hostnames cannot contain more than 100 entries",
+        ));
+    }
+    let mut hostnames = Vec::with_capacity(values.len());
+    let mut unique = BTreeSet::new();
+    for value in values {
+        let value = value.trim().trim_end_matches('.').to_ascii_lowercase();
+        let (wildcard, hostname) = match value.strip_prefix("*.") {
+            Some(hostname) => (true, hostname),
+            None => (false, value.as_str()),
+        };
+        if hostname.is_empty() || hostname.len() > 253 || !hostname.is_ascii() {
+            return Err(ControlPlaneError::Invalid(
+                "excluded_hostnames must contain valid hostnames or *.domain wildcard patterns",
+            ));
+        }
+        if let Ok(address) = hostname.parse::<IpAddr>() {
+            if wildcard {
+                return Err(ControlPlaneError::Invalid(
+                    "wildcard exclusions can only be used with domain names",
+                ));
+            }
+            let normalized = address.to_string();
+            if !unique.insert(normalized.clone()) {
+                return Err(ControlPlaneError::Invalid(
+                    "excluded_hostnames cannot contain duplicates",
+                ));
+            }
+            hostnames.push(normalized);
+            continue;
+        }
+        let labels: Vec<_> = hostname.split('.').collect();
+        if labels.iter().any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || !label.as_bytes()[0].is_ascii_alphanumeric()
+                || !label.as_bytes()[label.len() - 1].is_ascii_alphanumeric()
+                || !label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        }) {
+            return Err(ControlPlaneError::Invalid(
+                "excluded_hostnames must contain valid hostnames or *.domain wildcard patterns",
+            ));
+        }
+        let normalized = if wildcard {
+            format!("*.{hostname}")
+        } else {
+            hostname.to_owned()
+        };
+        if !unique.insert(normalized.clone()) {
+            return Err(ControlPlaneError::Invalid(
+                "excluded_hostnames cannot contain duplicates",
+            ));
+        }
+        hostnames.push(normalized);
+    }
+    Ok(hostnames)
 }
 
 fn validate_excluded_ip_ranges(values: &[String]) -> Result<Vec<String>, ControlPlaneError> {
@@ -858,6 +953,35 @@ mod tests {
             validate_goal_property_filters(None).unwrap(),
             serde_json::json!({})
         );
+    }
+
+    #[test]
+    fn excluded_hostnames_are_normalized_and_support_wildcards() {
+        let values = vec![
+            " Example.COM. ".to_owned(),
+            "*.Preview.Example.com".to_owned(),
+            "192.0.2.10".to_owned(),
+        ];
+        assert_eq!(
+            validate_excluded_hostnames(&values).unwrap(),
+            ["example.com", "*.preview.example.com", "192.0.2.10"]
+        );
+    }
+
+    #[test]
+    fn excluded_hostnames_reject_invalid_duplicate_and_excessive_entries() {
+        for values in [
+            vec!["https://example.com".to_owned()],
+            vec!["bad..example.com".to_owned()],
+            vec!["*.192.0.2.10".to_owned()],
+            vec!["example.com".to_owned(), "EXAMPLE.COM.".to_owned()],
+        ] {
+            assert!(validate_excluded_hostnames(&values).is_err());
+        }
+        let too_many = (0..101)
+            .map(|index| format!("site{index}.example.com"))
+            .collect::<Vec<_>>();
+        assert!(validate_excluded_hostnames(&too_many).is_err());
     }
 
     #[test]

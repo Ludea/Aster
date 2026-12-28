@@ -28,7 +28,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 - Configurable traffic spike/drop alerts and weekly/monthly scheduled reports delivered independently through Slack and email.
 - Read-only Model Context Protocol server exposing analytics reports to AI assistants through authenticated Streamable HTTP.
 - Google Looker Studio Community Connector for overview, time series, pages, referrers, campaigns, countries, devices and goals.
-- Per-project internal traffic exclusions for IPv4/IPv6 addresses and CIDR ranges, applied at ingestion.
+- Per-project internal traffic exclusions for IPv4/IPv6 addresses, CIDR ranges and unwanted hostnames, applied at ingestion.
 - PostgreSQL organization, project, credential and domain-verification control plane; ClickHouse event storage.
 - WASI Preview 3 backend build targeting `wasm32-wasip3`, using the cooperative-threading sysroot for Tokio.
 - React dashboard exposed as a Module Federation remote for Lucle.
