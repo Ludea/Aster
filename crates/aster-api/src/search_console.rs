@@ -158,7 +158,9 @@ fn validate_site_url(value: &str) -> Result<String, SearchConsoleError> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err(SearchConsoleError::Invalid("site_url must be a valid sc-domain property or HTTP(S) URL-prefix property"));
+        return Err(SearchConsoleError::Invalid(
+            "site_url must be a valid sc-domain property or HTTP(S) URL-prefix property",
+        ));
     }
     Ok(value.to_owned())
 }
