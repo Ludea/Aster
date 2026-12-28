@@ -113,7 +113,7 @@ type FunnelStepMetric = {
   conversion_rate: number;
 };
 
-type GoalMetric = {
+type JourneyMetric = {\n  value: string;\n  visits: number;\n  visitors: number;\n};\n\ntype GoalMetric = {
   id: string;
   name: string;
   goal_type: string;
@@ -604,7 +604,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
-  const [selectedProperty, setSelectedProperty] = useState("");
+  const [selectedProperty, setSelectedProperty] = useState("");\n  const [journeyStart, setJourneyStart] = useState("/pricing");\n  const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");\n  const [journeyDepth, setJourneyDepth] = useState(1);\n  const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);\n  const [journeyError, setJourneyError] = useState<string | null>(null);\n  const [journeyLoading, setJourneyLoading] = useState(false);
   const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
@@ -946,7 +946,34 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
 
-  const exportCsv = () => {
+\n  const runJourney = async () => {
+    if (!projectApiKey || !analyticsDateRange) return;
+    if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
+      setJourneyError("Enter an absolute page path starting with /.");
+      return;
+    }
+    const params = new URLSearchParams({
+      ...analyticsDateRange,
+      ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => key !== "pathname" && value.trim() !== "")),
+      pathname: journeyStart,
+      direction: journeyDirection,
+      depth: String(journeyDepth),
+    });
+    setJourneyLoading(true);
+    setJourneyError(null);
+    try {
+      const response = await fetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
+        headers: { Authorization: "Bearer " + projectApiKey },
+      });
+      if (!response.ok) throw new Error("Journey API returned HTTP " + response.status);
+      setJourneyResults((await response.json()) as JourneyMetric[]);
+    } catch (cause) {
+      setJourneyError(cause instanceof Error ? cause.message : "Journey report unavailable");
+    } finally {
+      setJourneyLoading(false);
+    }
+  };
+\n  const exportCsv = () => {
     if (!analytics) return;
     const rows: Record<string, unknown>[] = [
       {
