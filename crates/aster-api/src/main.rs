@@ -9,7 +9,7 @@ use analytics::{
     create_saved_funnel, create_saved_segment, create_share_link, delete_annotation,
     delete_saved_funnel, delete_saved_segment, devices, entry_pages, exit_pages, funnel, goals,
     journeys, list_share_links, operating_systems, properties, property_values, realtime, regions,
-    revoke_share_link, saved_funnels, saved_segments, scroll_depth, settings, site_search, summary,
+    revoke_share_link, saved_funnels, saved_segments, scroll_depth, analytics_settings, site_search, summary,
     timeseries, top_events, top_pages, top_referrers, update_saved_funnel, update_saved_segment,
     url_query_parameters,
 };
@@ -107,7 +107,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(health))
         .route("/api/v1/health", get(health))
         .route("/api/v1/events", post(ingest_events))
-        .route("/api/v1/analytics/settings", get(settings))
+        .route("/api/v1/analytics/settings", get(analytics_settings))
         .route("/api/v1/analytics/summary", get(summary))
         .route("/api/v1/analytics/realtime", get(realtime))
         .route("/api/v1/analytics/timeseries", get(timeseries))
