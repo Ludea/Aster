@@ -2602,7 +2602,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     Existing goal
                     <select
                       value={selectedGoalId}
-                      onChange={(event) => applyGoalDefinition(event.target.value)}
+                      onChange={(event) => event.target.value ? applyGoalDefinition(event.target.value) : resetGoalForm()}
                     >
                       <option value="">Create a new goal</option>
                       {goalDefinitions.map((goal) => (
