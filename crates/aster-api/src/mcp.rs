@@ -43,6 +43,23 @@ pub async fn handle(
     }
 
     let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
+    if let Some(version) = headers
+        .get("MCP-Protocol-Version")
+        .and_then(|value| value.to_str().ok())
+        && version != LEGACY_PROTOCOL_VERSION
+        && version != CURRENT_PROTOCOL_VERSION
+    {
+        return rpc_error_with_data(
+            StatusCode::BAD_REQUEST,
+            id,
+            -32022,
+            "Unsupported protocol version",
+            json!({
+                "supported": [CURRENT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION],
+                "requested": version
+            }),
+        );
+    }
     if let Err((status, code, error)) = validate_protocol(&headers, method, &params) {
         return rpc_error(status, id, code, &error);
     }
@@ -69,8 +86,17 @@ pub async fn handle(
         "server/discover" => rpc_result(
             id,
             json!({
-                "serverInfo": { "name": SERVER_NAME, "version": SERVER_VERSION },
-                "capabilities": { "tools": { "listChanged": false } }
+                "supportedVersions": [CURRENT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION],
+                "capabilities": { "tools": { "listChanged": false } },
+                "_meta": {
+                    "io.modelcontextprotocol/serverInfo": {
+                        "name": SERVER_NAME,
+                        "version": SERVER_VERSION
+                    }
+                },
+                "instructions": "Use the read-only analytics tools to answer questions about the authenticated project. Supply inclusive date ranges when comparing periods.",
+                "ttlMs": 300000,
+                "cacheScope": "public"
             }),
         ),
         "tools/list" => {
@@ -85,7 +111,20 @@ pub async fn handle(
                     "A valid project read key is required",
                 );
             }
-            rpc_result(id, json!({ "tools": tools() }))
+            rpc_result(
+                id,
+                json!({
+                    "tools": tools(),
+                    "_meta": {
+                        "io.modelcontextprotocol/serverInfo": {
+                            "name": SERVER_NAME,
+                            "version": SERVER_VERSION
+                        }
+                    },
+                    "ttlMs": 300000,
+                    "cacheScope": "private"
+                }),
+            )
         }
         "tools/call" => {
             if analytics::authenticate_project(&state, &headers)
@@ -155,17 +194,23 @@ fn validate_protocol(
                 .get("_meta")
                 .and_then(|meta| meta.get("io.modelcontextprotocol/protocolVersion"))
                 .and_then(Value::as_str);
-            if metadata_version != Some(CURRENT_PROTOCOL_VERSION)
-                || params
-                    .get("_meta")
-                    .and_then(|meta| meta.get("io.modelcontextprotocol/clientCapabilities"))
-                    .and_then(Value::as_object)
-                    .is_none()
-            {
+            if metadata_version != Some(CURRENT_PROTOCOL_VERSION) {
                 return Err((
                     StatusCode::BAD_REQUEST,
                     -32020,
                     "MCP-Protocol-Version does not match request metadata".to_owned(),
+                ));
+            }
+            if params
+                .get("_meta")
+                .and_then(|meta| meta.get("io.modelcontextprotocol/clientCapabilities"))
+                .and_then(Value::as_object)
+                .is_none()
+            {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    -32602,
+                    "Request metadata must include clientCapabilities".to_owned(),
                 ));
             }
             let accept = headers
@@ -217,6 +262,24 @@ fn validate_protocol(
 
 fn rpc_result(id: Option<Value>, result: Value) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
+}
+
+fn rpc_error_with_data(
+    status: StatusCode,
+    id: Option<Value>,
+    code: i32,
+    message: &str,
+    data: Value,
+) -> Response {
+    (
+        status,
+        Json(json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message, "data": data }
+        })),
+    )
+        .into_response()
 }
 
 fn rpc_error(status: StatusCode, id: Option<Value>, code: i32, message: &str) -> Response {
