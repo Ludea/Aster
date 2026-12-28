@@ -23,10 +23,18 @@ identifier from the configured identity provider. Email alone is not a durable u
 it can change, and an invitation must not grant access merely because a request supplies
 an email string.
 
-The first implementation should use OIDC Authorization Code flow with PKCE in the
-dashboard and validate issuer, audience, signature, expiry, nonce, and state in the API.
-Provider configuration must be explicit. Do not silently trust forwarded identity
-headers or accept an email claim without a verified-email assertion.
+The implementation uses provider-neutral OIDC Authorization Code flow with PKCE S256.
+Kanidm is the deployment target: configure its client-specific issuer
+`https://<kanidm-host>/oauth2/openid/<client-id>` (not the Kanidm server root), then
+retrieve `/.well-known/openid-configuration` from that issuer. Kanidm requires client
+authentication with HTTP Basic at the token endpoint and ES256 ID-token signatures;
+the verifier must support ES256 rather than assuming RS256. Keep the protocol generic
+so another compliant OIDC provider can be configured without provider-specific login
+code.
+
+Validate issuer, audience, signature, expiry, nonce, and state in the API. Provider
+configuration must be explicit. Do not silently trust forwarded identity headers or
+accept an email claim without a verified-email assertion.
 
 ## Roles
 
