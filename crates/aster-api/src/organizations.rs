@@ -32,7 +32,7 @@ pub struct UpdateMemberRole {
 }
 
 #[derive(Debug)]
-enum OrganizationApiError {
+pub(crate) enum OrganizationApiError {
     Unauthorized,
     Forbidden,
     Invalid(&'static str),
