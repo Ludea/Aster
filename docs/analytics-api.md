@@ -279,3 +279,13 @@ session. Set `direction=backward` to explore preceding pages; the default is
 `forward`. The optional `depth` parameter accepts 1–3 pages and defaults to 1.
 Results include visits and approximate unique visitors, and accept the standard
 date, device, browser, source, campaign, country and region filters.
+
+
+## Site search
+
+`GET /api/v1/analytics/site-search` returns the most common captured search
+terms, with search counts and approximate unique visitors. The browser SDK
+captures this report only when the integrator explicitly configures
+`searchParams` (for example, `searchParams: ["q"]`). Terms are not collected
+by default because search queries can contain personal data. The endpoint
+accepts the standard date range and report filters.
