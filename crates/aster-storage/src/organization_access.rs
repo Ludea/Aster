@@ -169,8 +169,8 @@ impl PostgresStore {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StorageError::OrganizationAccess(
-                "organization membership required",
-            ))?;
+            "organization membership required",
+        ))?;
 
         let can_invite =
             actor_role == "owner" || (actor_role == "admin" && matches!(role, "editor" | "viewer"));
@@ -254,8 +254,8 @@ impl PostgresStore {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StorageError::OrganizationAccess(
-                "authenticated user not found",
-            ))?;
+            "authenticated user not found",
+        ))?;
         if !user.1 || !user.0.eq_ignore_ascii_case(&invitation.email) {
             return Err(StorageError::OrganizationAccess(
                 "invitation email does not match verified user email",
@@ -323,8 +323,8 @@ impl PostgresStore {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StorageError::OrganizationAccess(
-                "organization membership required",
-            ))?;
+            "organization membership required",
+        ))?;
         if actor_role != "owner" && actor_role != "admin" {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to revoke invitations",
@@ -386,8 +386,8 @@ impl PostgresStore {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StorageError::OrganizationAccess(
-                "organization membership required",
-            ))?;
+            "organization membership required",
+        ))?;
         let target_role = sqlx::query_scalar::<_, String>(
             "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
         )
@@ -453,8 +453,8 @@ impl PostgresStore {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StorageError::OrganizationAccess(
-                "organization membership required",
-            ))?;
+            "organization membership required",
+        ))?;
         let target_role = sqlx::query_scalar::<_, String>(
             "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
         )
