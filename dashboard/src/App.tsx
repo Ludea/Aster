@@ -1532,6 +1532,7 @@ function OrganizationOnboarding({
   const [organizationName, setOrganizationName] = useState("");
   const [organizationSlug, setOrganizationSlug] = useState("");
   const [projectName, setProjectName] = useState("");
+  const [createdOrganizationId, setCreatedOrganizationId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1540,17 +1541,22 @@ function OrganizationOnboarding({
     setLoading(true);
     setError(null);
     try {
-      const organizationResponse = await apiFetch(`${apiBase}/api/v1/organizations`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: organizationName.trim(), slug: organizationSlug.trim() }),
-      });
-      const organization = (await organizationResponse.json()) as { id?: string; error?: string };
-      if (!organizationResponse.ok || !organization.id) {
-        throw new Error(organization.error ?? "Unable to create organization");
+      let organizationId = createdOrganizationId;
+      if (!organizationId) {
+        const organizationResponse = await apiFetch(`${apiBase}/api/v1/organizations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: organizationName.trim(), slug: organizationSlug.trim() }),
+        });
+        const organization = (await organizationResponse.json()) as { id?: string; error?: string };
+        if (!organizationResponse.ok || !organization.id) {
+          throw new Error(organization.error ?? "Unable to create organization");
+        }
+        organizationId = organization.id;
+        setCreatedOrganizationId(organizationId);
       }
       const projectResponse = await apiFetch(
-        `${apiBase}/api/v1/organizations/${organization.id}/projects`,
+        `${apiBase}/api/v1/organizations/${organizationId}/projects`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
