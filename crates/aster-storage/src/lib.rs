@@ -435,6 +435,53 @@ impl PostgresStore {
         .await?)
     }
 
+    pub async fn update_goal(
+        &self,
+        project_id: Uuid,
+        goal_id: Uuid,
+        input: NewGoal<'_>,
+    ) -> Result<Option<Goal>, StorageError> {
+        Ok(sqlx::query_as::<_, Goal>(
+            "UPDATE goals SET name = $3, goal_type = $4, event_name = $5, pathname = $6, revenue_property = $7, currency_property = $8, property_filters = $9 WHERE project_id = $1 AND id = $2 RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters, created_at",
+        )
+        .bind(project_id)
+        .bind(goal_id)
+        .bind(input.name)
+        .bind(input.goal_type)
+        .bind(input.event_name)
+        .bind(input.pathname)
+        .bind(input.revenue_property)
+        .bind(input.currency_property)
+        .bind(input.property_filters)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn goal_used_by_saved_funnel(
+        &self,
+        project_id: Uuid,
+        goal_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM saved_funnels WHERE project_id = $1 AND steps @> jsonb_build_array($2))",
+        )
+        .bind(project_id)
+        .bind(format!("goal:{goal_id}"))
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn delete_goal(&self, project_id: Uuid, goal_id: Uuid) -> Result<bool, StorageError> {
+        let deleted = sqlx::query_scalar::<_, Uuid>(
+            "DELETE FROM goals WHERE project_id = $1 AND id = $2 RETURNING id",
+        )
+        .bind(project_id)
+        .bind(goal_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(deleted.is_some())
+    }
+
     pub async fn set_project_domain(
         &self,
         project_id: Uuid,

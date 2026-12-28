@@ -6,11 +6,12 @@ mod ingestion;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities, countries,
-    create_annotation, create_saved_funnel, create_saved_segment, create_share_link,
-    delete_annotation, delete_saved_funnel, delete_saved_segment, devices, entry_pages, exit_pages,
-    funnel, goals, journeys, list_share_links, operating_systems, properties, property_values,
-    realtime, regions, revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search,
-    summary, timeseries, top_events, top_pages, top_referrers, update_saved_funnel,
+    create_annotation, create_goal_definition, create_saved_funnel, create_saved_segment,
+    create_share_link, delete_annotation, delete_goal_definition, delete_saved_funnel,
+    delete_saved_segment, devices, entry_pages, exit_pages, funnel, goal_definitions, goals,
+    journeys, list_share_links, operating_systems, properties, property_values, realtime, regions,
+    revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
+    timeseries, top_events, top_pages, top_referrers, update_goal_definition, update_saved_funnel,
     update_saved_segment, url_query_parameters,
 };
 use anyhow::Context;
@@ -166,6 +167,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/properties", get(properties))
         .route("/api/v1/analytics/property-values", get(property_values))
         .route("/api/v1/analytics/goals", get(goals))
+        .route(
+            "/api/v1/analytics/goal-definitions",
+            get(goal_definitions).post(create_goal_definition),
+        )
+        .route(
+            "/api/v1/analytics/goal-definitions/{goal_id}",
+            put(update_goal_definition).delete(delete_goal_definition),
+        )
         .route("/api/v1/analytics/journeys", get(journeys))
         .route("/api/v1/analytics/funnel", get(funnel))
         .route(

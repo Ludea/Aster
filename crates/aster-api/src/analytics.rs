@@ -8,7 +8,7 @@ use axum::{
 use chrono::{Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 const SUMMARY_QUERY: &str = r#"
@@ -1374,6 +1374,28 @@ pub struct SavedFunnelRequest {
     mode: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoalDefinitionRequest {
+    name: String,
+    goal_type: Option<String>,
+    event_name: Option<String>,
+    pathname: Option<String>,
+    revenue_property: Option<String>,
+    currency_property: Option<String>,
+    property_filters: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+struct ValidatedGoalDefinition {
+    name: String,
+    goal_type: String,
+    event_name: Option<String>,
+    pathname: Option<String>,
+    revenue_property: Option<String>,
+    currency_property: Option<String>,
+    property_filters: serde_json::Value,
+}
+
 fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     let name = name.trim();
     if name.is_empty() || name.len() > 80 {
@@ -1383,6 +1405,128 @@ fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     }
     Ok(name)
 }
+fn validate_goal_definition(
+    input: GoalDefinitionRequest,
+) -> Result<ValidatedGoalDefinition, AnalyticsError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err(AnalyticsError::Invalid(
+            "goal name must contain 1 to 120 bytes",
+        ));
+    }
+    let filters = input.property_filters.unwrap_or_default();
+    if filters.len() > 3 {
+        return Err(AnalyticsError::Invalid(
+            "goal property filters support at most three properties",
+        ));
+    }
+    for (key, value) in &filters {
+        if key.trim().is_empty() || key.trim() != key.as_str() || key.len() > 128 {
+            return Err(AnalyticsError::Invalid(
+                "goal property names must contain 1 to 128 bytes without surrounding whitespace",
+            ));
+        }
+        match value {
+            serde_json::Value::String(value) if !value.is_empty() && value.len() <= 256 => {}
+            serde_json::Value::Number(value) if value.to_string().len() <= 256 => {}
+            serde_json::Value::Bool(_) => {}
+            _ => {
+                return Err(AnalyticsError::Invalid(
+                    "goal property values must be non-empty strings, numbers or booleans of at most 256 bytes",
+                ));
+            }
+        }
+    }
+    let property_filters =
+        serde_json::to_value(filters).expect("serializing a goal property filter map cannot fail");
+    let goal_type = input.goal_type.as_deref().unwrap_or("event");
+    let (event_name, pathname, revenue_property, currency_property) = match goal_type {
+        "event" => {
+            let event_name = input.event_name.as_deref().unwrap_or("").trim();
+            if event_name.is_empty() || event_name.len() > 100 {
+                return Err(AnalyticsError::Invalid(
+                    "event goals require an event_name of 1 to 100 bytes",
+                ));
+            }
+            if input.pathname.is_some()
+                || input.revenue_property.is_some()
+                || input.currency_property.is_some()
+            {
+                return Err(AnalyticsError::Invalid(
+                    "event goals cannot specify pageview or revenue properties",
+                ));
+            }
+            (Some(event_name.to_owned()), None, None, None)
+        }
+        "pageview" => {
+            let pathname = input.pathname.as_deref().unwrap_or("").trim();
+            if !pathname.starts_with('/') || pathname.len() > 2048 {
+                return Err(AnalyticsError::Invalid(
+                    "pageview goals require an absolute pathname of at most 2048 bytes",
+                ));
+            }
+            if input.event_name.is_some()
+                || input.revenue_property.is_some()
+                || input.currency_property.is_some()
+            {
+                return Err(AnalyticsError::Invalid(
+                    "pageview goals cannot specify event or revenue properties",
+                ));
+            }
+            (None, Some(pathname.to_owned()), None, None)
+        }
+        "revenue" => {
+            let event_name = input.event_name.as_deref().unwrap_or("").trim();
+            let revenue_property = input.revenue_property.as_deref().unwrap_or("").trim();
+            let currency_property = input
+                .currency_property
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if event_name.is_empty() || event_name.len() > 100 {
+                return Err(AnalyticsError::Invalid(
+                    "revenue goals require an event_name of 1 to 100 bytes",
+                ));
+            }
+            if revenue_property.is_empty() || revenue_property.len() > 128 {
+                return Err(AnalyticsError::Invalid(
+                    "revenue goals require a revenue_property of 1 to 128 bytes",
+                ));
+            }
+            if currency_property.is_some_and(|value| value.len() > 128) {
+                return Err(AnalyticsError::Invalid(
+                    "currency_property must not exceed 128 bytes",
+                ));
+            }
+            if input.pathname.is_some() {
+                return Err(AnalyticsError::Invalid(
+                    "revenue goals cannot specify a pathname",
+                ));
+            }
+            (
+                Some(event_name.to_owned()),
+                None,
+                Some(revenue_property.to_owned()),
+                currency_property.map(str::to_owned),
+            )
+        }
+        _ => {
+            return Err(AnalyticsError::Invalid(
+                "goal_type must be event, pageview or revenue",
+            ));
+        }
+    };
+    Ok(ValidatedGoalDefinition {
+        name: name.to_owned(),
+        goal_type: goal_type.to_owned(),
+        event_name,
+        pathname,
+        revenue_property,
+        currency_property,
+        property_filters,
+    })
+}
+
 fn validate_saved_funnel_name(name: &str) -> Result<&str, AnalyticsError> {
     let name = name.trim();
     if name.is_empty() || name.len() > 80 {
@@ -1497,6 +1641,87 @@ pub async fn delete_saved_segment(
         .await?
     {
         return Err(AnalyticsError::NotFound("saved segment not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn goal_definitions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::Goal>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    Ok(Json(state.postgres.list_goals(project_id).await?))
+}
+
+pub async fn create_goal_definition(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<GoalDefinitionRequest>,
+) -> Result<(StatusCode, Json<aster_storage::Goal>), AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let goal = validate_goal_definition(input)?;
+    let created = state
+        .postgres
+        .create_goal(aster_storage::NewGoal {
+            project_id,
+            name: &goal.name,
+            goal_type: &goal.goal_type,
+            event_name: goal.event_name.as_deref(),
+            pathname: goal.pathname.as_deref(),
+            revenue_property: goal.revenue_property.as_deref(),
+            currency_property: goal.currency_property.as_deref(),
+            property_filters: &goal.property_filters,
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+pub async fn update_goal_definition(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(goal_id): Path<Uuid>,
+    Json(input): Json<GoalDefinitionRequest>,
+) -> Result<Json<aster_storage::Goal>, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    let goal = validate_goal_definition(input)?;
+    let updated = state
+        .postgres
+        .update_goal(
+            project_id,
+            goal_id,
+            aster_storage::NewGoal {
+                project_id,
+                name: &goal.name,
+                goal_type: &goal.goal_type,
+                event_name: goal.event_name.as_deref(),
+                pathname: goal.pathname.as_deref(),
+                revenue_property: goal.revenue_property.as_deref(),
+                currency_property: goal.currency_property.as_deref(),
+                property_filters: &goal.property_filters,
+            },
+        )
+        .await?
+        .ok_or(AnalyticsError::NotFound("goal not found"))?;
+    Ok(Json(updated))
+}
+
+pub async fn delete_goal_definition(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(goal_id): Path<Uuid>,
+) -> Result<StatusCode, AnalyticsError> {
+    let project_id = authenticate_read_api_key(&state, &headers).await?;
+    if state
+        .postgres
+        .goal_used_by_saved_funnel(project_id, goal_id)
+        .await?
+    {
+        return Err(AnalyticsError::Invalid(
+            "goal is used by a saved funnel; remove it from the funnel before deleting the goal",
+        ));
+    }
+    if !state.postgres.delete_goal(project_id, goal_id).await? {
+        return Err(AnalyticsError::NotFound("goal not found"));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -2396,6 +2621,87 @@ mod tests {
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(properties, key)"));
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(goal.3, key)"));
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractKeys(goal.3)"));
+    }
+
+    #[test]
+    fn goal_definition_validation_accepts_event_pageview_and_revenue_goals() {
+        let event = validate_goal_definition(GoalDefinitionRequest {
+            name: "Signup".to_owned(),
+            goal_type: None,
+            event_name: Some("signup".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: Some(BTreeMap::from([(
+                "plan".to_owned(),
+                serde_json::json!("pro"),
+            )])),
+        })
+        .unwrap();
+        assert_eq!(event.goal_type, "event");
+        assert_eq!(event.event_name.as_deref(), Some("signup"));
+        assert_eq!(event.property_filters["plan"], "pro");
+
+        let pageview = validate_goal_definition(GoalDefinitionRequest {
+            name: "Pricing page".to_owned(),
+            goal_type: Some("pageview".to_owned()),
+            event_name: None,
+            pathname: Some("/pricing".to_owned()),
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        })
+        .unwrap();
+        assert_eq!(pageview.pathname.as_deref(), Some("/pricing"));
+
+        let revenue = validate_goal_definition(GoalDefinitionRequest {
+            name: "Purchase".to_owned(),
+            goal_type: Some("revenue".to_owned()),
+            event_name: Some("purchase".to_owned()),
+            pathname: None,
+            revenue_property: Some("amount".to_owned()),
+            currency_property: Some("currency".to_owned()),
+            property_filters: None,
+        })
+        .unwrap();
+        assert_eq!(revenue.revenue_property.as_deref(), Some("amount"));
+        assert_eq!(revenue.currency_property.as_deref(), Some("currency"));
+    }
+
+    #[test]
+    fn goal_definition_validation_rejects_invalid_goal_shapes() {
+        let invalid_event = GoalDefinitionRequest {
+            name: "Signup".to_owned(),
+            goal_type: None,
+            event_name: Some(" ".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_event).is_err());
+
+        let invalid_pageview = GoalDefinitionRequest {
+            name: "Pricing".to_owned(),
+            goal_type: Some("pageview".to_owned()),
+            event_name: None,
+            pathname: Some("pricing".to_owned()),
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_pageview).is_err());
+
+        let invalid_revenue = GoalDefinitionRequest {
+            name: "Purchase".to_owned(),
+            goal_type: Some("revenue".to_owned()),
+            event_name: Some("purchase".to_owned()),
+            pathname: None,
+            revenue_property: None,
+            currency_property: None,
+            property_filters: None,
+        };
+        assert!(validate_goal_definition(invalid_revenue).is_err());
     }
 
     #[test]
