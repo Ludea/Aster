@@ -85,7 +85,7 @@ impl PostgresStore {
         }
 
         sqlx::query(
-            "INSERT INTO oidc_login_transactions (state_digest, nonce, code_verifier, expires_at) \\
+            "INSERT INTO oidc_login_transactions (state_digest, nonce, code_verifier, expires_at) \
              VALUES ($1, $2, $3, $4)",
         )
         .bind(state_digest)
@@ -107,8 +107,8 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_as::<_, OidcLoginTransaction>(
-            "DELETE FROM oidc_login_transactions \\
-             WHERE state_digest = $1 AND expires_at > now() \\
+            "DELETE FROM oidc_login_transactions \
+             WHERE state_digest = $1 AND expires_at > now() \
              RETURNING nonce, code_verifier, expires_at",
         )
         .bind(state_digest)
@@ -128,8 +128,8 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_as::<_, UserSession>(
-            "INSERT INTO user_sessions (token_digest, user_id, expires_at) \\
-             VALUES ($1, $2, $3) \\
+            "INSERT INTO user_sessions (token_digest, user_id, expires_at) \
+             VALUES ($1, $2, $3) \
              RETURNING user_id, expires_at, created_at, last_seen_at",
         )
         .bind(token_digest)
@@ -149,8 +149,8 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_scalar::<_, Uuid>(
-            "UPDATE user_sessions SET last_seen_at = now() \\
-             WHERE token_digest = $1 AND revoked_at IS NULL AND expires_at > now() \\
+            "UPDATE user_sessions SET last_seen_at = now() \
+             WHERE token_digest = $1 AND revoked_at IS NULL AND expires_at > now() \
              RETURNING user_id",
         )
         .bind(token_digest)
@@ -168,7 +168,7 @@ impl PostgresStore {
         }
 
         sqlx::query(
-            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now()) \\
+            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now()) \
              WHERE token_digest = $1",
         )
         .bind(token_digest)
