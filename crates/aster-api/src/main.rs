@@ -153,6 +153,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/auth/oidc/callback", get(auth::oidc_callback))
         .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
         .route(
+            "/api/v1/organizations",
+            post(organizations::create_organization),
+        )
+        .route(
+            "/api/v1/organizations/{organization_id}/projects",
+            get(organizations::list_projects).post(organizations::create_project),
+        )
+        .route(
             "/api/v1/organizations/{organization_id}/members",
             get(organizations::list_members),
         )
