@@ -872,6 +872,11 @@ pub async fn funnel(
     ))
 }
 
+#[derive(Debug, Serialize)]
+pub struct AnalyticsSettings {
+    pub timezone: String,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct AnalyticsSummary {
     pub events: u64,
@@ -1588,6 +1593,15 @@ pub async fn realtime(
         top_sources,
         generated_at: Utc::now().to_rfc3339(),
     }))
+}
+
+pub async fn settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<AnalyticsSettings>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let timezone = state.postgres.project_timezone(project_id).await?;
+    Ok(Json(AnalyticsSettings { timezone }))
 }
 
 pub async fn summary(
