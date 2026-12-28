@@ -6,10 +6,9 @@ mod ingestion;
 
 use analytics::{
     ai_traffic, analytics_settings, annotations, browsers, campaigns, channels, cities, countries,
-    form_submissions,
     create_annotation, create_goal_definition, create_saved_funnel, create_saved_segment,
     create_share_link, delete_annotation, delete_goal_definition, delete_saved_funnel,
-    delete_saved_segment, devices, entry_pages, exit_pages, file_downloads, funnel,
+    delete_saved_segment, devices, entry_pages, exit_pages, file_downloads, form_submissions, funnel,
     funnel_comparison, goal_definitions, goals, journeys, list_share_links, operating_systems,
     outbound_links, properties, property_values, realtime, regions, revoke_share_link,
     saved_funnels, saved_segments, scroll_depth, site_search, summary, timeseries, top_events,
