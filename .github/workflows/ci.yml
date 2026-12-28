@@ -99,7 +99,7 @@ jobs:
       - name: Diagnose dashboard formatting
         run: |
           vp fmt package.json src vite.config.ts tsconfig.json
-          git diff -- dashboard/src/App.tsx
+          git diff -- src/App.tsx
       - run: vp fmt --check package.json src vite.config.ts tsconfig.json
       - run: vp check --no-fmt --continue-on-error
       - run: vp build
