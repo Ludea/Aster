@@ -113,7 +113,13 @@ type FunnelStepMetric = {
   conversion_rate: number;
 };
 
-type JourneyMetric = {\n  value: string;\n  visits: number;\n  visitors: number;\n};\n\ntype GoalMetric = {
+type JourneyMetric = {
+  value: string;
+  visits: number;
+  visitors: number;
+};
+
+type GoalMetric = {
   id: string;
   name: string;
   goal_type: string;
@@ -604,7 +610,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [realtime, setRealtime] = useState<RealtimeData | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
-  const [selectedProperty, setSelectedProperty] = useState("");\n  const [journeyStart, setJourneyStart] = useState("/pricing");\n  const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");\n  const [journeyDepth, setJourneyDepth] = useState(1);\n  const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);\n  const [journeyError, setJourneyError] = useState<string | null>(null);\n  const [journeyLoading, setJourneyLoading] = useState(false);
+  const [selectedProperty, setSelectedProperty] = useState("");
+  const [journeyStart, setJourneyStart] = useState("/pricing");
+  const [journeyDirection, setJourneyDirection] = useState<"forward" | "backward">("forward");
+  const [journeyDepth, setJourneyDepth] = useState(1);
+  const [journeyResults, setJourneyResults] = useState<JourneyMetric[]>([]);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
+  const [journeyLoading, setJourneyLoading] = useState(false);
   const [funnelStepsInput, setFunnelStepsInput] = useState("pageview,signup");
   const [funnelResults, setFunnelResults] = useState<FunnelStepMetric[]>([]);
   const [funnelError, setFunnelError] = useState<string | null>(null);
@@ -946,7 +958,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     ...(analytics?.timeseries.map((point) => point.pageviews) ?? []),
   );
 
-\n  const runJourney = async () => {
+
+  const runJourney = async () => {
     if (!projectApiKey || !analyticsDateRange) return;
     if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
       setJourneyError("Enter an absolute page path starting with /.");
@@ -973,7 +986,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       setJourneyLoading(false);
     }
   };
-\n  const exportCsv = () => {
+
+  const exportCsv = () => {
     if (!analytics) return;
     const rows: Record<string, unknown>[] = [
       {
@@ -1425,6 +1439,47 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
               />
+              <section className="analytics-card">
+                <div className="card-heading">
+                  <h3>User journeys</h3>
+                  <span>Adjacent pages in the same visit</span>
+                </div>
+                <div className="filter-fields">
+                  <label>
+                    Starting page
+                    <input value={journeyStart} placeholder="/pricing" onChange={(event) => setJourneyStart(event.target.value)} />
+                  </label>
+                  <label>
+                    Direction
+                    <select value={journeyDirection} onChange={(event) => setJourneyDirection(event.target.value as "forward" | "backward")}>
+                      <option value="forward">What happened next</option>
+                      <option value="backward">What happened before</option>
+                    </select>
+                  </label>
+                  <label>
+                    Path depth
+                    <select value={journeyDepth} onChange={(event) => setJourneyDepth(Number(event.target.value))}>
+                      <option value={1}>1 page</option>
+                      <option value={2}>2 pages</option>
+                      <option value={3}>3 pages</option>
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => void runJourney()} disabled={journeyLoading}>
+                    {journeyLoading ? "Loading…" : "Explore journey"}
+                  </button>
+                </div>
+                {journeyError && <p className="analytics-error" role="alert">{journeyError}</p>}
+                {journeyResults.length > 0 ? (
+                  <ol className="top-list">
+                    {journeyResults.map((item) => (
+                      <li key={item.value}>
+                        <span className="top-value" title={item.value}>{item.value}</span>
+                        <span className="top-count">{formatCount(item.visits)} visits · {formatCount(item.visitors)} visitors</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="empty-state">Run a journey report to explore adjacent pages.</p>}
+              </section>
               <PropertyReport
                 properties={analytics.properties}
                 selectedProperty={selectedProperty}
