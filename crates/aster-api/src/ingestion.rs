@@ -732,7 +732,10 @@ mod tests {
         ];
         assert!(is_excluded_hostname("internal.example.com", &excluded));
         assert!(is_excluded_hostname("INTERNAL.EXAMPLE.COM.", &excluded));
-        assert!(is_excluded_hostname("pr-123.preview.example.com", &excluded));
+        assert!(is_excluded_hostname(
+            "pr-123.preview.example.com",
+            &excluded
+        ));
         assert!(!is_excluded_hostname("preview.example.com", &excluded));
         assert!(!is_excluded_hostname("www.example.com", &excluded));
     }
