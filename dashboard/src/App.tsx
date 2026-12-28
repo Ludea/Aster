@@ -2400,7 +2400,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                           <div className="chart-track">
                             <div className="chart-bar" style={{ height: `${height}%` }} />
                             {analytics.annotations.some(
-                              (annotation) => annotation.annotation_date === point.date.slice(0, 10),
+                              (annotation) =>
+                                annotation.annotation_date === point.date.slice(0, 10),
                             ) && (
                               <span
                                 className="chart-annotation-marker"
