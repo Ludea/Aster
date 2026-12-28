@@ -1437,8 +1437,8 @@ fn validate_goal_definition(
             }
         }
     }
-    let property_filters = serde_json::to_value(filters)
-        .expect("serializing a goal property filter map cannot fail");
+    let property_filters =
+        serde_json::to_value(filters).expect("serializing a goal property filter map cannot fail");
     let goal_type = input.goal_type.as_deref().unwrap_or("event");
     let (event_name, pathname, revenue_property, currency_property) = match goal_type {
         "event" => {

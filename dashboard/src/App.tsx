@@ -1500,7 +1500,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       })
       .catch((cause) => {
         if (active)
-          setGoalManagementError(cause instanceof Error ? cause.message : "Could not load goal definitions");
+          setGoalManagementError(
+            cause instanceof Error ? cause.message : "Could not load goal definitions",
+          );
       });
     return () => {
       active = false;
@@ -1543,7 +1545,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       }
       propertyFilters = parsed as Record<string, string | number | boolean>;
     } catch (cause) {
-      setGoalManagementError(cause instanceof Error ? cause.message : "Invalid property filter JSON");
+      setGoalManagementError(
+        cause instanceof Error ? cause.message : "Invalid property filter JSON",
+      );
       return;
     }
     const body = {
@@ -1553,9 +1557,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       pathname: goalType === "pageview" ? goalPathname.trim() : null,
       revenue_property: goalType === "revenue" ? goalRevenueProperty.trim() : null,
       currency_property:
-        goalType === "revenue" && goalCurrencyProperty.trim()
-          ? goalCurrencyProperty.trim()
-          : null,
+        goalType === "revenue" && goalCurrencyProperty.trim() ? goalCurrencyProperty.trim() : null,
       property_filters: propertyFilters,
     };
     setGoalManagementLoading(true);
@@ -1563,9 +1565,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     try {
       const editing = Boolean(selectedGoalId);
       const response = await fetch(
-        apiBase +
-          "/api/v1/analytics/goal-definitions" +
-          (editing ? "/" + selectedGoalId : ""),
+        apiBase + "/api/v1/analytics/goal-definitions" + (editing ? "/" + selectedGoalId : ""),
         {
           method: editing ? "PUT" : "POST",
           headers: { Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
@@ -2603,7 +2603,11 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                     Existing goal
                     <select
                       value={selectedGoalId}
-                      onChange={(event) => event.target.value ? applyGoalDefinition(event.target.value) : resetGoalForm()}
+                      onChange={(event) =>
+                        event.target.value
+                          ? applyGoalDefinition(event.target.value)
+                          : resetGoalForm()
+                      }
                     >
                       <option value="">Create a new goal</option>
                       {goalDefinitions.map((goal) => (

@@ -471,11 +471,7 @@ impl PostgresStore {
         .await?)
     }
 
-    pub async fn delete_goal(
-        &self,
-        project_id: Uuid,
-        goal_id: Uuid,
-    ) -> Result<bool, StorageError> {
+    pub async fn delete_goal(&self, project_id: Uuid, goal_id: Uuid) -> Result<bool, StorageError> {
         let deleted = sqlx::query_scalar::<_, Uuid>(
             "DELETE FROM goals WHERE project_id = $1 AND id = $2 RETURNING id",
         )
