@@ -821,6 +821,34 @@ LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
 
+const CONTENT_PERFORMANCE_QUERY: &str = r#"
+SELECT
+    JSONExtractString(properties, 'content') AS content,
+    countIf(event_name = 'Content: Impression') AS impressions,
+    countIf(event_name = 'Content: Click') AS clicks,
+    uniqCombined64(distinct_id) AS visitors,
+    if(impressions = 0, 0., clicks / impressions * 100.) AS ctr
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name IN ('Content: Impression', 'Content: Click')
+  AND JSONExtractString(properties, 'content') != ''
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY content
+ORDER BY impressions DESC, clicks DESC, content ASC
+LIMIT {limit:UInt8} OFFSET {offset:UInt32}
+FORMAT JSONEachRow
+"#;
+
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AnalyticsQuery {
@@ -1167,6 +1195,15 @@ pub struct TopEvent {
     pub value: String,
     pub events: u64,
     pub visitors: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ContentPerformanceMetric {
+    pub content: String,
+    pub impressions: u64,
+    pub clicks: u64,
+    pub visitors: u64,
+    pub ctr: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -2463,6 +2500,31 @@ pub async fn form_submissions(
         state
             .clickhouse
             .query_json(TOP_FORM_SUBMISSIONS_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn content_performance(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<ContentPerformanceMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let limit = resolve_limit(query.limit)?;
+    let offset = resolve_offset(query.offset)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let limit = limit.to_string();
+    let offset = offset.to_string();
+    let mut parameters = query_parameters(&project_id, &from, &to, &query).to_vec();
+    parameters.push(("limit", &limit));
+    parameters.push(("offset", &offset));
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(CONTENT_PERFORMANCE_QUERY, &parameters)
             .await?,
     ))
 }
