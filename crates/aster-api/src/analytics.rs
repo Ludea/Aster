@@ -1595,7 +1595,7 @@ pub async fn realtime(
     }))
 }
 
-pub async fn settings(
+pub async fn analytics_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<AnalyticsSettings>, AnalyticsError> {
