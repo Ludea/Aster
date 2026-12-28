@@ -12,6 +12,7 @@ use analytics::{
     form_submissions, funnel, funnel_comparison, goal_definitions, goals, journeys,
     list_share_links, operating_systems, outbound_links, properties, property_values, realtime,
     regions, revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
+    not_found_pages,
     timeseries, top_events, top_pages, top_referrers, update_goal_definition, update_saved_funnel,
     update_saved_segment, url_query_parameters,
 };
@@ -138,6 +139,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/cities", get(cities))
         .route("/api/v1/analytics/scroll-depth", get(scroll_depth))
         .route("/api/v1/analytics/site-search", get(site_search))
+        .route("/api/v1/analytics/not-found-pages", get(not_found_pages))
         .route("/api/v1/analytics/query-params", get(url_query_parameters))
         .route("/api/v1/analytics/ai-traffic", get(ai_traffic))
         .route(
