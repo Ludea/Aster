@@ -855,6 +855,38 @@ mod tests {
     }
 
     #[test]
+    fn excluded_ip_ranges_normalize_ipv4_and_ipv6_addresses() {
+        let values = vec![
+            " 192.168.1.10 ".to_owned(),
+            "10.0.0.0/8".to_owned(),
+            "2001:db8::1".to_owned(),
+        ];
+        assert_eq!(
+            validate_excluded_ip_ranges(&values).unwrap(),
+            [
+                "192.168.1.10/32",
+                "10.0.0.0/8",
+                "2001:db8::1/128"
+            ]
+        );
+    }
+
+    #[test]
+    fn excluded_ip_ranges_reject_invalid_duplicate_and_excessive_entries() {
+        for values in [
+            vec!["not-an-ip".to_owned()],
+            vec!["192.168.1.1".to_owned(), "192.168.1.1/32".to_owned()],
+            vec!["".to_owned()],
+        ] {
+            assert!(validate_excluded_ip_ranges(&values).is_err());
+        }
+        let too_many = (0..101)
+            .map(|index| format!("192.0.2.{index}/32"))
+            .collect::<Vec<_>>();
+        assert!(validate_excluded_ip_ranges(&too_many).is_err());
+    }
+
+    #[test]
     fn email_recipients_are_trimmed_and_validated() {
         let values = vec![
             " analytics@example.com ".to_owned(),
