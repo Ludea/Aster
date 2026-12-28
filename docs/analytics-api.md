@@ -332,8 +332,8 @@ including the selected date range and active filters. It includes summary,
 timeseries, pages, referrers, events, outbound links, file downloads, form
 submissions, 404 pages, contact links, content performance, scroll depth,
 campaigns, channels, site search, query parameters, goals, entry/exit pages,
-devices, browsers, operating systems, countries, regions, cities and custom
-properties. Paginated tables include only the rows currently loaded in the
+devices, browsers, operating systems, countries, regions, cities, time on page
+and custom properties. Paginated tables include only the rows currently loaded in the
 dashboard.
 
 
