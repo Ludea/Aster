@@ -606,6 +606,35 @@ LIMIT 100
 FORMAT JSONEachRow
 "#;
 
+const CONTACT_LINKS_QUERY: &str = r#"
+SELECT
+    concat(
+        if(event_name = 'Email Link: Click', 'Email', 'Phone'),
+        ': ',
+        ifNull(nullIf(JSONExtractString(properties, 'url'), ''), '(target not collected)')
+    ) AS value,
+    count() AS events,
+    uniqCombined64(distinct_id) AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND event_name IN ('Email Link: Click', 'Phone Link: Click')
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY value
+ORDER BY events DESC, visitors DESC, value ASC
+LIMIT 100
+FORMAT JSONEachRow
+"#;
+
 const SITE_SEARCH_QUERY: &str = r#"
 SELECT JSONExtractString(properties, 'search_query') AS value,
        count() AS searches,
@@ -2847,6 +2876,25 @@ pub async fn not_found_pages(
         state
             .clickhouse
             .query_json(NOT_FOUND_PAGES_QUERY, &parameters)
+            .await?,
+    ))
+}
+
+pub async fn contact_links(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<TopEvent>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state
+            .clickhouse
+            .query_json(CONTACT_LINKS_QUERY, &parameters)
             .await?,
     ))
 }
