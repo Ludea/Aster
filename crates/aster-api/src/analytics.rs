@@ -903,6 +903,9 @@ pub struct GoalRevenue {
     pub amount: f64,
 }
 
+const GOAL_PROPERTY_FILTER_PREDICATE: &str =
+    "{GOAL_PROPERTY_FILTER_PREDICATE}";
+
 #[derive(Debug, Deserialize)]
 struct GoalCountRow {
     goal_id: String,
@@ -1491,7 +1494,7 @@ pub async fn goals(
              AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = goal.2 \\
-             AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3)) \\
+             AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
              AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
              AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
@@ -1539,7 +1542,7 @@ pub async fn goals(
              AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
              AND event_name = 'pageview' AND pathname = goal.2 \\
-             AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.3, key), JSONExtractKeys(goal.3)) \\
+             AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
              AND occurred_at >= toDateTime({{from:Date}}, 'UTC') \\
              AND occurred_at < toDateTime({{to:Date}}, 'UTC') + INTERVAL 1 DAY \\
              GROUP BY goal_id FORMAT JSONEachRow"
@@ -2094,6 +2097,13 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goal_property_filter_predicate_compares_json_values_exactly() {
+        assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(properties, key)"));
+        assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(goal.3, key)"));
+        assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractKeys(goal.3)"));
+    }
 
     #[test]
     fn funnel_modes_build_the_expected_step_constraints() {
