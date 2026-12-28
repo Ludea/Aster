@@ -22,6 +22,50 @@ pub(crate) struct OidcAuthorizationRequest {
     pub code_verifier: String,
 }
 
+
+/// The subset of OpenID Provider Metadata required by Aster's login flow.
+#[derive(Debug, Clone, serde::Deserialize, PartialEq, Eq)]
+pub(crate) struct OidcProviderMetadata {
+    pub issuer: String,
+    pub authorization_endpoint: Url,
+    pub token_endpoint: Url,
+    pub jwks_uri: Url,
+}
+
+/// Validate discovery metadata before any endpoint is used. OIDC requires an
+/// exact issuer match; accepting HTTP, URL credentials, or fragments here
+/// would allow metadata to redirect credentials or tokens to an unsafe host.
+pub(crate) fn validate_oidc_provider_metadata(
+    settings: &OidcSettings,
+    metadata: &OidcProviderMetadata,
+) -> Result<(), &'static str> {
+    let expected_issuer = Url::parse(&settings.issuer)
+        .map_err(|_| "configured OIDC issuer is invalid")?;
+    let actual_issuer = Url::parse(&metadata.issuer)
+        .map_err(|_| "discovered OIDC issuer is invalid")?;
+
+    if actual_issuer != expected_issuer {
+        return Err("discovered OIDC issuer does not match configured issuer");
+    }
+
+    for endpoint in [
+        &metadata.authorization_endpoint,
+        &metadata.token_endpoint,
+        &metadata.jwks_uri,
+    ] {
+        if endpoint.scheme() != "https"
+            || endpoint.host_str().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err("OIDC metadata contains an unsafe endpoint");
+        }
+    }
+
+    Ok(())
+}
+
 /// Build an OIDC Authorization Code + PKCE request.
 ///
 /// The caller must persist state, nonce and code_verifier in a short-lived,
@@ -107,6 +151,26 @@ mod tests {
         }
 
         assert_eq!(bearer_token(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn validates_discovery_metadata_and_exact_issuer() {
+        let settings = oidc_settings();
+        let metadata = OidcProviderMetadata {
+            issuer: settings.issuer.clone(),
+            authorization_endpoint: Url::parse("https://id.example.test/authorize").unwrap(),
+            token_endpoint: Url::parse("https://id.example.test/token").unwrap(),
+            jwks_uri: Url::parse("https://id.example.test/jwks").unwrap(),
+        };
+        assert!(validate_oidc_provider_metadata(&settings, &metadata).is_ok());
+
+        let mut wrong_issuer = metadata.clone();
+        wrong_issuer.issuer = "https://attacker.example.test".into();
+        assert!(validate_oidc_provider_metadata(&settings, &wrong_issuer).is_err());
+
+        let mut insecure_jwks = metadata;
+        insecure_jwks.jwks_uri = Url::parse("http://id.example.test/jwks").unwrap();
+        assert!(validate_oidc_provider_metadata(&settings, &insecure_jwks).is_err());
     }
 
     #[test]
