@@ -668,7 +668,7 @@
   outline: 2px solid #80e0bd;
   outline-offset: 2px;
 }
-.aster-dashboard .share-link-options {
+.aster-dashboard .aster-dashboard .share-link-options {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -676,15 +676,15 @@
   margin-bottom: 12px;
 }
 
-.share-link-options label {
+.aster-dashboard .share-link-options label {
   display: grid;
   gap: 6px;
   color: var(--muted, #777);
   font-size: 0.8rem;
 }
 
-.share-link-options input,
-.share-link-options select {
+.aster-dashboard .share-link-options input,
+.aster-dashboard .share-link-options select {
   min-width: 180px;
   border: 1px solid var(--border, #ddd);
   border-radius: 8px;
@@ -694,18 +694,18 @@
   font: inherit;
 }
 
-.share-link-options select {
+.aster-dashboard .share-link-options select {
   min-width: 130px;
 }
 
 @media (max-width: 560px) {
-  .share-link-options {
+  .aster-dashboard .share-link-options {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .share-link-options input,
-  .share-link-options select {
+  .aster-dashboard .share-link-options input,
+  .aster-dashboard .share-link-options select {
     width: 100%;
     box-sizing: border-box;
   }
