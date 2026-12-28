@@ -758,13 +758,13 @@ async fn oidc_callback_inner(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
-    let secure = if settings.redirect_uri.starts_with("https://") {
-        "; Secure"
+    let (same_site, secure) = if settings.redirect_uri.starts_with("https://") {
+        ("None", "; Secure")
     } else {
-        ""
+        ("Lax", "")
     };
     let cookie = format!(
-        "aster_session={session_token}; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax{secure}"
+        "aster_session={session_token}; Path=/; Max-Age=43200; HttpOnly; SameSite={same_site}{secure}"
     );
     let return_to = cookies
         .get("aster_return_to")
@@ -816,7 +816,7 @@ pub(crate) async fn oidc_logout(
         .as_ref()
         .is_some_and(|settings| settings.redirect_uri.starts_with("https://"))
     {
-        "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+        "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=None; Secure"
     } else {
         "aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
     };
