@@ -299,10 +299,22 @@ fn tools() -> Vec<Value> {
         ),
         ("campaigns", "Get UTM campaign performance."),
         ("channels", "Get acquisition channel performance."),
-        ("goals", "Get configured goal conversions and revenue attribution."),
-        ("funnel", "Analyze a sequence of two to eight page or event steps."),
-        ("journeys", "Explore the next or previous pages and events in visitor journeys."),
-        ("raw_events", "Export raw event records for a date range (maximum 1000 rows per request)."),
+        (
+            "goals",
+            "Get configured goal conversions and revenue attribution.",
+        ),
+        (
+            "funnel",
+            "Analyze a sequence of two to eight page or event steps.",
+        ),
+        (
+            "journeys",
+            "Explore the next or previous pages and events in visitor journeys.",
+        ),
+        (
+            "raw_events",
+            "Export raw event records for a date range (maximum 1000 rows per request).",
+        ),
         ("countries", "Get pageviews and visitors by country."),
         ("regions", "Get pageviews and visitors by region."),
         ("cities", "Get pageviews and visitors by city."),
@@ -322,9 +334,18 @@ fn tools() -> Vec<Value> {
         ),
         ("ai_traffic", "Get traffic referrals from AI assistants."),
         ("properties", "Get custom event property breakdowns."),
-        ("site_search", "Get on-site search terms and visitor counts."),
-        ("entry_pages", "Get landing pages with bounce rate and visit duration."),
-        ("exit_pages", "Get exit pages with bounce rate and visit duration."),
+        (
+            "site_search",
+            "Get on-site search terms and visitor counts.",
+        ),
+        (
+            "entry_pages",
+            "Get landing pages with bounce rate and visit duration.",
+        ),
+        (
+            "exit_pages",
+            "Get exit pages with bounce rate and visit duration.",
+        ),
         ("not_found_pages", "Get 404 page reports."),
         ("outbound_links", "Get outbound link click reports."),
         ("file_downloads", "Get file download reports."),
@@ -427,7 +448,7 @@ async fn execute_tool(
         "realtime" => {
             let response = analytics::realtime(State(state), headers)
                 .await
-                .map_err(|error| error.to_string())?;
+                .map_err(|_| "Realtime analytics query failed".to_owned())?;
             serde_json::to_value(response.0).map_err(|error| error.to_string())
         }
         _ => Err(format!("Unknown Aster analytics tool: {name}")),
