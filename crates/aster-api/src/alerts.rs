@@ -202,16 +202,18 @@ async fn deliver_scheduled_report(
         ),
         "mrkdwn": false
     });
-    if state
+    // Deliver before recording the period as sent. If Slack is temporarily
+    // unavailable, the next worker tick can retry instead of permanently
+    // skipping the report. This is at-least-once delivery across replicas.
+    state
+        .clickhouse
+        .post_slack_webhook(webhook_url, &payload)
+        .await?;
+
+    state
         .postgres
         .mark_report_sent(project_id, weekly, period)
-        .await?
-    {
-        state
-            .clickhouse
-            .post_slack_webhook(webhook_url, &payload)
-            .await?;
-    }
+        .await?;
     Ok(())
 }
 async fn evaluate_project_alerts(
