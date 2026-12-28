@@ -157,6 +157,17 @@ impl PostgresStore {
         slug: &str,
     ) -> Result<crate::Organization, StorageError> {
         let mut tx = self.pool.begin().await?;
+        let verified_owner = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND email_verified = TRUE)",
+        )
+        .bind(owner_user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !verified_owner {
+            return Err(StorageError::OrganizationAccess(
+                "a verified OIDC identity is required to create an organization",
+            ));
+        }
         let organization = sqlx::query_as::<_, crate::Organization>(
             "INSERT INTO organizations (name, slug) VALUES ($1, $2) \
              RETURNING id, name, slug, created_at",
