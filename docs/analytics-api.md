@@ -241,6 +241,15 @@ The dashboard displays global top regions and cities; API clients can narrow
 these reports to a country or region.
 
 
+## Scroll depth
+
+`GET /api/v1/analytics/scroll-depth` reports the number of visitors and
+captured events reaching each scroll-depth threshold. The JavaScript SDK
+automatically records 25%, 50%, 75% and 100% milestones when automatic capture
+is enabled. The endpoint accepts the standard date range and report filters.
+Only events collected after scroll-depth capture was enabled are included.
+
+
 ## Conversion funnels
 
 `GET /api/v1/analytics/funnel?steps=pageview,signup,purchase` reports a
