@@ -268,12 +268,7 @@ pub(crate) async fn import_historical_events(
         return Err(IngestError::Unauthorized);
     }
 
-    validate_batch(&batch.events)?;
-    if batch.events.iter().any(|event| event.occurred_at.is_none()) {
-        return Err(IngestError::Invalid(
-            "occurred_at is required for every imported event",
-        ));
-    }
+    validate_historical_batch(&batch.events)?;
 
     let records = batch
         .events
@@ -330,6 +325,16 @@ pub(crate) async fn import_historical_events(
             event_ids,
         }),
     ))
+}
+
+fn validate_historical_batch(events: &[EventPayload]) -> Result<(), IngestError> {
+    validate_batch(events)?;
+    if events.iter().any(|event| event.occurred_at.is_none()) {
+        return Err(IngestError::Invalid(
+            "occurred_at is required for every imported event",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_batch(events: &[EventPayload]) -> Result<(), IngestError> {
@@ -496,6 +501,21 @@ mod tests {
         second.event_id = Some(Uuid::new_v4());
 
         assert!(validate_batch(&[first, second]).is_ok());
+    }
+
+    #[test]
+    fn historical_import_requires_original_timestamps() {
+        let event = valid_event();
+        assert!(validate_historical_batch(&[event]).is_err());
+    }
+
+    #[test]
+    fn historical_import_accepts_events_with_original_timestamps() {
+        let mut event = valid_event();
+        event.occurred_at = Some(
+            "2024-01-02T03:04:05Z".parse().expect("valid RFC 3339 timestamp"),
+        );
+        assert!(validate_historical_batch(&[event]).is_ok());
     }
 
     #[test]
