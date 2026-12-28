@@ -470,3 +470,19 @@ Set or change the timezone through the admin control plane with
 Project creation accepts the same optional `timezone` field and defaults to
 `UTC`. Values must be valid IANA timezone names (for example
 `America/Los_Angeles`, `Europe/Paris` or `Asia/Tokyo`).
+
+
+## Goal management
+
+The dashboard can manage project goals through these project-scoped endpoints:
+
+- `GET /api/v1/analytics/goal-definitions` lists configured goals.
+- `POST /api/v1/analytics/goal-definitions` creates a goal.
+- `PUT /api/v1/analytics/goal-definitions/{goal_id}` updates a goal.
+- `DELETE /api/v1/analytics/goal-definitions/{goal_id}` deletes a goal.
+
+Mutations require a project read API key and are restricted to the authenticated
+project. Requests use the same event, pageview, revenue and custom-property
+validation as the admin control-plane endpoint. The dashboard exposes the
+goal editor, including custom-property filters, and refreshes goal reports after
+changes. Shared read-only dashboards cannot manage goals.
