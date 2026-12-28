@@ -108,6 +108,17 @@ fn is_excluded_ip(client_ip: IpAddr, excluded_ranges: &[String]) -> bool {
         .any(|range| range.contains(&client_ip))
 }
 
+fn is_excluded_hostname(hostname: &str, excluded_hostnames: &[String]) -> bool {
+    let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+    excluded_hostnames.iter().any(|excluded| {
+        if let Some(suffix) = excluded.strip_prefix('*') {
+            hostname.len() > suffix.len() && hostname.ends_with(suffix)
+        } else {
+            hostname == *excluded
+        }
+    })
+}
+
 fn parse_user_agent(user_agent: Option<&str>) -> ClientInfo {
     let Some(parsed) = user_agent.and_then(|value| UserAgentParser::new().parse(value)) else {
         return ClientInfo {
@@ -221,6 +232,10 @@ pub(crate) async fn ingest_events(
             }),
         ));
     }
+    let excluded_hostnames = state
+        .postgres
+        .project_excluded_hostnames(project_id)
+        .await?;
     let geo_location = state
         .geoip
         .as_ref()
@@ -230,6 +245,7 @@ pub(crate) async fn ingest_events(
     let records: Vec<EventRecord> = batch
         .events
         .into_iter()
+        .filter(|event| !is_excluded_hostname(&event.hostname, &excluded_hostnames))
         .map(|event| {
             let event_id = event.event_id.unwrap_or_else(Uuid::new_v4);
             let occurred_at = event
@@ -274,7 +290,9 @@ pub(crate) async fn ingest_events(
 
     let event_ids = records.iter().map(|event| event.event_id).collect();
     let accepted = records.len();
-    state.clickhouse.insert_events(&records).await?;
+    if accepted > 0 {
+        state.clickhouse.insert_events(&records).await?;
+    }
 
     Ok((
         StatusCode::ACCEPTED,
@@ -694,6 +712,19 @@ mod tests {
         event.utm_campaign = Some("é".repeat(129));
         assert!(validate_event(&event).is_err());
     }
+    #[test]
+    fn excludes_exact_hostnames_and_wildcard_subdomains_case_insensitively() {
+        let excluded = vec![
+            "internal.example.com".to_owned(),
+            "*.preview.example.com".to_owned(),
+        ];
+        assert!(is_excluded_hostname("internal.example.com", &excluded));
+        assert!(is_excluded_hostname("INTERNAL.EXAMPLE.COM.", &excluded));
+        assert!(is_excluded_hostname("pr-123.preview.example.com", &excluded));
+        assert!(!is_excluded_hostname("preview.example.com", &excluded));
+        assert!(!is_excluded_hostname("www.example.com", &excluded));
+    }
+
     #[test]
     fn excludes_matching_ipv4_and_ipv6_addresses_and_networks() {
         let ranges = vec![
