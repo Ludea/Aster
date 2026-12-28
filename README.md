@@ -6,6 +6,7 @@ Aster is a privacy-focused analytics platform for web and native applications. I
 
 - Rust API with authenticated batch event ingestion and UTM campaign attribution.
 - Campaign analytics reports with source, medium, campaign, content and term dimensions.
+- Acquisition channel reports for paid/organic search and social, email, display, affiliate, AI referrals, other campaigns, referral and direct traffic.
 - AI assistant referral traffic reports.
 - Project timeline annotations and saved traffic segments.
 - Visitor breakdowns by device, browser and operating system, with crawler filtering.

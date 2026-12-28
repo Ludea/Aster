@@ -5,7 +5,7 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    ai_traffic, annotations, browsers, campaigns, cities, countries, create_annotation,
+    ai_traffic, annotations, browsers, campaigns, channels, cities, countries, create_annotation,
     create_saved_segment, create_share_link, delete_annotation, delete_saved_segment, devices,
     entry_pages, exit_pages, funnel, goals, journeys, list_share_links, operating_systems,
     properties, property_values, realtime, regions, revoke_share_link, saved_segments,
@@ -113,6 +113,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/top-referrers", get(top_referrers))
         .route("/api/v1/analytics/top-events", get(top_events))
         .route("/api/v1/analytics/campaigns", get(campaigns))
+        .route("/api/v1/analytics/channels", get(channels))
         .route("/api/v1/analytics/entry-pages", get(entry_pages))
         .route("/api/v1/analytics/exit-pages", get(exit_pages))
         .route("/api/v1/analytics/devices", get(devices))
