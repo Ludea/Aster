@@ -158,3 +158,6 @@ The OIDC JWKS document is cached per discovered JWKS URI for five minutes. If a 
 The remaining production validation is an end-to-end run against a real Kanidm instance, including SMTP/email delivery, browser cookie behavior across the actual Lucle deployment origin, concurrent invitation acceptance, and key rotation.
 
 The CORS allowlist must contain the exact browser dashboard origins (including scheme and non-default port). Wildcard origins are not suitable for credentialed browser sessions. For Lucle/Tauri deployments, include the actual web dashboard origin used for invitations as well as any desktop development origin needed for credentialed API calls.
+
+
+For HTTPS deployments with a dashboard on a separate allowed origin, the session cookie uses `SameSite=None; Secure` so credentialed dashboard requests can carry it. Aster also checks the `Origin` header on state-changing requests that contain a session cookie and rejects origins outside `ASTER_CORS_ORIGINS`. The OIDC state and return-path cookies remain `SameSite=Lax`.
