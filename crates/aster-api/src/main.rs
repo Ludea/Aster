@@ -161,6 +161,10 @@ async fn main() -> anyhow::Result<()> {
             get(organizations::list_projects).post(organizations::create_project),
         )
         .route(
+            "/api/v1/projects/{project_id}/timezone",
+            put(organizations::update_project_timezone),
+        )
+        .route(
             "/api/v1/organizations/{organization_id}/members",
             get(organizations::list_members),
         )
