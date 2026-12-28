@@ -218,6 +218,7 @@ pub(crate) struct OidcIdTokenClaims {
     aud: OidcAudience,
     pub exp: i64,
     pub iat: i64,
+    pub nbf: Option<i64>,
     pub nonce: String,
     pub email: String,
     pub email_verified: bool,
@@ -285,6 +286,11 @@ pub(crate) fn verify_oidc_id_token(
     if header.get("alg").and_then(|value| value.as_str()) != Some("ES256") {
         return Err("ID token must use ES256");
     }
+    if header.get("crit").is_some()
+        || header.get("b64").and_then(serde_json::Value::as_bool) == Some(false)
+    {
+        return Err("ID token uses unsupported JOSE header parameters");
+    }
     let kid = header
         .get("kid")
         .and_then(|value| value.as_str())
@@ -350,7 +356,10 @@ pub(crate) fn verify_oidc_id_token(
     {
         return Err("ID token authorized party mismatch");
     }
-    if claims.exp <= now_unix || claims.iat > now_unix + 60 {
+    if claims.exp <= now_unix
+        || claims.iat > now_unix + 60
+        || claims.nbf.is_some_and(|not_before| not_before > now_unix + 60)
+    {
         return Err("ID token is expired or issued in the future");
     }
     if claims.nonce != expected_nonce {
@@ -755,6 +764,79 @@ mod tests {
             let endpoint = Url::parse(endpoint).unwrap();
             assert!(build_oidc_authorization_request(&settings, &endpoint).is_err());
         }
+    }
+
+
+    #[test]
+    fn verifies_kanidm_style_es256_id_token_and_rejects_tampering() {
+        use ring::rand::SystemRandom;
+        use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING, KeyPair};
+
+        let rng = SystemRandom::new();
+        let pkcs8 =
+            EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let key_pair =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+                .unwrap();
+        let public_key = key_pair.public_key().as_ref();
+        assert_eq!(public_key.len(), 65);
+        let x = URL_SAFE_NO_PAD.encode(&public_key[1..33]);
+        let y = URL_SAFE_NO_PAD.encode(&public_key[33..65]);
+        let header = URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&serde_json::json!({"alg":"ES256","kid":"kanidm-key-1","typ":"JWT"}))
+                .unwrap(),
+        );
+        let claims = URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&serde_json::json!({
+                "iss":"https://idm.example.test/oauth2/openid/aster",
+                "sub":"kanidm-subject",
+                "aud":"aster-client",
+                "exp":2_000_000_100_i64,
+                "iat":2_000_000_000_i64,
+                "nonce":"expected-nonce",
+                "email":"user@example.test",
+                "email_verified":true,
+                "name":"Test User"
+            }))
+            .unwrap(),
+        );
+        let signing_input = format!("{header}.{claims}");
+        let signature = key_pair.sign(&rng, signing_input.as_bytes()).unwrap();
+        let token = format!(
+            "{signing_input}.{}",
+            URL_SAFE_NO_PAD.encode(signature.as_ref())
+        );
+        let jwks = serde_json::json!({
+            "keys":[{
+                "kty":"EC","crv":"P-256","kid":"kanidm-key-1","alg":"ES256","use":"sig",
+                "x":x,"y":y
+            }]
+        });
+        let mut settings = oidc_settings();
+        settings.issuer = "https://idm.example.test/oauth2/openid/aster".into();
+
+        let verified =
+            verify_oidc_id_token(&token, &settings, "expected-nonce", &jwks, 2_000_000_050)
+                .unwrap();
+        assert_eq!(verified.sub, "kanidm-subject");
+        assert_eq!(verified.email, "user@example.test");
+        assert_eq!(verified.name.as_deref(), Some("Test User"));
+
+        let tampered = format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode([0_u8; 64]));
+        assert!(
+            verify_oidc_id_token(
+                &tampered,
+                &settings,
+                "expected-nonce",
+                &jwks,
+                2_000_000_050
+            )
+            .is_err()
+        );
+        assert!(
+            verify_oidc_id_token(&token, &settings, "wrong-nonce", &jwks, 2_000_000_050)
+                .is_err()
+        );
     }
 
     #[test]
