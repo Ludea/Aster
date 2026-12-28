@@ -1541,9 +1541,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     try {
       const params = new URLSearchParams({
         ...analyticsDateRange,
-        ...Object.fromEntries(
-          Object.entries(filters).filter(([, value]) => value.trim() !== ""),
-        ),
+        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
         timezone: projectTimezone,
         export_limit: "1000",
         export_offset: "0",
@@ -1592,22 +1590,18 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
               : typeof value === "number" || typeof value === "boolean"
                 ? value.toString()
                 : (JSON.stringify(value) ?? "");
-        const safeText =
-          typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
+        const safeText = typeof value === "string" && /^[=+@-]/.test(text) ? "'" + text : text;
         return '"' + safeText.replaceAll('"', '""') + '"';
       };
       const csv = [
         columns.map(escapeCell).join(","),
-        ...events.map((event) =>
-          columns.map((column) => escapeCell(event[column])).join(","),
-        ),
+        ...events.map((event) => columns.map((column) => escapeCell(event[column])).join(",")),
       ].join("\r\n");
       const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download =
-        "aster-events-" + new Date().toISOString().slice(0, 10) + ".csv";
+      link.download = "aster-events-" + new Date().toISOString().slice(0, 10) + ".csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
       if (events.length >= 101_000) {
@@ -1616,9 +1610,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         );
       }
     } catch (cause) {
-      setRawExportError(
-        cause instanceof Error ? cause.message : "Raw event export failed",
-      );
+      setRawExportError(cause instanceof Error ? cause.message : "Raw event export failed");
     } finally {
       setRawExportLoading(false);
     }
