@@ -194,6 +194,23 @@ type ContentPerformanceMetric = {
   ctr: number;
 };
 
+type SearchConsoleRow = {
+  keys: string[];
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
+
+type SearchConsoleResponse = {
+  site_url: string;
+  from: string;
+  to: string;
+  dimension: string;
+  rows: SearchConsoleRow[];
+  row_count: number;
+};
+
 type CampaignMetric = {
   source: string;
   medium: string;
@@ -509,6 +526,98 @@ function ContentPerformanceReport({
       ) : (
         <p className="empty-state">No content activity for this period yet.</p>
       )}
+    </section>
+  );
+}
+
+function SearchConsoleReport({
+  apiBase,
+  apiKey,
+  from,
+  to,
+}: {
+  apiBase: string;
+  apiKey: string;
+  from: string;
+  to: string;
+}) {
+  const [dimension, setDimension] = useState("query");
+  const [report, setReport] = useState<SearchConsoleResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function loadReport() {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({
+        from,
+        to,
+        dimension,
+        limit: "100",
+      });
+      const response = await fetch(`${apiBase}/api/v1/analytics/search-console?${params}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      const body = (await response.json()) as SearchConsoleResponse | { error?: string };
+      if (!response.ok) {
+        throw new Error("error" in body && body.error ? body.error : `HTTP ${response.status}`);
+      }
+      setReport(body as SearchConsoleResponse);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Search Console report failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Google Search Console</h3>
+        <span>Organic search performance</span>
+      </div>
+      <div className="filter-fields">
+        <label>
+          Dimension
+          <select value={dimension} onChange={(event) => setDimension(event.target.value)}>
+            <option value="query">Search queries</option>
+            <option value="page">Pages</option>
+            <option value="country">Countries</option>
+            <option value="device">Devices</option>
+            <option value="date">Dates</option>
+            <option value="searchAppearance">Search appearance</option>
+          </select>
+        </label>
+        <button type="button" onClick={() => void loadReport()} disabled={loading || !apiKey}>
+          {loading ? "Loading…" : "Load Search Console"}
+        </button>
+      </div>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {report && (
+        <>
+          <p className="empty-state">{report.site_url} · {report.from} – {report.to} · top {report.row_count} rows</p>
+          {report.rows.length > 0 ? (
+            <ol className="top-list">
+              {report.rows.map((row, index) => (
+                <li key={`${row.keys.join("|")}-${index}`}>
+                  <span className="rank">{index + 1}</span>
+                  <span className="top-value" title={row.keys.join(" · ")}>
+                    {row.keys.join(" · ")}
+                  </span>
+                  <span className="top-count">
+                    {formatCount(row.clicks)} clicks · {formatCount(row.impressions)} impressions ·{" "}
+                    {(row.ctr * 100).toFixed(1)}% CTR · position {row.position.toFixed(1)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="empty-state">No Google organic search data for this period.</p>
+          )}
+        </>
+      )}
+      {!report && !error && <p className="empty-state">Load Search Console data for this date range.</p>}
     </section>
   );
 }
@@ -2865,6 +2974,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
+              />
+              <SearchConsoleReport
+                apiBase={apiBase}
+                apiKey={projectApiKey}
+                from={customRange?.from ?? analyticsDateRange?.from ?? draftFrom}
+                to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
               />
               <SessionPageList
                 title="Entry pages"
