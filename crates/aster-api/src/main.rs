@@ -5,7 +5,7 @@ mod geoip;
 mod ingestion;
 
 use analytics::{
-    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, funnel, goals,
+    browsers, campaigns, cities, countries, devices, entry_pages, exit_pages, funnel, goals, journeys,
     operating_systems, properties, property_values, realtime, regions, scroll_depth, summary, timeseries,
     top_events, top_pages, top_referrers,
 };
