@@ -3332,7 +3332,7 @@ export default function Dashboard({
               <p>
                 <a
                   href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
-                    globalThis.location.pathname + globalThis.location.search,
+                    globalThis.location.origin + globalThis.location.pathname + globalThis.location.search,
                   )}`}
                 >
                   Sign in with your identity provider
@@ -3347,7 +3347,7 @@ export default function Dashboard({
             <p>
               <a
                 href={`${apiBase}/api/v1/auth/oidc/login?return_to=${encodeURIComponent(
-                  globalThis.location.pathname + globalThis.location.search,
+                  globalThis.location.origin + globalThis.location.pathname + globalThis.location.search,
                 )}`}
               >
                 Sign in with your identity provider
