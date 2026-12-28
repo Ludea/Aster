@@ -452,7 +452,6 @@ pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) 
     }
 }
 
-#[axum::debug_handler]
 pub(crate) async fn oidc_callback(
     State(state): State<crate::ingestion::AppState>,
     Query(query): Query<OidcCallbackQuery>,
@@ -475,7 +474,9 @@ pub(crate) async fn oidc_callback(
     if code.is_empty() || code.len() > 4096 || state_value.len() > 256 {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if state_cookie(request.headers()) != Some(state_value.as_str()) {
+    let browser_state = state_cookie(request.headers()).map(str::to_owned);
+    drop(request);
+    if browser_state.as_deref() != Some(state_value.as_str()) {
         return (StatusCode::UNAUTHORIZED, "Invalid OIDC browser state").into_response();
     }
 
