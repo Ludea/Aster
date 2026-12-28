@@ -62,6 +62,10 @@ pub(crate) struct OidcProviderMetadata {
     pub authorization_endpoint: Url,
     pub token_endpoint: Url,
     pub jwks_uri: Url,
+    pub response_types_supported: Vec<String>,
+    pub id_token_signing_alg_values_supported: Vec<String>,
+    pub code_challenge_methods_supported: Vec<String>,
+    pub token_endpoint_auth_methods_supported: Option<Vec<String>>,
 }
 
 /// Validate discovery metadata before any endpoint is used. OIDC requires an
@@ -87,6 +91,23 @@ pub(crate) fn validate_oidc_provider_metadata(
     // equivalence after normalization.
     if metadata.issuer != settings.issuer {
         return Err("discovered OIDC issuer does not match configured issuer");
+    }
+
+    if !metadata.response_types_supported.iter().any(|value| value == "code")
+        || !metadata
+            .id_token_signing_alg_values_supported
+            .iter()
+            .any(|value| value == "ES256")
+        || !metadata
+            .code_challenge_methods_supported
+            .iter()
+            .any(|value| value == "S256")
+        || metadata
+            .token_endpoint_auth_methods_supported
+            .as_ref()
+            .is_some_and(|methods| !methods.iter().any(|method| method == "client_secret_basic"))
+    {
+        return Err("OIDC provider does not advertise the required Kanidm-compatible security features");
     }
 
     for endpoint in [
@@ -726,6 +747,10 @@ mod tests {
             authorization_endpoint: Url::parse("https://id.example.test/authorize").unwrap(),
             token_endpoint: Url::parse("https://id.example.test/token").unwrap(),
             jwks_uri: Url::parse("https://id.example.test/jwks").unwrap(),
+            response_types_supported: vec!["code".into()],
+            id_token_signing_alg_values_supported: vec!["ES256".into()],
+            code_challenge_methods_supported: vec!["S256".into()],
+            token_endpoint_auth_methods_supported: Some(vec!["client_secret_basic".into()]),
         };
         assert!(validate_oidc_provider_metadata(&settings, &metadata).is_ok());
 
