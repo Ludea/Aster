@@ -74,6 +74,7 @@ type DashboardSite = {
   apiBaseUrl?: string;
   /** Read-scoped project key for this site. Never pass an administrator token. */
   analyticsKey?: string;
+  analyticsKeyScope?: "read" | "manage";
   role?: "owner" | "admin" | "editor" | "viewer";
   organizationId?: string;
 };
@@ -82,6 +83,7 @@ type DashboardProps = {
   apiBaseUrl?: string;
   /** Read-scoped project key; never pass the administrator token here. */
   analyticsKey?: string;
+  analyticsKeyScope?: "read" | "manage";
   /** Project ID for a single-site dashboard authenticated by its browser session. */
   projectId?: string;
   /** Optional sites supplied by the authenticated host; each site needs its own read key. */
@@ -1686,6 +1688,7 @@ function OrganizationOnboarding({
 export default function Dashboard({
   apiBaseUrl,
   analyticsKey,
+  analyticsKeyScope,
   projectId,
   sites,
 }: DashboardProps = {}) {
@@ -1814,8 +1817,10 @@ export default function Dashboard({
     import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ||
     "";
   const hasProjectAccess = Boolean(projectApiKey) || Boolean(activeSite?.id);
+  const projectApiKeyScope =
+    activeSite?.analyticsKey ? activeSite.analyticsKeyScope ?? "read" : analyticsKeyScope ?? "read";
   const canEditProject =
-    Boolean(projectApiKey) ||
+    (Boolean(projectApiKey) && projectApiKeyScope === "manage") ||
     (activeSite?.role !== undefined && ["owner", "admin", "editor"].includes(activeSite.role));
   const projectRequestHeaders = {
     "X-Aster-Project-Id": activeSite?.id ?? projectId ?? "",
