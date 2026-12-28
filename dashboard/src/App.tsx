@@ -766,8 +766,8 @@ function TimeOnPageReport({
                 {item.value}
               </span>
               <span className="top-count">
-                {formatDuration(item.average_seconds)} average · {formatDuration(item.total_seconds)} total ·{" "}
-                {formatCount(item.visitors)} visitors
+                {formatDuration(item.average_seconds)} average ·{" "}
+                {formatDuration(item.total_seconds)} total · {formatCount(item.visitors)} visitors
               </span>
             </li>
           ))}
