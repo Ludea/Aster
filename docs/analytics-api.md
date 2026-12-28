@@ -161,8 +161,9 @@ Response:
 
 Goals with no matching events are still returned with zero counts. Goal metrics
 use the same inclusive date range and active dashboard filters as the other
-analytics endpoints. Include a `property_filters` object when creating a goal
-through the admin API, for example:
+analytics endpoints. Create goals with `POST /api/v1/admin/projects/{project_id}/goals` using
+the server-side `ASTER_ADMIN_TOKEN`. Never send that token to a browser.
+Include a `property_filters` object in the request, for example:
 
 ```json
 {
