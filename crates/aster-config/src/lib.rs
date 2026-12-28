@@ -97,7 +97,6 @@ impl Settings {
                 variable: "ASTER_EMAIL_API_KEY and ASTER_EMAIL_FROM",
             });
         }
-        
         Ok(settings)
     }
 }
