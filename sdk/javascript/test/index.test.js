@@ -573,3 +573,76 @@ test("validates the contact-link target privacy option", async () => {
   assert.equal(client.captureContactLinkTargets, true);
   await client.destroy({ flush: false });
 });
+
+
+test("tracks custom events and properties declared with Plausible-compatible CSS classes", async () => {
+  const originalDocument = globalThis.document;
+  const originalAddEventListener = globalThis.addEventListener;
+  const originalRemoveEventListener = globalThis.removeEventListener;
+  const listeners = {};
+  globalThis.document = {
+    addEventListener: (name, handler) => { listeners[name] = handler; },
+    removeEventListener: () => {},
+  };
+  globalThis.addEventListener = (name, handler) => { listeners[name] = handler; };
+  globalThis.removeEventListener = () => {};
+
+  try {
+    const { client } = createClient();
+    const tagged = {
+      className: "button plausible-event-name=Sign+Up plausible-event-plan=pro plausible-event-position=footer",
+      getAttribute: () => "button plausible-event-name=Sign+Up plausible-event-plan=pro plausible-event-position=footer",
+    };
+    const target = {
+      nodeType: 1,
+      closest: (selector) => selector.includes("plausible-event-name") ? tagged : null,
+    };
+    listeners.click({ target });
+    assert.equal(client.queue[0].event_name, "Sign Up");
+    assert.deepEqual(client.queue[0].properties, {
+      plan: "pro",
+      position: "footer",
+    });
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+    if (originalAddEventListener === undefined) delete globalThis.addEventListener;
+    else globalThis.addEventListener = originalAddEventListener;
+  }
+});
+
+test("supports CSS event class syntax when a CMS replaces equals signs", async () => {
+  const originalDocument = globalThis.document;
+  const originalAddEventListener = globalThis.addEventListener;
+  const originalRemoveEventListener = globalThis.removeEventListener;
+  const listeners = {};
+  globalThis.document = {
+    addEventListener: (name, handler) => { listeners[name] = handler; },
+    removeEventListener: () => {},
+  };
+  globalThis.addEventListener = (name, handler) => { listeners[name] = handler; };
+  globalThis.removeEventListener = () => {};
+
+  try {
+    const { client } = createClient();
+    const className = "plausible-event-name--Newsletter+Signup plausible-event-source--footer";
+    const tagged = { className, getAttribute: () => className };
+    listeners.click({
+      target: {
+        nodeType: 1,
+        closest: (selector) => selector.includes("plausible-event-name") ? tagged : null,
+      },
+    });
+    assert.equal(client.queue[0].event_name, "Newsletter Signup");
+    assert.deepEqual(client.queue[0].properties, { source: "footer" });
+    await client.destroy({ flush: false });
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+    if (originalAddEventListener === undefined) delete globalThis.addEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
+    if (originalRemoveEventListener === undefined) delete globalThis.removeEventListener;
+    else globalThis.removeEventListener = originalRemoveEventListener;
+  }
+});
