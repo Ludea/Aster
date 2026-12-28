@@ -1,5 +1,8 @@
 //! PostgreSQL and ClickHouse storage adapters.
 
+mod organization_access;
+pub use organization_access::{OrganizationInvitation, OrganizationMembership, OidcUser};
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -190,6 +193,8 @@ pub enum StorageError {
     Postgres(#[from] sqlx::Error),
     #[error("PostgreSQL migration failed: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("organization access operation rejected: {0}")]
+    OrganizationAccess(&'static str),
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
@@ -368,7 +373,7 @@ pub struct SavedFunnel {
 
 #[derive(Clone)]
 pub struct PostgresStore {
-    pool: PgPool,
+    pub(crate) pool: PgPool,
 }
 
 impl PostgresStore {
