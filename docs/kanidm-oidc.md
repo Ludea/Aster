@@ -74,9 +74,18 @@ in Kanidm requires updating `ASTER_OIDC_CLIENT_SECRET` in Aster's secret store.
 
 ## Current implementation status
 
-The repository currently contains configuration validation, discovery URL construction,
-bounded HTTPS metadata retrieval, metadata validation, PKCE request construction,
-and one-time transaction/session storage. The token exchange, ES256/JWKS verification,
-HTTP login/callback/logout routes, and session-cookie middleware are still pending.
-Do not enable this login flow in production until those parts and their end-to-end
-security tests are complete.
+The repository currently contains configuration validation, startup discovery, bounded
+HTTPS metadata retrieval, Basic-authenticated authorization-code exchange, ES256/JWKS
+signature verification, claim validation, one-time state/nonce/PKCE transactions,
+browser-bound state cookies, opaque HMAC-digested sessions, and these endpoints:
+
+- `GET /api/v1/auth/oidc/login`
+- `GET /api/v1/auth/oidc/callback`
+- `POST /api/v1/auth/oidc/logout`
+- `GET /api/v1/auth/me`
+
+The remaining work is to add authorization middleware for protected organization and
+project operations, role-aware organization-management routes, JWKS caching/rotation
+handling, invitation email delivery, bootstrap of existing organizations, and full
+end-to-end tests against a real Kanidm test instance. The current login endpoints are
+not a substitute for role enforcement on the existing admin and analytics routes.
