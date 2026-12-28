@@ -28,6 +28,8 @@ pub struct AppState {
     pub google_oauth_client_id: Option<String>,
     pub google_oauth_client_secret: Option<String>,
     pub google_oauth_refresh_token: Option<String>,
+    pub email_api_key: Option<String>,
+    pub email_from: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
