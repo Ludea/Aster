@@ -513,7 +513,9 @@ mod tests {
     fn historical_import_accepts_events_with_original_timestamps() {
         let mut event = valid_event();
         event.occurred_at = Some(
-            "2024-01-02T03:04:05Z".parse().expect("valid RFC 3339 timestamp"),
+            "2024-01-02T03:04:05Z"
+                .parse()
+                .expect("valid RFC 3339 timestamp"),
         );
         assert!(validate_historical_batch(&[event]).is_ok());
     }
