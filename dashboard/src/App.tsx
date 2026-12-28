@@ -201,6 +201,7 @@ type AnalyticsData = {
   cities: DimensionMetric[];
   annotations: Annotation[];
   siteSearch: SiteSearchMetric[];
+  queryParams: DimensionMetric[];
   aiTraffic: AiTrafficMetric[];
   properties: PropertyMetric[];
 };
@@ -935,6 +936,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<Annotation[]>(`annotations${query}`),
       getJson<AiTrafficMetric[]>(`ai-traffic${query}`),
       getJson<SiteSearchMetric[]>(`site-search${query}`),
+      getJson<DimensionMetric[]>(`query-params${query}`),
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
@@ -960,6 +962,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
           annotations,
           aiTraffic,
           siteSearch,
+          queryParams,
           scrollDepth,
           properties,
         ]) => {
@@ -985,6 +988,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             annotations,
             aiTraffic,
             siteSearch,
+            queryParams,
             properties,
           });
           setSelectedProperty((current) =>
@@ -1177,6 +1181,8 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     addRows("events", analytics.topEvents);
     addRows("campaigns", analytics.campaigns);
     addRows("channels", analytics.channels);
+    addRows("site_search", analytics.siteSearch);
+    addRows("query_parameters", analytics.queryParams);
     addRows("goals", analytics.goals);
     addRows("entry_pages", analytics.entryPages);
     addRows("exit_pages", analytics.exitPages);
@@ -2218,6 +2224,13 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               />
               <SiteSearchReport
                 items={analytics.siteSearch}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <DimensionList
+                title="URL query parameters"
+                items={analytics.queryParams}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }
