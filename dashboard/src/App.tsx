@@ -1505,7 +1505,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     if (!hasProjectAccess) return;
     const controller = new AbortController();
     apiFetch(`${apiBase}/api/v1/analytics/settings`, {
-      headers: { ...projectRequestHeaders, Authorization: `Bearer ${projectApiKey}` },
+      headers: projectRequestHeaders,
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -1557,7 +1557,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
       inFlight = true;
       try {
         const response = await apiFetch(`${apiBase}/api/v1/analytics/realtime`, {
-          headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+          headers: projectRequestHeaders,
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -1789,7 +1789,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     setPropertyValues([]);
     setPropertyValuesError(null);
     void apiFetch(apiBase + "/api/v1/analytics/property-values?" + params.toString(), {
-      headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+      headers: projectRequestHeaders,
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -1839,7 +1839,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     setPaginationError(null);
     try {
       const response = await apiFetch(`${apiBase}/api/v1/analytics/${endpoint}?${params}`, {
-        headers: { ...projectRequestHeaders, Authorization: `Bearer ${projectApiKey}` },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error(`Analytics API returned HTTP ${response.status}`);
       if (kind === "events") {
@@ -1898,7 +1898,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     setJourneyError(null);
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/journeys?" + params.toString(), {
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Journey API returned HTTP " + response.status);
       setJourneyResults((await response.json()) as JourneyMetric[]);
@@ -1926,7 +1926,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         params.set("export_offset", String(offset));
         const response = await apiFetch(
           apiBase + "/api/v1/analytics/raw-events?" + params.toString(),
-          { headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey } },
+          { headers: projectRequestHeaders },
         );
         if (!response.ok) {
           throw new Error("Raw event export returned HTTP " + response.status);
@@ -2105,7 +2105,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(
         apiBase + "/api/v1/analytics/funnel/compare?" + params.toString(),
-        { headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey } },
+        { headers: projectRequestHeaders },
       );
       if (!response.ok) throw new Error("Funnel comparison API returned HTTP " + response.status);
       const result = (await response.json()) as FunnelComparisonResult;
@@ -2148,7 +2148,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/funnels", {
         method: "POST",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
       });
       if (!response.ok) throw new Error("Save funnel API returned HTTP " + response.status);
@@ -2177,7 +2177,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
         method: "PUT",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: savedFunnelName.trim(), steps, mode: funnelMode }),
       });
       if (!response.ok) throw new Error("Update funnel API returned HTTP " + response.status);
@@ -2197,7 +2197,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/funnels/" + selectedSavedFunnelId, {
         method: "DELETE",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Delete funnel API returned HTTP " + response.status);
       setSavedFunnels((current) => current.filter((item) => item.id !== selectedSavedFunnelId));
@@ -2214,7 +2214,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     if (!hasProjectAccess || isSharedView) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/segments", {
-      headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Saved segments API returned HTTP " + response.status);
@@ -2239,7 +2239,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     if (!hasProjectAccess || isSharedView) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/funnels", {
-      headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Saved funnels API returned HTTP " + response.status);
@@ -2266,7 +2266,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     if (!hasProjectAccess) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/goal-definitions", {
-      headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+      headers: projectRequestHeaders,
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Goal definitions API returned HTTP " + response.status);
@@ -2348,7 +2348,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         apiBase + "/api/v1/analytics/goal-definitions" + (editing ? "/" + selectedGoalId : ""),
         {
           method: editing ? "PUT" : "POST",
-          headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+          headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
       );
@@ -2373,7 +2373,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         apiBase + "/api/v1/analytics/goal-definitions/" + selectedGoalId,
         {
           method: "DELETE",
-          headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+          headers: projectRequestHeaders,
         },
       );
       if (!response.ok) throw new Error("Delete goal API returned HTTP " + response.status);
@@ -2404,7 +2404,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/segments", {
         method: "POST",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
       });
       if (!response.ok) throw new Error("Save segment API returned HTTP " + response.status);
@@ -2428,7 +2428,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
         method: "PUT",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ name: segmentName.trim(), filters: draftFilters }),
       });
       if (!response.ok) throw new Error("Update segment API returned HTTP " + response.status);
@@ -2450,7 +2450,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/segments/" + selectedSegmentId, {
         method: "DELETE",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Delete segment API returned HTTP " + response.status);
       setSavedSegments((current) => current.filter((item) => item.id !== selectedSegmentId));
@@ -2471,7 +2471,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/annotations", {
         method: "POST",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ date: annotationDate, label: annotationLabel.trim() }),
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
@@ -2500,7 +2500,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/annotations/" + id, {
         method: "DELETE",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Annotation API returned HTTP " + response.status);
       setAnalytics((current) =>
@@ -2514,9 +2514,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const refreshShareLinks = async () => {
-    if (!hasProjectAccess || isSharedView) return;
+    if (!canEditProject || isSharedView) return;
     const response = await apiFetch(apiBase + "/api/v1/analytics/share-links", {
-      headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+      headers: projectRequestHeaders,
     });
     if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
     setShareLinks((await response.json()) as ShareLink[]);
@@ -2524,9 +2524,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
 
   useEffect(() => {
     let active = true;
-    if (projectApiKey && !isSharedView) {
+    if (canEditProject && !isSharedView) {
       apiFetch(apiBase + "/api/v1/analytics/share-links", {
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       })
         .then(async (response) => {
           if (!response.ok) throw new Error("Share link list API returned HTTP " + response.status);
@@ -2557,7 +2557,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/share-links/" + id, {
         method: "DELETE",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
+        headers: projectRequestHeaders,
       });
       if (!response.ok) throw new Error("Share link revoke API returned HTTP " + response.status);
       await refreshShareLinks();
@@ -2581,7 +2581,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/share-links", {
         method: "POST",
-        headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey, "Content-Type": "application/json" },
+        headers: { ...projectRequestHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({
           name: normalizedName,
           expires_in_days: shareExpiryDays,
@@ -2751,9 +2751,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
         <span className={`status-dot ${health ? "online" : error ? "offline" : "pending"}`} />
       </section>
 
-      {sites && sites.length > 1 && (
+      {availableSites.length > 1 && (
         <AllSitesOverview
-          sites={sites}
+          sites={availableSites}
           apiBaseUrl={apiBaseUrl}
           from={customRange?.from ?? analyticsDateRange?.from ?? draftFrom}
           to={customRange?.to ?? analyticsDateRange?.to ?? draftTo}
@@ -2766,14 +2766,14 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
             <h2>Product analytics</h2>
             {!isSharedView &&
               activeSite &&
-              (sites && sites.length > 1 ? (
+              (availableSites.length > 1 ? (
                 <label className="site-switcher">
                   <span>Website</span>
                   <select
                     value={activeSite.id}
                     onChange={(event) => setSelectedSiteId(event.target.value)}
                   >
-                    {sites.map((site) => (
+                    {availableSites.map((site) => (
                       <option key={site.id} value={site.id}>
                         {site.name}
                       </option>
