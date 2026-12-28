@@ -136,6 +136,29 @@ ORDER BY toDate(occurred_at, {timezone:String})
 FORMAT JSONEachRow
 "#;
 
+const TIMESERIES_HOURLY_QUERY: &str = r#"
+SELECT
+    toString(toStartOfHour(occurred_at, {timezone:String})) AS date,
+    countIf(event_name = 'pageview') AS pageviews,
+    uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
+FROM events
+WHERE project_id = {project_id:UUID}
+  AND device_type != 'bot'
+  AND ({device:String} = '' OR device_type = {device:String})
+  AND ({browser:String} = '' OR browser = {browser:String})
+  AND ({os:String} = '' OR operating_system = {os:String})
+  AND ({source:String} = '' OR referrer_source = {source:String})
+  AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+  AND ({pathname:String} = '' OR pathname = {pathname:String})
+  AND ({country:String} = '' OR country_code = {country:String})
+  AND ({region:String} = '' OR region = {region:String})
+  AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+  AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
+GROUP BY toStartOfHour(occurred_at, {timezone:String})
+ORDER BY toStartOfHour(occurred_at, {timezone:String})
+FORMAT JSONEachRow
+"#;
+
 const NEW_RETURNING_VISITORS_QUERY: &str = r#"
 WITH first_seen AS (
     SELECT distinct_id, min(occurred_at) AS first_seen_at
@@ -965,6 +988,7 @@ pub struct AnalyticsQuery {
     steps: Option<String>,
     mode: Option<String>,
     timezone: Option<String>,
+    granularity: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1536,6 +1560,35 @@ fn fill_timeseries(
         date += Duration::days(1);
     }
 
+    filled
+}
+
+fn fill_hourly_timeseries(
+    points: Vec<TimeSeriesPoint>,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<TimeSeriesPoint> {
+    let mut points_by_hour = points
+        .into_iter()
+        .map(|point| (point.date.clone(), point))
+        .collect::<HashMap<_, _>>();
+    let start = from.and_hms_opt(0, 0, 0).expect("midnight is valid");
+    let end = to.and_hms_opt(23, 0, 0).expect("23:00 is valid");
+    let mut filled = Vec::with_capacity(((to - from).num_days() as usize + 1) * 24);
+    let mut hour = start;
+
+    loop {
+        let key = hour.format("%Y-%m-%d %H:%M:%S").to_string();
+        filled.push(points_by_hour.remove(&key).unwrap_or(TimeSeriesPoint {
+            date: key,
+            pageviews: 0,
+            visitors: 0,
+        }));
+        if hour == end {
+            break;
+        }
+        hour += Duration::hours(1);
+    }
     filled
 }
 
@@ -2184,11 +2237,28 @@ pub async fn timeseries(
     let from = from_date.format("%Y-%m-%d").to_string();
     let to = to_date.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to, &query);
-    let points = state
-        .clickhouse
-        .query_json(TIMESERIES_QUERY, &parameters)
-        .await?;
-    Ok(Json(fill_timeseries(points, from_date, to_date)))
+    match query.granularity.as_deref().unwrap_or("day") {
+        "day" => {
+            let points = state
+                .clickhouse
+                .query_json(TIMESERIES_QUERY, &parameters)
+                .await?;
+            Ok(Json(fill_timeseries(points, from_date, to_date)))
+        }
+        "hour" => {
+            if (to_date - from_date).num_days() > 30 {
+                return Err(AnalyticsError::Invalid(
+                    "hourly timeseries supports date ranges of at most 31 days",
+                ));
+            }
+            let points = state
+                .clickhouse
+                .query_json(TIMESERIES_HOURLY_QUERY, &parameters)
+                .await?;
+            Ok(Json(fill_hourly_timeseries(points, from_date, to_date)))
+        }
+        _ => Err(AnalyticsError::Invalid("granularity must be day or hour")),
+    }
 }
 
 pub async fn new_returning_visitors(
@@ -3095,6 +3165,27 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hourly_timeseries_fills_missing_hours_across_midnight() {
+        let from = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let to = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let points = fill_hourly_timeseries(
+            vec![TimeSeriesPoint {
+                date: "2026-12-28 01:00:00".to_owned(),
+                pageviews: 3,
+                visitors: 2,
+            }],
+            from,
+            to,
+        );
+        assert_eq!(points.len(), 48);
+        assert_eq!(points[0].date, "2026-12-27 00:00:00");
+        assert_eq!(points[25].date, "2026-12-28 01:00:00");
+        assert_eq!(points[25].pageviews, 3);
+        assert_eq!(points[24].pageviews, 0);
+        assert_eq!(points[47].date, "2026-12-28 23:00:00");
+    }
 
     #[test]
     fn new_returning_visitor_report_uses_first_pageview_across_project_history() {
