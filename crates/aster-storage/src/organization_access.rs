@@ -64,7 +64,9 @@ impl PostgresStore {
         let subject = subject.trim();
         let email = email.trim().to_ascii_lowercase();
         if issuer.is_empty() || subject.is_empty() || email.is_empty() {
-            return Err(StorageError::OrganizationAccess("OIDC identity fields must not be empty"));
+            return Err(StorageError::OrganizationAccess(
+                "OIDC identity fields must not be empty",
+            ));
         }
 
         Ok(sqlx::query_as::<_, OidcUser>(
@@ -112,7 +114,9 @@ impl PostgresStore {
         .fetch_one(&self.pool)
         .await?;
         if !allowed {
-            return Err(StorageError::OrganizationAccess("organization membership required"));
+            return Err(StorageError::OrganizationAccess(
+                "organization membership required",
+            ));
         }
 
         Ok(sqlx::query_as::<_, OrganizationMembership>(
@@ -139,7 +143,9 @@ impl PostgresStore {
     ) -> Result<OrganizationInvitation, StorageError> {
         let email = email.trim().to_ascii_lowercase();
         if email.is_empty() || token_digest.len() != 32 || expires_at <= Utc::now() {
-            return Err(StorageError::OrganizationAccess("invalid invitation parameters"));
+            return Err(StorageError::OrganizationAccess(
+                "invalid invitation parameters",
+            ));
         }
         if !matches!(role, "admin" | "editor" | "viewer") {
             return Err(StorageError::OrganizationAccess("invalid invitation role"));
@@ -159,12 +165,16 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "organization membership required",
+            ))?;
 
-        let can_invite = actor_role == "owner"
-            || (actor_role == "admin" && matches!(role, "editor" | "viewer"));
+        let can_invite =
+            actor_role == "owner" || (actor_role == "admin" && matches!(role, "editor" | "viewer"));
         if !can_invite {
-            return Err(StorageError::OrganizationAccess("insufficient role to invite this member"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to invite this member",
+            ));
         }
 
         let invitation = sqlx::query_as::<_, OrganizationInvitation>(
@@ -221,7 +231,9 @@ impl PostgresStore {
         .ok_or(StorageError::OrganizationAccess("invalid invitation token"))?;
 
         if invitation.status != "pending" {
-            return Err(StorageError::OrganizationAccess("invitation is no longer pending"));
+            return Err(StorageError::OrganizationAccess(
+                "invitation is no longer pending",
+            ));
         }
         if invitation.expires_at <= Utc::now() {
             sqlx::query("UPDATE organization_invitations SET status = 'expired' WHERE id = $1")
@@ -238,9 +250,13 @@ impl PostgresStore {
         .bind(user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("authenticated user not found"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "authenticated user not found",
+            ))?;
         if !user.1 || !user.0.eq_ignore_ascii_case(&invitation.email) {
-            return Err(StorageError::OrganizationAccess("invitation email does not match verified user email"));
+            return Err(StorageError::OrganizationAccess(
+                "invitation email does not match verified user email",
+            ));
         }
 
         sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
@@ -303,9 +319,13 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "organization membership required",
+            ))?;
         if actor_role != "owner" && actor_role != "admin" {
-            return Err(StorageError::OrganizationAccess("insufficient role to revoke invitations"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to revoke invitations",
+            ));
         }
 
         let changed = sqlx::query(
@@ -318,7 +338,9 @@ impl PostgresStore {
         .await?
         .rows_affected();
         if changed == 0 {
-            return Err(StorageError::OrganizationAccess("pending invitation not found"));
+            return Err(StorageError::OrganizationAccess(
+                "pending invitation not found",
+            ));
         }
         sqlx::query(
             "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) \
@@ -358,7 +380,9 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "organization membership required",
+            ))?;
         let target_role = sqlx::query_scalar::<_, String>(
             "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
         )
@@ -373,7 +397,9 @@ impl PostgresStore {
                 && matches!(target_role.as_str(), "editor" | "viewer")
                 && matches!(new_role, "editor" | "viewer"));
         if !permitted || target_role == "owner" {
-            return Err(StorageError::OrganizationAccess("insufficient role to change this member"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to change this member",
+            ));
         }
 
         let member = sqlx::query_as::<_, OrganizationMembership>(
@@ -421,7 +447,9 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "organization membership required",
+            ))?;
         let target_role = sqlx::query_scalar::<_, String>(
             "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
         )
@@ -434,14 +462,18 @@ impl PostgresStore {
         let permitted = actor_role == "owner"
             || (actor_role == "admin" && matches!(target_role.as_str(), "editor" | "viewer"));
         if !permitted || target_role == "owner" {
-            return Err(StorageError::OrganizationAccess("insufficient role to remove this member"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to remove this member",
+            ));
         }
 
-        sqlx::query("DELETE FROM organization_memberships WHERE organization_id = $1 AND user_id = $2")
-            .bind(organization_id)
-            .bind(target_user_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "DELETE FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(target_user_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, target_user_id) \
              VALUES ($1, $2, 'member.removed', $3)",
@@ -462,7 +494,9 @@ impl PostgresStore {
         new_owner_id: Uuid,
     ) -> Result<(), StorageError> {
         if current_owner_id == new_owner_id {
-            return Err(StorageError::OrganizationAccess("new Owner must be a different member"));
+            return Err(StorageError::OrganizationAccess(
+                "new Owner must be a different member",
+            ));
         }
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE")
@@ -478,9 +512,13 @@ impl PostgresStore {
         .bind(current_owner_id)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(StorageError::OrganizationAccess("current Owner membership not found"))?;
+        .ok_or(StorageError::OrganizationAccess(
+                "current Owner membership not found",
+            ))?;
         if current_role != "owner" {
-            return Err(StorageError::OrganizationAccess("only the current Owner can transfer ownership"));
+            return Err(StorageError::OrganizationAccess(
+                "only the current Owner can transfer ownership",
+            ));
         }
         let new_member_exists = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id = $1 AND user_id = $2)",
@@ -490,7 +528,9 @@ impl PostgresStore {
         .fetch_one(&mut *tx)
         .await?;
         if !new_member_exists {
-            return Err(StorageError::OrganizationAccess("new Owner must already be a member"));
+            return Err(StorageError::OrganizationAccess(
+                "new Owner must already be a member",
+            ));
         }
 
         sqlx::query(
