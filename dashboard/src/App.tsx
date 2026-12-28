@@ -1498,7 +1498,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   }, [apiBase]);
 
   useEffect(() => {
-    if (!projectApiKey) {
+    if (!hasProjectAccess) {
       setRealtime(null);
       setRealtimeError(null);
       return;
@@ -1540,7 +1540,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
 
   useEffect(() => {
     ++analyticsRequestId.current;
-    if (!projectApiKey) {
+    if (!hasProjectAccess) {
       setAnalytics(null);
       setAnalyticsError(null);
       setAnalyticsLoading(false);
@@ -1575,7 +1575,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
       ...activeFilters,
       timezone: projectTimezone,
     }).toString();
-    const headers = projectRequestHeaders; `Bearer ${projectApiKey}` };
+    const headers = projectRequestHeaders;
     const getJson = async <T,>(path: string): Promise<T> => {
       const response = await apiFetch(`${apiBase}/api/v1/analytics/${path}`, {
         headers,
@@ -1834,7 +1834,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   );
 
   const runJourney = async () => {
-    if (!projectApiKey || !analyticsDateRange) return;
+    if (!hasProjectAccess || !analyticsDateRange) return;
     if (!journeyStart.startsWith("/") || journeyStart.length > 2048) {
       setJourneyError("Enter an absolute page path starting with /.");
       return;
@@ -1864,7 +1864,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const exportRawEvents = async () => {
-    if (!projectApiKey || !analyticsDateRange || rawExportLoading) return;
+    if (!hasProjectAccess || !analyticsDateRange || rawExportLoading) return;
     setRawExportLoading(true);
     setRawExportError(null);
     try {
@@ -2031,7 +2031,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const runFunnel = async () => {
-    if (!projectApiKey || !analyticsDateRange) return;
+    if (!hasProjectAccess || !analyticsDateRange) return;
     const steps = funnelStepsInput
       .split(",")
       .map((step) => step.trim())
@@ -2091,7 +2091,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
       .filter(Boolean);
 
   const saveFunnel = async () => {
-    if (!projectApiKey || isSharedView || !savedFunnelName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !savedFunnelName.trim()) return;
     const steps = currentFunnelSteps();
     if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
       setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
@@ -2120,7 +2120,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const updateFunnel = async () => {
-    if (!projectApiKey || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId || !savedFunnelName.trim()) return;
     const steps = currentFunnelSteps();
     if (steps.length < 2 || steps.length > 8 || steps.some((step) => step.length > 100)) {
       setSavedFunnelError("A saved funnel needs 2 to 8 valid steps.");
@@ -2145,7 +2145,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const deleteFunnel = async () => {
-    if (!projectApiKey || isSharedView || !selectedSavedFunnelId) return;
+    if (!hasProjectAccess || isSharedView || !selectedSavedFunnelId) return;
     setSavedFunnelLoading(true);
     setSavedFunnelError(null);
     try {
@@ -2165,7 +2165,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   useEffect(() => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/segments", {
       headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
@@ -2190,7 +2190,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   }, [apiBase, projectApiKey, isSharedView]);
 
   useEffect(() => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/funnels", {
       headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
@@ -2217,7 +2217,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   }, [apiBase, projectApiKey, isSharedView]);
 
   useEffect(() => {
-    if (!projectApiKey) return;
+    if (!hasProjectAccess) return;
     let active = true;
     apiFetch(apiBase + "/api/v1/analytics/goal-definitions", {
       headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
@@ -2270,7 +2270,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const saveGoalDefinition = async () => {
-    if (!projectApiKey || isSharedView || !goalName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !goalName.trim()) return;
     let propertyFilters: Record<string, string | number | boolean>;
     try {
       const parsed = JSON.parse(goalPropertyFilters || "{}") as unknown;
@@ -2319,7 +2319,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const deleteGoalDefinition = async () => {
-    if (!projectApiKey || isSharedView || !selectedGoalId) return;
+    if (!hasProjectAccess || isSharedView || !selectedGoalId) return;
     setGoalManagementLoading(true);
     setGoalManagementError(null);
     try {
@@ -2352,7 +2352,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const saveSegment = async () => {
-    if (!projectApiKey || isSharedView || !segmentName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !segmentName.trim()) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
@@ -2376,7 +2376,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const updateSegment = async () => {
-    if (!projectApiKey || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
+    if (!hasProjectAccess || isSharedView || !selectedSegmentId || !segmentName.trim()) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
@@ -2398,7 +2398,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const deleteSegment = async () => {
-    if (!projectApiKey || isSharedView || !selectedSegmentId) return;
+    if (!hasProjectAccess || isSharedView || !selectedSegmentId) return;
     setSegmentLoading(true);
     setSegmentError(null);
     try {
@@ -2419,7 +2419,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
 
   const createAnnotation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!projectApiKey || isSharedView || !annotationLabel.trim()) return;
+    if (!hasProjectAccess || isSharedView || !annotationLabel.trim()) return;
     setAnnotationLoading(true);
     setAnnotationError(null);
     try {
@@ -2449,7 +2449,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const removeAnnotation = async (id: string) => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     setAnnotationError(null);
     try {
       const response = await apiFetch(apiBase + "/api/v1/analytics/annotations/" + id, {
@@ -2468,7 +2468,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const refreshShareLinks = async () => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     const response = await apiFetch(apiBase + "/api/v1/analytics/share-links", {
       headers: { ...projectRequestHeaders, Authorization: "Bearer " + projectApiKey },
     });
@@ -2505,7 +2505,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   }, [apiBase, projectApiKey, isSharedView]);
 
   const revokeShareLink = async (id: string) => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     setShareLinkActionId(id);
     setShareLinksError(null);
     try {
@@ -2523,7 +2523,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   };
 
   const createShareLink = async () => {
-    if (!projectApiKey || isSharedView) return;
+    if (!hasProjectAccess || isSharedView) return;
     const normalizedName = shareName.trim() || "Shared dashboard";
     if (new TextEncoder().encode(normalizedName).length > 80) {
       setShareError("Share link names must not exceed 80 UTF-8 bytes.");
