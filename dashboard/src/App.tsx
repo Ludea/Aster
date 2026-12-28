@@ -272,6 +272,39 @@ function dateInTimezone(date: Date, timezone: string): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function comparisonDateRange(
+  from: string,
+  to: string,
+  mode: "previous-period" | "previous-year",
+): { from: string; to: string } {
+  const start = new Date(from + "T00:00:00Z");
+  const end = new Date(to + "T00:00:00Z");
+
+  if (mode === "previous-year") {
+    const shiftBackOneYear = (date: Date) => {
+      const year = date.getUTCFullYear() - 1;
+      const month = date.getUTCMonth();
+      const day = date.getUTCDate();
+      const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      return new Date(Date.UTC(year, month, Math.min(day, lastDay)));
+    };
+    return {
+      from: shiftBackOneYear(start).toISOString().slice(0, 10),
+      to: shiftBackOneYear(end).toISOString().slice(0, 10),
+    };
+  }
+
+  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  const previousTo = new Date(start);
+  previousTo.setUTCDate(previousTo.getUTCDate() - 1);
+  const previousFrom = new Date(previousTo);
+  previousFrom.setUTCDate(previousFrom.getUTCDate() - (days - 1));
+  return {
+    from: previousFrom.toISOString().slice(0, 10),
+    to: previousTo.toISOString().slice(0, 10),
+  };
+}
+
 function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
@@ -966,6 +999,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [rangeDays, setRangeDays] = useState(30);
+  const [comparisonMode, setComparisonMode] = useState<"previous-period" | "previous-year">(
+    "previous-period",
+  );
   const [chartGranularity, setChartGranularity] = useState<"day" | "hour">("day");
   const [projectTimezone, setProjectTimezone] = useState("UTC");
   const [filters, setFilters] = useState<AnalyticsFilters>(EMPTY_FILTERS);
@@ -1147,10 +1183,6 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
         from.setUTCDate(from.getUTCDate() - (rangeDays - 1));
         return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
       })();
-    const selectedFrom = new Date(dateRange.from + "T00:00:00Z");
-    const selectedTo = new Date(dateRange.to + "T00:00:00Z");
-    const selectedRangeDays =
-      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
     setAnalyticsDateRange(dateRange);
     setPaginationLoading({ pages: false, referrers: false, events: false });
     setPaginationError(null);
@@ -1163,13 +1195,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       timezone: projectTimezone,
     });
     const query = `?${queryParams.toString()}`;
-    const previousTo = new Date(selectedFrom);
-    previousTo.setUTCDate(previousTo.getUTCDate() - 1);
-    const previousFrom = new Date(previousTo);
-    previousFrom.setUTCDate(previousFrom.getUTCDate() - (selectedRangeDays - 1));
+    const comparisonRange = comparisonDateRange(dateRange.from, dateRange.to, comparisonMode);
     const previousQuery = new URLSearchParams({
-      from: previousFrom.toISOString().slice(0, 10),
-      to: previousTo.toISOString().slice(0, 10),
+      ...comparisonRange,
       ...activeFilters,
       timezone: projectTimezone,
     }).toString();
@@ -1316,6 +1344,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
     customRange?.to,
     filters,
     chartGranularity,
+    comparisonMode,
   ]);
 
   useEffect(() => {
@@ -1551,18 +1580,15 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
       setFunnelError("Enter between 2 and 8 event names (maximum 100 characters each).");
       return;
     }
-    const selectedFrom = new Date(analyticsDateRange.from + "T00:00:00Z");
-    const selectedTo = new Date(analyticsDateRange.to + "T00:00:00Z");
-    const selectedRangeDays =
-      Math.round((selectedTo.getTime() - selectedFrom.getTime()) / 86_400_000) + 1;
-    const previousTo = new Date(selectedFrom);
-    previousTo.setUTCDate(previousTo.getUTCDate() - 1);
-    const previousFrom = new Date(previousTo);
-    previousFrom.setUTCDate(previousFrom.getUTCDate() - (selectedRangeDays - 1));
+    const comparisonRange = comparisonDateRange(
+      analyticsDateRange.from,
+      analyticsDateRange.to,
+      comparisonMode,
+    );
     const params = new URLSearchParams({
       ...analyticsDateRange,
-      compare_from: previousFrom.toISOString().slice(0, 10),
-      compare_to: previousTo.toISOString().slice(0, 10),
+      compare_from: comparisonRange.from,
+      compare_to: comparisonRange.to,
       ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim() !== "")),
       steps: steps.join(","),
       mode: funnelMode,
@@ -2251,6 +2277,19 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, sites }: Dashboard
                 </button>
               ))}
             </div>
+            <label className="comparison-mode-control">
+              <span>Compare with</span>
+              <select
+                value={comparisonMode}
+                onChange={(event) => {
+                  setComparisonMode(event.target.value as "previous-period" | "previous-year");
+                }}
+                aria-label="Comparison period"
+              >
+                <option value="previous-period">Previous period</option>
+                <option value="previous-year">Previous year</option>
+              </select>
+            </label>
             <div className="custom-range-controls">
               <label>
                 <span>From</span>
