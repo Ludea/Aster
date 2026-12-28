@@ -23,6 +23,28 @@ pub(crate) struct OidcAuthorizationRequest {
 }
 
 
+/// Construct the OIDC Discovery URL from the configured issuer.
+pub(crate) fn oidc_discovery_url(settings: &OidcSettings) -> Result<Url, &'static str> {
+    let mut issuer =
+        Url::parse(&settings.issuer).map_err(|_| "configured OIDC issuer is invalid")?;
+    if issuer.scheme() != "https"
+        || issuer.host_str().is_none()
+        || !issuer.username().is_empty()
+        || issuer.password().is_some()
+        || issuer.query().is_some()
+        || issuer.fragment().is_some()
+    {
+        return Err("configured OIDC issuer is not a safe HTTPS URL");
+    }
+
+    let path = format!(
+        "{}/.well-known/openid-configuration",
+        issuer.path().trim_end_matches('/')
+    );
+    issuer.set_path(&path);
+    Ok(issuer)
+}
+
 /// The subset of OpenID Provider Metadata required by Aster's login flow.
 #[derive(Debug, Clone, serde::Deserialize, PartialEq, Eq)]
 pub(crate) struct OidcProviderMetadata {
@@ -41,10 +63,19 @@ pub(crate) fn validate_oidc_provider_metadata(
 ) -> Result<(), &'static str> {
     let expected_issuer = Url::parse(&settings.issuer)
         .map_err(|_| "configured OIDC issuer is invalid")?;
-    let actual_issuer = Url::parse(&metadata.issuer)
-        .map_err(|_| "discovered OIDC issuer is invalid")?;
+    if expected_issuer.scheme() != "https"
+        || expected_issuer.host_str().is_none()
+        || !expected_issuer.username().is_empty()
+        || expected_issuer.password().is_some()
+        || expected_issuer.query().is_some()
+        || expected_issuer.fragment().is_some()
+    {
+        return Err("configured OIDC issuer is not a safe HTTPS URL");
+    }
 
-    if actual_issuer != expected_issuer {
+    // OIDC Discovery requires an exact issuer string match, not URL
+    // equivalence after normalization.
+    if metadata.issuer != settings.issuer {
         return Err("discovered OIDC issuer does not match configured issuer");
     }
 
@@ -151,6 +182,19 @@ mod tests {
         }
 
         assert_eq!(bearer_token(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn constructs_discovery_url_with_issuer_path() {
+        let mut settings = oidc_settings();
+        settings.issuer = "https://id.example.test/tenant".into();
+        assert_eq!(
+            oidc_discovery_url(&settings).unwrap().as_str(),
+            "https://id.example.test/tenant/.well-known/openid-configuration"
+        );
+
+        settings.issuer = "http://id.example.test".into();
+        assert!(oidc_discovery_url(&settings).is_err());
     }
 
     #[test]
