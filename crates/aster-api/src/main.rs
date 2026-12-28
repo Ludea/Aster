@@ -147,6 +147,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/mcp", post(mcp_handler))
         .route("/health", get(health))
         .route("/api/v1/auth/oidc/login", get(auth::oidc_login))
+        .route("/api/v1/auth/me", get(auth::oidc_me))
         .route("/api/v1/auth/oidc/callback", get(auth::oidc_callback))
         .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
         .route("/api/v1/health", get(health))
