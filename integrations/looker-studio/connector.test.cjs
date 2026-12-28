@@ -79,11 +79,11 @@ function createHarness() {
         },
         newOptionBuilder() {
           const option = {};
-          return {
-            setLabel(value) { option.label = value; return this; },
-            setValue(value) { option.value = value; return this; },
-            build() { return option; }
+          const builder = {
+            setLabel(value) { option.label = value; builder.label = value; return builder; },
+            setValue(value) { option.value = value; builder.value = value; return builder; }
           };
+          return builder;
         },
         setDateRangeRequired(value) { configState.dateRangeRequired = value; },
         build() { return configState; }
