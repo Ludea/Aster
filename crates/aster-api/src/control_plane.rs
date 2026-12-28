@@ -170,7 +170,7 @@ fn validate_goal_property_filters(
         ));
     }
     for (key, value) in &filters {
-        if key.trim().is_empty() || key.trim() != key || key.len() > 128 {
+        if key.trim().is_empty() || key.trim() != key.as_str() || key.len() > 128 {
             return Err(ControlPlaneError::Invalid(
                 "goal property names must contain 1 to 128 bytes",
             ));
