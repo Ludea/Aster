@@ -369,7 +369,9 @@ function TopEventsList({
               <span className="top-value" title={item.value}>
                 {item.value}
               </span>
-              <span className="top-count">{formatCount(item.events)}</span>
+              <span className="top-count">
+                {formatCount(item.events)} · {formatCount(item.visitors)} visitors
+              </span>
             </li>
           ))}
         </ol>
@@ -2362,7 +2364,9 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
               <InteractionReportList
                 title="Outbound links"
                 items={analytics.outboundLinks}
-                rangeLabel={customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
               />
               <InteractionReportList
                 title="File downloads"
