@@ -53,6 +53,12 @@ type RealtimeData = {
   generated_at: string;
 };
 
+type AiTrafficMetric = {
+  value: string;
+  pageviews: number;
+  visitors: number;
+};
+
 type SiteSearchMetric = {
   value: string;
   searches: number;
@@ -155,6 +161,7 @@ type AnalyticsData = {
   regions: DimensionMetric[];
   cities: DimensionMetric[];
   siteSearch: SiteSearchMetric[];
+  aiTraffic: AiTrafficMetric[];
   properties: PropertyMetric[];
 };
 
@@ -461,6 +468,28 @@ function ScrollDepthReport({
       ) : (
         <p className="empty-state">No scroll depth data for this period yet.</p>
       )}
+    </section>
+  );
+}
+
+function AiTrafficReport({ items, rangeLabel }: { items: AiTrafficMetric[]; rangeLabel: string }) {
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>AI assistant referrals</h3>
+        <span>{rangeLabel}</span>
+      </div>
+      {items.length > 0 ? (
+        <ol className="top-list">
+          {items.map((item, index) => (
+            <li key={item.value}>
+              <span className="rank">{index + 1}</span>
+              <span className="top-value" title={item.value}>{item.value}</span>
+              <span className="top-count">{formatCount(item.visitors)} visitors · {formatCount(item.pageviews)} pageviews</span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="empty-state">No AI assistant referrals for this period yet.</p>}
     </section>
   );
 }
@@ -817,6 +846,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
       getJson<DimensionMetric[]>(`countries${query}`),
       getJson<DimensionMetric[]>(`regions${query}`),
       getJson<DimensionMetric[]>(`cities${query}`),
+      getJson<AiTrafficMetric[]>(`ai-traffic${query}`),
       getJson<SiteSearchMetric[]>(`site-search${query}`),
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
@@ -860,6 +890,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
             countries,
             regions,
             cities,
+            aiTraffic,
             siteSearch,
             properties,
           });
@@ -1517,6 +1548,12 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
                   </ol>
                 ) : <p className="empty-state">Run a journey report to explore adjacent pages.</p>}
               </section>
+              <AiTrafficReport
+                items={analytics.aiTraffic}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
               <SiteSearchReport
                 items={analytics.siteSearch}
                 rangeLabel={
