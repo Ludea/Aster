@@ -1402,7 +1402,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey, projectId, sites }
   ).replace(/\/+$/, "");
   const projectApiKey =
     shareToken ||
-    (activeSite?.analyticsKey ?? analyticsKey ?? import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY ?? "");
+    (activeSite?.analyticsKey || analyticsKey || import.meta.env.VITE_ASTER_ANALYTICS_READ_KEY || "");
   const hasProjectAccess = Boolean(projectApiKey) || Boolean(activeSite?.id);
   const projectRequestHeaders = {
     "X-Aster-Project-Id": activeSite?.id ?? projectId ?? "",
