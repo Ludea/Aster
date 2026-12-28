@@ -124,7 +124,9 @@ impl PostgresStore {
             "organization membership required",
         ))?;
         if role != "owner" && role != "admin" {
-            return Err(StorageError::OrganizationAccess("insufficient role to create projects"));
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to create projects",
+            ));
         }
         let project = sqlx::query_as::<_, crate::Project>(
             "INSERT INTO projects (organization_id, name, platform, timezone) \
@@ -182,7 +184,9 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+            "organization membership required",
+        ))?;
         if actor_role != "owner" && actor_role != "admin" {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to list invitations",
