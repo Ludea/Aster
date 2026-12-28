@@ -1157,8 +1157,6 @@ impl PostgresStore {
     }
 }
 
-#[derive(Clone)]
-
 fn encode_form_component(value: &str) -> String {
     let mut serializer = url::form_urlencoded::Serializer::new(String::new());
     serializer.append_pair("v", value);
@@ -1169,6 +1167,7 @@ fn encode_form_component(value: &str) -> String {
         .to_owned()
 }
 
+#[derive(Clone)]
 pub struct DomainVerifier {
     client: ClickHouseHttpClient,
 }
@@ -1569,7 +1568,10 @@ mod tests {
     #[test]
     fn oauth_basic_credentials_use_form_url_encoding() {
         assert_eq!(encode_form_component("client:id"), "client%3Aid");
-        assert_eq!(encode_form_component("secret value+%"), "secret+value%2B%25");
+        assert_eq!(
+            encode_form_component("secret value+%"),
+            "secret+value%2B%25"
+        );
     }
 
     #[test]
