@@ -252,13 +252,23 @@ Only events collected after scroll-depth capture was enabled are included.
 
 ## Conversion funnels
 
-`GET /api/v1/analytics/funnel?steps=pageview,signup,purchase` reports a
-sequential funnel for two to five event names. A session is counted at a step
-only when it completed the previous step earlier in the same session and within
-the selected date range. Results include each step's session count and its
-conversion rate relative to the first step. Standard date and report filters,
-including country and region, apply. The dashboard exposes the report through a
-comma-separated event-step input.
+`GET /api/v1/analytics/funnel?steps=pageview,signup,purchase&mode=sequential`
+reports a funnel for two to eight event names. The optional `mode` parameter
+accepts:
+
+- `sequential` (default): every step is required in order; other events may
+  occur between steps.
+- `flexible`: only the first and last steps are required. Intermediate steps
+  remain visible as sequential progress counts but may be skipped before the
+  final conversion.
+- `strict`: every step must be the next event in the session, with no other
+  event in between.
+
+All modes require steps to occur in the same session, on the same UTC calendar
+day and within 24 hours of the first step. Results include each step's session
+count and conversion rate relative to the first step. Standard date and report
+filters, including country and region, apply. The dashboard lets users select
+the funnel type and define two to eight comma-separated event names.
 
 
 ## Dashboard CSV export
