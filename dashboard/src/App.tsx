@@ -1151,6 +1151,7 @@ export default function Dashboard({ apiBaseUrl, analyticsKey }: DashboardProps =
     addRows("referrers", analytics.topReferrers);
     addRows("events", analytics.topEvents);
     addRows("campaigns", analytics.campaigns);
+    addRows("channels", analytics.channels);
     addRows("goals", analytics.goals);
     addRows("entry_pages", analytics.entryPages);
     addRows("exit_pages", analytics.exitPages);
