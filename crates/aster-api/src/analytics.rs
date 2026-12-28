@@ -2138,7 +2138,7 @@ mod tests {
 
     #[test]
     fn funnel_query_builds_a_sequential_chain_for_each_step() {
-        let two_steps = build_funnel_query(2);
+        let two_steps = build_funnel_query(2, FunnelMode::Sequential);
         assert!(two_steps.contains("step_1 AS"));
         assert!(two_steps.contains("step_2 AS"));
         assert!(two_steps.contains("{step_0:String}"));
@@ -2146,7 +2146,7 @@ mod tests {
         assert!(two_steps.contains("country_code = {country:String}"));
         assert!(two_steps.contains("region = {region:String}"));
 
-        let five_steps = build_funnel_query(5);
+        let five_steps = build_funnel_query(5, FunnelMode::Sequential);
         assert!(five_steps.contains("step_5 AS"));
         assert!(five_steps.contains("{step_4:String}"));
     }
@@ -2179,6 +2179,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         assert!(resolve_date_range(&inverted, today).is_err());
 
@@ -2199,6 +2200,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         assert!(resolve_date_range(&excessive, today).is_err());
     }
@@ -2224,6 +2226,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         assert_eq!(
             resolve_date_range(&single_day, today).unwrap(),
@@ -2247,6 +2250,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         assert_eq!(
             resolve_date_range(&maximum, today).unwrap(),
@@ -2274,6 +2278,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         let to_only = AnalyticsQuery {
             from: None,
@@ -2292,6 +2297,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
 
         assert_eq!(
@@ -2393,6 +2399,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         let parameters = query_parameters("project", "2026-01-01", "2026-01-02", &query);
 
@@ -2422,6 +2429,7 @@ mod tests {
             direction: None,
             depth: None,
             steps: None,
+            mode: None,
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
