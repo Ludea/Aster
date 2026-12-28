@@ -24,10 +24,10 @@ pub(crate) async fn attach_request_uri(
     mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
-    if let Some(path_and_query) = request.uri().path_and_query() {
-        if let Ok(value) = HeaderValue::from_str(&path_and_query.to_string()) {
-            request.headers_mut().insert("x-aster-request-uri", value);
-        }
+    if let Some(path_and_query) = request.uri().path_and_query()
+        && let Ok(value) = HeaderValue::from_str(&path_and_query.to_string())
+    {
+        request.headers_mut().insert("x-aster-request-uri", value);
     }
     next.run(request).await
 }
