@@ -1,6 +1,11 @@
 use aster_config::OidcSettings;
 use aster_storage::{DomainVerifier, StorageError};
-use axum::http::{HeaderMap, header::AUTHORIZATION};
+use axum::{
+    extract::{Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header::{AUTHORIZATION, COOKIE, SET_COOKIE}},
+    response::{IntoResponse, Redirect, Response},
+};
+use chrono::{Duration, Utc};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -214,6 +219,7 @@ pub(crate) struct OidcIdTokenClaims {
     pub nonce: String,
     pub email: String,
     pub email_verified: bool,
+    pub name: Option<String>,
     azp: Option<String>,
 }
 
@@ -355,6 +361,181 @@ pub(crate) fn verify_oidc_id_token(
 
 fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+
+#[derive(Deserialize)]
+struct OidcCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+pub(crate) async fn oidc_login(State(state): State<crate::ingestion::AppState>) -> Response {
+    let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
+        return (StatusCode::NOT_FOUND, "OIDC login is not configured").into_response();
+    };
+    let request = match build_oidc_authorization_request(settings, &metadata.authorization_endpoint) {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let state_digest = Sha256::digest(request.state.as_bytes());
+    if state
+        .postgres
+        .create_oidc_login_transaction(
+            &state_digest,
+            &request.nonce,
+            &request.code_verifier,
+            Utc::now() + Duration::minutes(10),
+        )
+        .await
+        .is_err()
+    {
+        tracing::error!("failed to persist OIDC login transaction");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    Redirect::temporary(request.authorization_url.as_str()).into_response()
+}
+
+pub(crate) async fn oidc_callback(
+    State(state): State<crate::ingestion::AppState>,
+    Query(query): Query<OidcCallbackQuery>,
+) -> Response {
+    let (Some(settings), Some(metadata)) = (&state.oidc, &state.oidc_metadata) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if query.error.is_some() {
+        return (StatusCode::UNAUTHORIZED, "OIDC authentication was not completed").into_response();
+    }
+    let (Some(code), Some(state_value)) = (query.code, query.state) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if code.is_empty() || code.len() > 4096 || state_value.len() > 256 {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+
+    let state_digest = Sha256::digest(state_value.as_bytes());
+    let transaction = match state
+        .postgres
+        .consume_oidc_login_transaction(&state_digest)
+        .await
+    {
+        Ok(Some(transaction)) => transaction,
+        Ok(None) => return (StatusCode::UNAUTHORIZED, "Invalid or expired OIDC state").into_response(),
+        Err(_) => {
+            tracing::error!("failed to consume OIDC login transaction");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+
+    let tokens = match exchange_oidc_code(
+        settings,
+        metadata,
+        &state.domain_verifier,
+        &code,
+        &transaction.code_verifier,
+    )
+    .await
+    {
+        Ok(tokens) if tokens.token_type.eq_ignore_ascii_case("bearer") && !tokens.access_token.is_empty() => tokens,
+        _ => {
+            tracing::warn!("OIDC authorization-code exchange failed");
+            return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
+        }
+    };
+    let jwks = match fetch_oidc_jwks(metadata, &state.domain_verifier).await {
+        Ok(jwks) => jwks,
+        Err(_) => {
+            tracing::error!("failed to retrieve OIDC signing keys");
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
+    };
+    let claims = match verify_oidc_id_token(
+        &tokens.id_token,
+        settings,
+        &transaction.nonce,
+        &jwks,
+        Utc::now().timestamp(),
+    ) {
+        Ok(claims) => claims,
+        Err(reason) => {
+            tracing::warn!(reason, "OIDC ID token rejected");
+            return (StatusCode::UNAUTHORIZED, "OIDC authentication failed").into_response();
+        }
+    };
+
+    let user = match state
+        .postgres
+        .upsert_oidc_user(
+            &claims.iss,
+            &claims.sub,
+            &claims.email,
+            claims.email_verified,
+            claims.name.as_deref(),
+        )
+        .await
+    {
+        Ok(user) => user,
+        Err(_) => {
+            tracing::error!("failed to persist validated OIDC identity");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+
+    let session_token = random_token();
+    let session_digest = Sha256::digest(session_token.as_bytes());
+    if state
+        .postgres
+        .create_user_session(user.id, &session_digest, Utc::now() + Duration::hours(12))
+        .await
+        .is_err()
+    {
+        tracing::error!("failed to create browser session");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+
+    let secure = if settings.redirect_uri.starts_with("https://") { "; Secure" } else { "" };
+    let cookie = format!(
+        "aster_session={session_token}; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax{secure}"
+    );
+    let mut response = Redirect::to("/").into_response();
+    match HeaderValue::from_str(&cookie) {
+        Ok(value) => {
+            response.headers_mut().insert(SET_COOKIE, value);
+            response
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub(crate) async fn oidc_logout(
+    State(state): State<crate::ingestion::AppState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(token) = session_cookie(&headers) {
+        let digest = Sha256::digest(token.as_bytes());
+        if state.postgres.revoke_user_session(&digest).await.is_err() {
+            tracing::error!("failed to revoke browser session");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response.headers_mut().insert(
+        SET_COOKIE,
+        HeaderValue::from_static("aster_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"),
+    );
+    response
+}
+
+fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .map(str::trim)
+        .find_map(|cookie| cookie.strip_prefix("aster_session="))
+        .filter(|value| !value.is_empty() && value.len() <= 128)
 }
 
 #[cfg(test)]
