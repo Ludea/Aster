@@ -518,6 +518,10 @@ Both endpoints accept the standard analytics date range, dimensions and paginati
 
 `GET /api/v1/analytics/form-submissions` groups automatic browser SDK `Form: Submission` events by form name, form ID, or form action (in that order). It accepts the standard analytics date range, dimensions and pagination parameters, and returns `value`, `events` and approximate unique `visitors`. The SDK records form metadata only; it does not collect submitted field values.
 
+## Email and phone link clicks
+
+`GET /api/v1/analytics/contact-links` groups automatic `Email Link: Click` and `Phone Link: Click` events by link type and target. It returns `value`, `events` and approximate unique `visitors`, and accepts the standard analytics date range and report filters. The SDK excludes targets by default; when `captureContactLinkTargets` is enabled, the target may contain an email address or phone number and is therefore sensitive. Rows without a collected target are grouped under `(target not collected)`.
+
 ## 404 pages
 
 `GET /api/v1/analytics/not-found-pages` groups explicit browser SDK `404` events by pathname and returns the event count and approximate unique visitors. The not-found page must call the SDK's `notFound()` helper; Aster does not infer HTTP status codes from ordinary pageviews. The endpoint accepts the standard analytics date range and report filters.
