@@ -490,8 +490,10 @@ fn safe_return_url(value: &str, allowed_origins: &[String]) -> bool {
     let Ok(url) = Url::parse(value) else {
         return false;
     };
-    if url.host().is_none()
-        || !url.username().is_empty()
+    let Some(host) = url.host() else {
+        return false;
+    };
+    if !url.username().is_empty()
         || url.password().is_some()
         || url.fragment().is_some()
         || url.query().is_some_and(|query| query.chars().any(char::is_control))
@@ -499,7 +501,7 @@ fn safe_return_url(value: &str, allowed_origins: &[String]) -> bool {
         return false;
     }
     let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
-    let origin = format!("{}://{}{}", url.scheme(), url.host().unwrap(), port);
+    let origin = format!("{}://{}{}", url.scheme(), host, port);
     allowed_origins
         .iter()
         .any(|allowed| allowed.trim_end_matches('/') == origin)
