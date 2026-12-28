@@ -10,7 +10,7 @@ use analytics::{
     entry_pages, exit_pages, funnel, goals, journeys, list_share_links, operating_systems,
     properties, property_values, realtime, regions, revoke_share_link, saved_segments,
     scroll_depth, site_search, summary, timeseries, top_events, top_pages, top_referrers,
-    update_saved_segment,
+    update_saved_funnel, update_saved_segment,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -147,6 +147,14 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/analytics/segments",
             get(saved_segments).post(create_saved_segment),
+        )
+        .route(
+            "/api/v1/analytics/funnels",
+            get(saved_funnels).post(create_saved_funnel),
+        )
+        .route(
+            "/api/v1/analytics/funnels/{funnel_id}",
+            put(update_saved_funnel).delete(delete_saved_funnel),
         )
         .route(
             "/api/v1/analytics/segments/{segment_id}",
