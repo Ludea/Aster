@@ -112,8 +112,8 @@ impl PostgresStore {
         .execute(&mut *tx)
         .await?;
         sqlx::query(
-            "INSERT INTO organization_audit_log (organization_id, actor_user_id, target_user_id, action, metadata) \
-             VALUES ($1, $2, $2, 'organization.owner_bootstrapped', $3)",
+            "INSERT INTO organization_audit_log (organization_id, target_user_id, action, metadata) \
+             VALUES ($1, $2, 'organization.owner_bootstrapped', $3)",
         )
         .bind(organization_id)
         .bind(user.id)
