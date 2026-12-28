@@ -3197,6 +3197,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn campaign_report_counts_unique_sessions() {
+        assert!(TOP_CAMPAIGNS_QUERY.contains(
+            "uniqCombined64If(session_id, event_name = 'pageview' AND session_id != '') AS visits"
+        ));
+    }
+
+    #[test]
     fn hourly_timeseries_skips_nonexistent_spring_forward_hour() {
         let date = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
         let points = fill_hourly_timeseries(Vec::new(), date, date, chrono_tz::Europe::Paris);
