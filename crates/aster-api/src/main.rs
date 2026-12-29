@@ -493,13 +493,13 @@ fn csv_cell(value: &serde_json::Value) -> String {
 
 fn csv_encode_row(fields: Vec<String>) -> String {
     let encoded = fields.iter().map(|field| {
-        if field.chars().any(|character| matches!(character, ',' | '"' | '\\n' | '\\r')) {
+        if field.chars().any(|character| matches!(character, ',' | '"' | '\n' | '\r')) {
             format!("\"{}\"", field.replace('"', "\"\""))
         } else {
             field.clone()
         }
     }).collect::<Vec<_>>().join(",");
-    format!("{encoded}\\r\\n")
+    format!("{encoded}\r\n")
 }
 
 #[cfg(test)]
@@ -515,16 +515,16 @@ mod csv_export_tests {
         ]);
         assert_eq!(
             analytics_json_to_csv(&value).as_deref(),
-            Some("page,visitors,pageviews\\r\\n/home,12,\\r\\n/pricing,,20\\r\\n")
+            Some("page,visitors,pageviews\r\n/home,12,\r\n/pricing,,20\r\n")
         );
     }
 
     #[test]
     fn escapes_csv_delimiters_quotes_and_newlines() {
-        let value = json!([{"label": "hello, \\"world\\"\\nnext"}]);
+        let value = json!([{"label": "hello, \"world\"\nnext"}]);
         assert_eq!(
             analytics_json_to_csv(&value).as_deref(),
-            Some("label\\r\\n\"hello, \"\"world\"\"\\nnext\"\\r\\n")
+            Some("label\r\n\"hello, \"\"world\"\"\nnext\"\r\n")
         );
     }
 
@@ -532,7 +532,7 @@ mod csv_export_tests {
     fn exports_summary_objects_and_empty_reports() {
         assert_eq!(
             analytics_json_to_csv(&json!({"visitors": 12, "bounce_rate": 40})).as_deref(),
-            Some("bounce_rate,visitors\\r\\n40,12\\r\\n")
+            Some("bounce_rate,visitors\r\n40,12\r\n")
         );
         assert_eq!(analytics_json_to_csv(&json!([])).as_deref(), Some(""));
     }
