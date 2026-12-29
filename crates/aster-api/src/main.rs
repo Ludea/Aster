@@ -174,6 +174,10 @@ async fn main() -> anyhow::Result<()> {
             get(organizations::list_members),
         )
         .route(
+            "/api/v1/organizations/{organization_id}/audit-log",
+            get(organizations::list_audit_log),
+        )
+        .route(
             "/api/v1/organizations/{organization_id}/invitations",
             get(organizations::list_invitations).post(organizations::create_invitation),
         )
