@@ -1322,7 +1322,11 @@ mod role_policy_tests {
 
         // Exercise the real organization authorization paths against PostgreSQL.
         let organization = store
-            .create_organization_for_owner(user.id, "Access integration", &format!("access-{suffix}"))
+            .create_organization_for_owner(
+                user.id,
+                "Access integration",
+                &format!("access-{suffix}"),
+            )
             .await
             .expect("create organization with verified Owner");
         sqlx::query(
@@ -1335,36 +1339,60 @@ mod role_policy_tests {
         .expect("add isolated Editor");
 
         assert!(
-            store.list_organization_members(organization.id, other_user.id).await.is_err(),
+            store
+                .list_organization_members(organization.id, other_user.id)
+                .await
+                .is_err(),
             "Editors must not enumerate organization membership"
         );
         assert!(
-            store.create_project_for_member(
-                organization.id, other_user.id, "Forbidden project", "web", "UTC"
-            ).await.is_err(),
+            store
+                .create_project_for_member(
+                    organization.id,
+                    other_user.id,
+                    "Forbidden project",
+                    "web",
+                    "UTC",
+                )
+                .await
+                .is_err(),
             "Editors must not create projects"
         );
 
         // A failed audit write must roll back a membership mutation too.
-        store.pool.execute(
-            "CREATE OR REPLACE FUNCTION aster_test_reject_member_audit() RETURNS trigger
-             LANGUAGE plpgsql AS $aster_test$ BEGIN
-             IF NEW.action = 'member.role_changed' THEN
-                 RAISE EXCEPTION 'injected organization audit failure';
-             END IF;
-             RETURN NEW;
-             END; $aster_test$",
-        ).await.expect("install organization audit failure function");
-        store.pool.execute(
-            "CREATE TRIGGER aster_test_reject_member_audit
-             BEFORE INSERT ON organization_audit_log
-             FOR EACH ROW EXECUTE FUNCTION aster_test_reject_member_audit()",
-        ).await.expect("install organization audit failure trigger");
+        store
+            .pool
+            .execute(
+                "CREATE OR REPLACE FUNCTION aster_test_reject_member_audit() RETURNS trigger
+                 LANGUAGE plpgsql AS $aster_test$ BEGIN
+                 IF NEW.action = 'member.role_changed' THEN
+                     RAISE EXCEPTION 'injected organization audit failure';
+                 END IF;
+                 RETURN NEW;
+                 END; $aster_test$",
+            )
+            .await
+            .expect("install organization audit failure function");
+        store
+            .pool
+            .execute(
+                "CREATE TRIGGER aster_test_reject_member_audit
+                 BEFORE INSERT ON organization_audit_log
+                 FOR EACH ROW EXECUTE FUNCTION aster_test_reject_member_audit()",
+            )
+            .await
+            .expect("install organization audit failure trigger");
 
         assert!(
-            store.update_organization_member_role(
-                organization.id, user.id, other_user.id, "viewer"
-            ).await.is_err(),
+            store
+                .update_organization_member_role(
+                    organization.id,
+                    user.id,
+                    other_user.id,
+                    "viewer",
+                )
+                .await
+                .is_err(),
             "audit failure must abort role update"
         );
         let role_after_rollback = sqlx::query_scalar::<_, String>(
@@ -1375,29 +1403,55 @@ mod role_policy_tests {
         .fetch_one(&store.pool)
         .await
         .expect("read role after failed transaction");
-        assert_eq!(role_after_rollback, "editor", "role update must roll back with audit event");
+        assert_eq!(
+            role_after_rollback, "editor",
+            "role update must roll back with audit event"
+        );
 
-        store.pool.execute(
-            "DROP TRIGGER aster_test_reject_member_audit ON organization_audit_log",
-        ).await.expect("remove organization audit failure trigger");
-        store.pool.execute("DROP FUNCTION aster_test_reject_member_audit()")
-            .await.expect("remove organization audit failure function");
+        store
+            .pool
+            .execute("DROP TRIGGER aster_test_reject_member_audit ON organization_audit_log")
+            .await
+            .expect("remove organization audit failure trigger");
+        store
+            .pool
+            .execute("DROP FUNCTION aster_test_reject_member_audit()")
+            .await
+            .expect("remove organization audit failure function");
 
-        let project = store.create_project_for_member(
-            organization.id, user.id, "Authorized project", "web", "UTC"
-        ).await.expect("Owner can create project");
+        let project = store
+            .create_project_for_member(
+                organization.id,
+                user.id,
+                "Authorized project",
+                "web",
+                "UTC",
+            )
+            .await
+            .expect("Owner can create project");
         assert_eq!(project.organization_id, organization.id);
 
-        store.update_organization_member_role(
-            organization.id, user.id, other_user.id, "viewer"
-        ).await.expect("Owner can change Editor to Viewer");
+        store
+            .update_organization_member_role(
+                organization.id,
+                user.id,
+                other_user.id,
+                "viewer",
+            )
+            .await
+            .expect("Owner can change Editor to Viewer");
         assert!(
-            store.list_organization_members(organization.id, other_user.id).await.is_err(),
+            store
+                .list_organization_members(organization.id, other_user.id)
+                .await
+                .is_err(),
             "Viewers must not enumerate organization membership"
         );
 
-        store.transfer_organization_ownership(organization.id, user.id, other_user.id)
-            .await.expect("Owner can transfer ownership to an existing member");
+        store
+            .transfer_organization_ownership(organization.id, user.id, other_user.id)
+            .await
+            .expect("Owner can transfer ownership to an existing member");
         let roles = sqlx::query_as::<_, (Uuid, String)>(
             "SELECT user_id, role FROM organization_memberships WHERE organization_id = $1",
         )
@@ -1405,12 +1459,27 @@ mod role_policy_tests {
         .fetch_all(&store.pool)
         .await
         .expect("read transferred organization roles");
-        assert!(roles.iter().any(|(id, role)| *id == user.id && role == "admin"));
-        assert!(roles.iter().any(|(id, role)| *id == other_user.id && role == "owner"));
         assert!(
-            store.create_project_for_member(
-                organization.id, user.id, "Former owner project", "web", "UTC"
-            ).await.is_ok(),
+            roles
+                .iter()
+                .any(|(id, role)| *id == user.id && role == "admin")
+        );
+        assert!(
+            roles
+                .iter()
+                .any(|(id, role)| *id == other_user.id && role == "owner")
+        );
+        assert!(
+            store
+                .create_project_for_member(
+                    organization.id,
+                    user.id,
+                    "Former owner project",
+                    "web",
+                    "UTC",
+                )
+                .await
+                .is_ok(),
             "the former Owner becomes Admin and retains project creation rights"
         );
 
