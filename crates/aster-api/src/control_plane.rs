@@ -388,16 +388,19 @@ pub async fn create_goal(
     }
     let goal = state
         .postgres
-        .create_goal(aster_storage::NewGoal {
-            project_id,
-            name,
-            goal_type,
-            event_name,
-            pathname,
-            revenue_property,
-            currency_property,
-            property_filters: &property_filters,
-        }, actor_user_id)
+        .create_goal(
+            aster_storage::NewGoal {
+                project_id,
+                name,
+                goal_type,
+                event_name,
+                pathname,
+                revenue_property,
+                currency_property,
+                property_filters: &property_filters,
+            },
+            actor_user_id,
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
 }
@@ -495,7 +498,8 @@ pub async fn update_project_timezone(
     Path(project_id): Path<Uuid>,
     Json(input): Json<SetProjectTimezone>,
 ) -> Result<Json<aster_storage::Project>, ControlPlaneError> {
-    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id =
+        authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     let timezone = input.timezone.trim();
     if timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(ControlPlaneError::Invalid(
