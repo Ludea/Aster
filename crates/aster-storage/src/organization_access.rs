@@ -64,6 +64,19 @@ pub struct UserSession {
     pub last_seen_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct OrganizationAuditEvent {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub actor_user_id: Option<Uuid>,
+    pub action: String,
+    pub target_user_id: Option<Uuid>,
+    pub actor_email: Option<String>,
+    pub target_email: Option<String>,
+    pub metadata: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+}
+
 fn can_invite(actor_role: &str, invited_role: &str) -> bool {
     match actor_role {
         "owner" => matches!(invited_role, "admin" | "editor" | "viewer"),
@@ -931,6 +944,41 @@ impl PostgresStore {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// List an organization's audit history. Only Owners and Admins may inspect it.
+    /// The bounded page size prevents unbounded reads from the control-plane database.
+    pub async fn list_organization_audit_events(
+        &self,
+        organization_id: Uuid,
+        actor_user_id: Uuid,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<OrganizationAuditEvent>, StorageError> {
+        let actor_role = sqlx::query_scalar::<_, String>(
+            "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(actor_user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(StorageError::OrganizationAccess(
+            "organization membership required",
+        ))?;
+        if actor_role != "owner" && actor_role != "admin" {
+            return Err(StorageError::OrganizationAccess(
+                "insufficient role to read organization audit history",
+            ));
+        }
+
+        Ok(sqlx::query_as::<_, OrganizationAuditEvent>(
+            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 ORDER BY audit.created_at DESC, audit.id DESC LIMIT $2 OFFSET $3",
+        )
+        .bind(organization_id)
+        .bind(limit.clamp(1, 100))
+        .bind(offset.max(0))
+        .fetch_all(&self.pool)
+        .await?)
     }
 }
 

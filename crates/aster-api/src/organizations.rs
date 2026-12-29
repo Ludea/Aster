@@ -1,7 +1,7 @@
 use crate::ingestion::AppState;
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -96,6 +96,35 @@ pub async fn list_members(
         state
             .postgres
             .list_organization_members(organization_id, actor)
+            .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditLogQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+pub async fn list_audit_log(
+    State(state): State<AppState>,
+    Path(organization_id): Path<Uuid>,
+    Query(query): Query<AuditLogQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Vec<aster_storage::OrganizationAuditEvent>>, OrganizationApiError> {
+    let actor = require_user(&state, &headers).await?;
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=100).contains(&limit) || offset < 0 {
+        return Err(OrganizationApiError::Invalid(
+            "limit must be between 1 and 100 and offset must be non-negative",
+        ));
+    }
+    Ok(Json(
+        state
+            .postgres
+            .list_organization_audit_events(organization_id, actor, limit, offset)
             .await?,
     ))
 }
