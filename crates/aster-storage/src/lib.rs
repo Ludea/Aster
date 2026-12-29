@@ -2,7 +2,8 @@
 
 mod organization_access;
 pub use organization_access::{
-    OidcLoginTransaction, OidcUser, OrganizationAuditEvent, OrganizationInvitation,
+    OidcLoginTransaction, OidcUser, OrganizationAuditEvent, OrganizationAuditFilter,
+    OrganizationInvitation,
     OrganizationMembership, UserSession, UserSessionRecord,
 };
 
