@@ -292,7 +292,7 @@ pub async fn create_goal(
     Path(project_id): Path<Uuid>,
     Json(input): Json<CreateGoal>,
 ) -> Result<(StatusCode, Json<aster_storage::Goal>), ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 120 {
         return Err(ControlPlaneError::Invalid(
@@ -396,7 +396,7 @@ pub async fn create_goal(
             revenue_property,
             currency_property,
             property_filters: &property_filters,
-        })
+        }, actor_user_id)
         .await?;
     Ok((StatusCode::CREATED, Json(goal)))
 }
@@ -539,40 +539,29 @@ pub async fn update_project_internal_traffic_settings(
     headers: HeaderMap,
     Json(input): Json<UpdateInternalTrafficSettings>,
 ) -> Result<Json<serde_json::Value>, ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
-    let excluded_ip_ranges = match input.excluded_ip_ranges.as_deref() {
-        Some(values) => {
-            let values = validate_excluded_ip_ranges(values)?;
-            state
-                .postgres
-                .set_project_excluded_ip_ranges(project_id, &values)
-                .await?
-        }
-        None => {
-            state
-                .postgres
-                .project_excluded_ip_ranges(project_id)
-                .await?
-        }
-    };
-    let excluded_hostnames = match input.excluded_hostnames.as_deref() {
-        Some(values) => {
-            let values = validate_excluded_hostnames(values)?;
-            state
-                .postgres
-                .set_project_excluded_hostnames(project_id, &values)
-                .await?
-        }
-        None => {
-            state
-                .postgres
-                .project_excluded_hostnames(project_id)
-                .await?
-        }
-    };
+    let validated_ip_ranges = input
+        .excluded_ip_ranges
+        .as_deref()
+        .map(validate_excluded_ip_ranges)
+        .transpose()?;
+    let validated_hostnames = input
+        .excluded_hostnames
+        .as_deref()
+        .map(validate_excluded_hostnames)
+        .transpose()?;
+    let (excluded_ip_ranges, excluded_hostnames) = state
+        .postgres
+        .update_project_internal_traffic_settings(
+            project_id,
+            validated_ip_ranges.as_deref(),
+            validated_hostnames.as_deref(),
+            actor_user_id,
+        )
+        .await?;
     Ok(Json(serde_json::json!({
         "project_id": project_id,
         "excluded_ip_ranges": excluded_ip_ranges,
