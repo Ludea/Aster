@@ -199,6 +199,8 @@ pub enum StorageError {
     Migration(#[from] sqlx::migrate::MigrateError),
     #[error("organization access operation rejected: {0}")]
     OrganizationAccess(&'static str),
+    #[error("event ingestion queue capacity reached")]
+    QueueFull,
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
@@ -408,21 +410,72 @@ impl PostgresStore {
     }
 
     /// Persist an enriched batch before acknowledging it to the caller.
+    ///
+    /// The environment limits are shared by every API replica because admission is
+    /// serialized with a PostgreSQL transaction-scoped advisory lock.
     pub async fn enqueue_event_batch<T: Serialize>(
         &self,
         project_id: Uuid,
         records: &[T],
     ) -> Result<Uuid, StorageError> {
+        let global_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING")
+            .ok()
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(100_000);
+        let project_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING_PER_PROJECT")
+            .ok()
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(10_000);
+
+        self.enqueue_event_batch_with_limits(project_id, records, global_limit, project_limit)
+            .await
+    }
+
+    /// Enqueue with explicit limits; exposed for deterministic storage integration tests.
+    pub async fn enqueue_event_batch_with_limits<T: Serialize>(
+        &self,
+        project_id: Uuid,
+        records: &[T],
+        global_limit: i64,
+        project_limit: i64,
+    ) -> Result<Uuid, StorageError> {
         let id = Uuid::new_v4();
         let payload = serde_json::to_value(records)?;
+        let mut tx = self.pool.begin().await?;
+
+        // A single database-wide lock makes the global and per-project capacity
+        // checks atomic across all API replicas and concurrent ingestion requests.
+        sqlx::query("SELECT pg_advisory_xact_lock(781234567890123)")
+            .execute(&mut *tx)
+            .await?;
+
+        let global_pending = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM event_ingestion_queue WHERE status IN ('pending', 'processing')",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let project_pending = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM event_ingestion_queue WHERE project_id = $1 AND status IN ('pending', 'processing')",
+        )
+        .bind(project_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if global_pending >= global_limit || project_pending >= project_limit {
+            return Err(StorageError::QueueFull);
+        }
+
         sqlx::query(
             "INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)",
         )
         .bind(id)
         .bind(project_id)
         .bind(payload)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(id)
     }
 
@@ -1903,6 +1956,56 @@ mod tests {
         .await
         .expect("read terminal batch");
         assert_eq!(terminal_status, "failed");
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
+    #[tokio::test]
+    async fn event_ingestion_queue_enforces_project_capacity_atomically() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Queue capacity {suffix}"),
+                &format!("queue-capacity-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Capacity test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+
+        store
+            .enqueue_event_batch_with_limits(
+                project.id,
+                &[serde_json::json!({"event": 1})],
+                100_000,
+                1,
+            )
+            .await
+            .expect("first batch should fit the project capacity");
+
+        let rejected = store
+            .enqueue_event_batch_with_limits(
+                project.id,
+                &[serde_json::json!({"event": 2})],
+                100_000,
+                1,
+            )
+            .await;
+        assert!(matches!(rejected, Err(StorageError::QueueFull)));
 
         sqlx::query("DELETE FROM organizations WHERE id = $1")
             .bind(organization.id)
