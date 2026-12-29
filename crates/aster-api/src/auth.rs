@@ -973,6 +973,47 @@ pub(crate) async fn revoke_oidc_session(
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct SecurityEventsQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+pub(crate) async fn oidc_security_events(
+    State(state): State<crate::ingestion::AppState>,
+    Query(query): Query<SecurityEventsQuery>,
+    cookies: CookieJar,
+) -> Response {
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=100).contains(&limit) || offset < 0 {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let digest = session_token_digest(token, &settings.session_secret);
+    let user_id = match state.postgres.authenticate_user_session(&digest).await {
+        Ok(Some(user_id)) => user_id,
+        Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+        Err(_) => {
+            tracing::error!("failed to authenticate security event history request");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    match state
+        .postgres
+        .list_user_security_events(user_id, limit, offset)
+        .await
+    {
+        Ok(events) => Json(events).into_response(),
+        Err(_) => {
+            tracing::error!("failed to list user security events");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 pub(crate) async fn oidc_me(
     State(state): State<crate::ingestion::AppState>,
     cookies: CookieJar,
