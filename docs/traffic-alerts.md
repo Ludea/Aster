@@ -88,3 +88,17 @@ Email report settings can be managed with the same admin endpoint as Slack
 settings. Omitting `email_recipients` or either email-enabled flag preserves
 the existing value; pass an empty recipient array to clear the list when
 email reports are disabled.
+
+
+## Dashboard notification settings
+
+Project Owners, Admins and Editors can manage traffic alerts and scheduled
+reports from **Report settings** in the authenticated dashboard. The dashboard
+uses the signed-in OIDC session; a project read key or a shared dashboard link
+cannot change notification destinations.
+
+The panel supports Slack spike/drop alerts, weekly and monthly Slack reports,
+and weekly/monthly email reports. Clearing the Slack webhook removes the stored
+destination when all Slack alert and report options are disabled. Email
+recipients can be entered one per line; the API validates and de-duplicates
+addresses before saving.

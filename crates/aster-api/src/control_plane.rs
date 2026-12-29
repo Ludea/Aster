@@ -711,12 +711,13 @@ pub async fn update_project_alert_settings(
     }
 
     let existing = state.postgres.project_alert_settings(project_id).await?;
-    let webhook_url = input
-        .webhook_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .or(existing.webhook_url.as_deref());
+    let webhook_url = match input.webhook_url.as_deref() {
+        Some(value) => {
+            let value = value.trim();
+            (!value.is_empty()).then_some(value)
+        }
+        None => existing.webhook_url.as_deref(),
+    };
     if (input.spike_enabled
         || input.drop_enabled
         || input.weekly_report_enabled == Some(true)
