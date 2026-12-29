@@ -383,6 +383,14 @@ pub struct SavedFunnel {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PendingEventBatch {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub payload: serde_json::Value,
+    pub attempts: i32,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pub(crate) pool: PgPool,
@@ -397,6 +405,103 @@ impl PostgresStore {
         sqlx::migrate!("../../migrations").run(&pool).await?;
 
         Ok(Self { pool })
+    }
+
+    /// Persist an enriched batch before acknowledging it to the caller.
+    pub async fn enqueue_event_batch<T: Serialize>(
+        &self,
+        project_id: Uuid,
+        records: &[T],
+    ) -> Result<Uuid, StorageError> {
+        let id = Uuid::new_v4();
+        let payload = serde_json::to_value(records)?;
+        sqlx::query(
+            "INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(project_id)
+        .bind(payload)
+        .execute(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
+    pub async fn claim_event_batch(&self) -> Result<Option<PendingEventBatch>, StorageError> {
+        let mut tx = self.pool.begin().await?;
+
+        // A worker that repeatedly crashes on its final lease must not strand a row forever.
+        sqlx::query(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = 'failed',
+                locked_at = NULL,
+                last_error = COALESCE(last_error, 'worker lease expired after retry budget')
+            WHERE status = 'processing'
+              AND attempts >= 10
+              AND locked_at < now() - INTERVAL '5 minutes'
+            "#,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let batch = sqlx::query_as::<_, PendingEventBatch>(
+            r#"
+            WITH candidate AS (
+                SELECT id
+                FROM event_ingestion_queue
+                WHERE (status = 'pending' AND available_at <= now())
+                   OR (status = 'processing'
+                       AND locked_at < now() - INTERVAL '5 minutes'
+                       AND attempts < 10)
+                ORDER BY available_at, created_at, id
+                FOR UPDATE SKIP LOCKED
+                LIMIT 1
+            )
+            UPDATE event_ingestion_queue AS queue
+            SET status = 'processing',
+                attempts = queue.attempts + 1,
+                locked_at = now()
+            FROM candidate
+            WHERE queue.id = candidate.id
+            RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
+            "#,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(batch)
+    }
+
+    /// Remove a batch only after ClickHouse confirms the insert.
+    pub async fn complete_event_batch(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM event_ingestion_queue WHERE id = $1 AND status = 'processing'")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Retry transient failures with bounded exponential backoff; retain terminal failures.
+    pub async fn retry_event_batch(&self, id: Uuid, error: &str) -> Result<bool, StorageError> {
+        let status = sqlx::query_scalar::<_, String>(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = CASE WHEN attempts >= 10 THEN 'failed' ELSE 'pending' END,
+                available_at = now() + make_interval(secs =>
+                    LEAST(300, power(2, LEAST(attempts, 8))::integer)),
+                locked_at = NULL,
+                last_error = left($2, 1000)
+            WHERE id = $1 AND status = 'processing'
+            RETURNING status
+            "#,
+        )
+        .bind(id)
+        .bind(error)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(status.as_deref() == Some("failed"))
     }
 
     pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
@@ -1691,5 +1796,118 @@ mod tests {
             &serde_json::json!({}),
             "aster-example-token"
         ));
+    }
+    #[tokio::test]
+    async fn event_ingestion_queue_retries_and_retains_terminal_batches() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Ingestion queue {suffix}"),
+                &format!("ingestion-queue-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Queue test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+
+        let first_event_id = Uuid::new_v4();
+        let batch_id = store
+            .enqueue_event_batch(
+                project.id,
+                &[serde_json::json!({"event_id": first_event_id})],
+            )
+            .await
+            .expect("persist event batch");
+        let claimed = store
+            .claim_event_batch()
+            .await
+            .expect("claim persisted batch")
+            .expect("batch should be available");
+        assert_eq!(claimed.id, batch_id);
+        assert_eq!(claimed.project_id, project.id);
+        assert_eq!(claimed.attempts, 1);
+        assert_eq!(claimed.payload[0]["event_id"], first_event_id.to_string());
+
+        assert!(
+            !store
+                .retry_event_batch(batch_id, "temporary ClickHouse outage")
+                .await
+                .expect("schedule retry"),
+            "the first failure must remain retryable"
+        );
+        sqlx::query("UPDATE event_ingestion_queue SET available_at = now() WHERE id = $1")
+            .bind(batch_id)
+            .execute(&store.pool)
+            .await
+            .expect("make retry immediately available");
+        let retried = store
+            .claim_event_batch()
+            .await
+            .expect("claim retried batch")
+            .expect("retried batch should be available");
+        assert_eq!(retried.id, batch_id);
+        assert_eq!(retried.attempts, 2);
+        store
+            .complete_event_batch(batch_id)
+            .await
+            .expect("complete persisted batch");
+
+        let completed_count = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM event_ingestion_queue WHERE id = $1",
+        )
+        .bind(batch_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("check completed batch");
+        assert_eq!(completed_count, 0, "successful batches are removed");
+
+        let terminal_id = store
+            .enqueue_event_batch(
+                project.id,
+                &[serde_json::json!({"event_id": Uuid::new_v4()})],
+            )
+            .await
+            .expect("persist terminal test batch");
+        store
+            .claim_event_batch()
+            .await
+            .expect("claim terminal test batch")
+            .expect("terminal test batch should be available");
+        sqlx::query("UPDATE event_ingestion_queue SET attempts = 10 WHERE id = $1")
+            .bind(terminal_id)
+            .execute(&store.pool)
+            .await
+            .expect("set exhausted retry count");
+        assert!(
+            store
+                .retry_event_batch(terminal_id, "permanent test failure")
+                .await
+                .expect("mark terminal failure"),
+            "an exhausted batch must be retained as failed"
+        );
+        let terminal_status = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM event_ingestion_queue WHERE id = $1",
+        )
+        .bind(terminal_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read terminal batch");
+        assert_eq!(terminal_status, "failed");
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
     }
 }
