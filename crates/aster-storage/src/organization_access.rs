@@ -1452,6 +1452,148 @@ mod role_policy_tests {
             "Editors must not invite Admins"
         );
 
+        // Acceptance must bind the invitation to a verified email and commit
+        // membership, invitation status, and audit event atomically.
+        let invitee_email = format!("invitee-{suffix}@example.test");
+        let invitee_suffix = Uuid::new_v4();
+        let invitee = store
+            .upsert_oidc_user(
+                "https://aster.integration.test",
+                &invitee_suffix.to_string(),
+                &invitee_email,
+                true,
+                None,
+            )
+            .await
+            .expect("create verified invitation recipient");
+
+        store
+            .pool
+            .execute(
+                "CREATE OR REPLACE FUNCTION aster_test_reject_invitation_accept_audit() RETURNS trigger
+                 LANGUAGE plpgsql AS $aster_test$ BEGIN
+                 IF NEW.action = 'invitation.accepted' THEN
+                     RAISE EXCEPTION 'injected invitation acceptance audit failure';
+                 END IF;
+                 RETURN NEW;
+                 END; $aster_test$",
+            )
+            .await
+            .expect("install invitation acceptance audit failure function");
+        store
+            .pool
+            .execute(
+                "CREATE TRIGGER aster_test_reject_invitation_accept_audit
+                 BEFORE INSERT ON organization_audit_log
+                 FOR EACH ROW EXECUTE FUNCTION aster_test_reject_invitation_accept_audit()",
+            )
+            .await
+            .expect("install invitation acceptance audit failure trigger");
+
+        assert!(
+            store
+                .accept_organization_invitation(invitation.id, &invitation_digest, invitee.id)
+                .await
+                .is_err(),
+            "an audit failure must abort invitation acceptance"
+        );
+        let pending_after_rollback = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM organization_invitations WHERE id = $1",
+        )
+        .bind(invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read invitation status after acceptance rollback");
+        assert_eq!(pending_after_rollback, "pending");
+        let memberships_after_rollback = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization.id)
+        .bind(invitee.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("count memberships after acceptance rollback");
+        assert_eq!(memberships_after_rollback, 0);
+
+        store
+            .pool
+            .execute("DROP TRIGGER aster_test_reject_invitation_accept_audit ON organization_audit_log")
+            .await
+            .expect("remove invitation acceptance audit failure trigger");
+        store
+            .pool
+            .execute("DROP FUNCTION aster_test_reject_invitation_accept_audit()")
+            .await
+            .expect("remove invitation acceptance audit failure function");
+
+        let accepted_membership = store
+            .accept_organization_invitation(invitation.id, &invitation_digest, invitee.id)
+            .await
+            .expect("verified recipient can accept invitation");
+        assert_eq!(accepted_membership.role, "viewer");
+        assert!(
+            store
+                .accept_organization_invitation(invitation.id, &invitation_digest, invitee.id)
+                .await
+                .is_err(),
+            "an invitation can only be accepted once"
+        );
+        let accepted_status = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM organization_invitations WHERE id = $1",
+        )
+        .bind(invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read accepted invitation status");
+        assert_eq!(accepted_status, "accepted");
+
+        let revoke_digest = [0x27; 32];
+        let revoke_invitation = store
+            .create_organization_invitation(
+                organization.id,
+                user.id,
+                &format!("revoke-{suffix}@example.test"),
+                "viewer",
+                &revoke_digest,
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("create invitation for revocation test");
+        assert!(
+            store
+                .revoke_organization_invitation(organization.id, revoke_invitation.id, other_user.id)
+                .await
+                .is_err(),
+            "Editors cannot revoke invitations"
+        );
+        store
+            .revoke_organization_invitation(organization.id, revoke_invitation.id, user.id)
+            .await
+            .expect("Owner can revoke a pending invitation");
+        assert!(
+            store
+                .revoke_organization_invitation(organization.id, revoke_invitation.id, user.id)
+                .await
+                .is_err(),
+            "a revoked invitation cannot be revoked again"
+        );
+        let revoked_status = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM organization_invitations WHERE id = $1",
+        )
+        .bind(revoke_invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read revoked invitation status");
+        assert_eq!(revoked_status, "revoked");
+        let invitation_audit_count = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM organization_audit_log WHERE organization_id = $1 AND action IN ('invitation.accepted', 'invitation.revoked')",
+        )
+        .bind(organization.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("count invitation audit events");
+        assert_eq!(invitation_audit_count, 2);
+
         assert!(
             store
                 .list_organization_members(organization.id, other_user.id)
@@ -1535,7 +1677,7 @@ mod role_policy_tests {
         assert_eq!(project.organization_id, organization.id);
 
         store
-            .update_organization_member_role(organization.id, user.id, other_user.id, "viewer",)
+            .update_organization_member_role(organization.id, user.id, other_user.id, "viewer")
             .await
             .expect("Owner can change Editor to Viewer");
         assert!(
