@@ -202,3 +202,9 @@ Les objectifs et les exclusions de trafic interne sont également audités : `pr
 ### Paramètres Search Console
 
 La modification de la propriété Google Search Console est tracée sous `project.search_console_settings_updated`. L'événement contient l'identifiant du projet et la propriété configurée, mais aucun jeton OAuth. La mise à jour et l'insertion de l'événement sont atomiques. Les sessions OIDC enregistrent l'identifiant du membre ; les modifications par clé API ou jeton administrateur sont attribuées à un acteur système (acteur nul).
+
+### Historique de sécurité des comptes
+
+Les événements de sécurité liés à l'identité sont stockés séparément du journal d'audit des organisations dans `user_security_events`. Les événements `session.created` et `session.revoked` sont ajoutés dans la même transaction PostgreSQL que la création ou la révocation de session. Les révocations par déconnexion et par l'interface de gestion sont distinguées dans les métadonnées (`reason=logout` ou `reason=user_action`). Aucun jeton de session, digest, cookie ou secret OIDC n'est enregistré.
+
+L'API `GET /api/v1/auth/security-events?limit=50&offset=0` retourne uniquement l'historique de l'utilisateur authentifié par sa session navigateur. La pagination accepte une limite de 1 à 100 événements et un offset positif ou nul. Le panneau de gestion des sessions affiche les 50 événements les plus récents.
