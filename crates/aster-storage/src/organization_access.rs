@@ -1146,7 +1146,6 @@ mod role_policy_tests {
             assert!(!can_assign_member_role(role, "viewer", "editor"));
         }
     }
-}
 
     #[tokio::test]
     async fn user_session_security_events_are_atomic_and_user_scoped() {
@@ -1154,87 +1153,170 @@ mod role_policy_tests {
             eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
             return;
         };
+
         let store = crate::PostgresStore::connect(&database_url)
             .await
             .expect("connect to PostgreSQL and apply migrations");
         let suffix = Uuid::new_v4();
-        let user = store.upsert_oidc_user(
-            "https://aster.integration.test",
-            &suffix.to_string(),
-            &format!("{suffix}@example.test"),
-            true,
-            Some("Security integration test"),
-        ).await.expect("create isolated test user");
+        let user = store
+            .upsert_oidc_user(
+                "https://aster.integration.test",
+                &suffix.to_string(),
+                &format!("{suffix}@example.test"),
+                true,
+                Some("Security integration test"),
+            )
+            .await
+            .expect("create isolated test user");
 
-        store.pool.execute(
-            "CREATE OR REPLACE FUNCTION aster_test_reject_session_event() RETURNS trigger
-             LANGUAGE plpgsql AS $ BEGIN
-             IF NEW.action = 'session.created' THEN RAISE EXCEPTION 'injected audit failure'; END IF;
-             RETURN NEW; END $"
-        ).await.expect("install failure-injection function");
-        store.pool.execute(
-            "CREATE TRIGGER aster_test_reject_session_event BEFORE INSERT ON user_security_events
-             FOR EACH ROW EXECUTE FUNCTION aster_test_reject_session_event()"
-        ).await.expect("install failure-injection trigger");
+        store
+            .pool
+            .execute(
+                "CREATE OR REPLACE FUNCTION aster_test_reject_session_event() RETURNS trigger
+                 LANGUAGE plpgsql AS $aster_test$ BEGIN
+                 IF NEW.action = 'session.created' THEN
+                     RAISE EXCEPTION 'injected audit failure';
+                 END IF;
+                 RETURN NEW;
+                 END $aster_test$",
+            )
+            .await
+            .expect("install failure-injection function");
+        store
+            .pool
+            .execute(
+                "CREATE TRIGGER aster_test_reject_session_event
+                 BEFORE INSERT ON user_security_events
+                 FOR EACH ROW EXECUTE FUNCTION aster_test_reject_session_event()",
+            )
+            .await
+            .expect("install failure-injection trigger");
 
         let failed_digest = [0x31; 32];
-        let failed = store.create_user_session(
-            user.id, &failed_digest, Utc::now() + chrono::Duration::hours(1)
-        ).await;
-        assert!(failed.is_err(), "injected audit failure must abort session creation");
+        let failed = store
+            .create_user_session(
+                user.id,
+                &failed_digest,
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await;
+        assert!(
+            failed.is_err(),
+            "injected audit failure must abort session creation"
+        );
         let persisted_sessions = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM user_sessions WHERE user_id = $1"
-        ).bind(user.id).fetch_one(&store.pool).await.expect("count sessions after rollback");
-        assert_eq!(persisted_sessions, 0, "session insert must roll back with its audit event");
+            "SELECT count(*) FROM user_sessions WHERE user_id = $1",
+        )
+        .bind(user.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("count sessions after rollback");
+        assert_eq!(
+            persisted_sessions, 0,
+            "session insert must roll back with its audit event"
+        );
 
-        store.pool.execute("DROP TRIGGER aster_test_reject_session_event ON user_security_events")
-            .await.expect("remove failure-injection trigger");
-        store.pool.execute("DROP FUNCTION aster_test_reject_session_event()")
-            .await.expect("remove failure-injection function");
+        store
+            .pool
+            .execute(
+                "DROP TRIGGER aster_test_reject_session_event ON user_security_events",
+            )
+            .await
+            .expect("remove failure-injection trigger");
+        store
+            .pool
+            .execute("DROP FUNCTION aster_test_reject_session_event()")
+            .await
+            .expect("remove failure-injection function");
 
         let logout_digest = [0x32; 32];
-        let session = store.create_user_session(
-            user.id, &logout_digest, Utc::now() + chrono::Duration::hours(1)
-        ).await.expect("create session and audit event");
-        let created_events = store.list_user_security_events(user.id, 10, 0)
-            .await.expect("list creation event");
+        let session = store
+            .create_user_session(
+                user.id,
+                &logout_digest,
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("create session and audit event");
+        let created_events = store
+            .list_user_security_events(user.id, 10, 0)
+            .await
+            .expect("list creation event");
         assert_eq!(created_events.len(), 1);
         assert_eq!(created_events[0].action, "session.created");
-        assert_eq!(created_events[0].metadata["session_id"], session.id.to_string());
-
-        store.revoke_user_session(&logout_digest).await.expect("revoke session");
-        store.revoke_user_session(&logout_digest).await.expect("repeated logout is idempotent");
-        let logout_events = store.list_user_security_events(user.id, 10, 0)
-            .await.expect("list logout events");
         assert_eq!(
-            logout_events.iter().filter(|event| event.action == "session.revoked").count(),
+            created_events[0].metadata["session_id"],
+            session.id.to_string()
+        );
+
+        store
+            .revoke_user_session(&logout_digest)
+            .await
+            .expect("revoke session");
+        store
+            .revoke_user_session(&logout_digest)
+            .await
+            .expect("repeated logout is idempotent");
+        let logout_events = store
+            .list_user_security_events(user.id, 10, 0)
+            .await
+            .expect("list logout events");
+        assert_eq!(
+            logout_events
+                .iter()
+                .filter(|event| event.action == "session.revoked")
+                .count(),
             1,
             "repeated logout must not duplicate the revocation event"
         );
 
         let manual_digest = [0x33; 32];
-        let manual_session = store.create_user_session(
-            user.id, &manual_digest, Utc::now() + chrono::Duration::hours(1)
-        ).await.expect("create second session");
-        assert!(store.revoke_user_session_by_id(user.id, manual_session.id)
-            .await.expect("revoke owned session"));
-        assert!(!store.revoke_user_session_by_id(user.id, manual_session.id)
-            .await.expect("repeated manual revocation"));
+        let manual_session = store
+            .create_user_session(
+                user.id,
+                &manual_digest,
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("create second session");
+        assert!(
+            store
+                .revoke_user_session_by_id(user.id, manual_session.id)
+                .await
+                .expect("revoke owned session")
+        );
+        assert!(
+            !store
+                .revoke_user_session_by_id(user.id, manual_session.id)
+                .await
+                .expect("repeated manual revocation")
+        );
 
         let other_suffix = Uuid::new_v4();
-        let other_user = store.upsert_oidc_user(
-            "https://aster.integration.test",
-            &other_suffix.to_string(),
-            &format!("{other_suffix}@example.test"),
-            true,
-            None,
-        ).await.expect("create second isolated user");
-        let other_events = store.list_user_security_events(other_user.id, 10, 0)
-            .await.expect("list second user's events");
-        assert!(other_events.is_empty(), "security history must be user-scoped");
+        let other_user = store
+            .upsert_oidc_user(
+                "https://aster.integration.test",
+                &other_suffix.to_string(),
+                &format!("{other_suffix}@example.test"),
+                true,
+                None,
+            )
+            .await
+            .expect("create second isolated user");
+        let other_events = store
+            .list_user_security_events(other_user.id, 10, 0)
+            .await
+            .expect("list second user's events");
+        assert!(
+            other_events.is_empty(),
+            "security history must be user-scoped"
+        );
 
         sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
-            .bind(user.id).bind(other_user.id).execute(&store.pool)
-            .await.expect("clean up isolated users and dependent records");
+            .bind(user.id)
+            .bind(other_user.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated users and dependent records");
     }
-
+}
