@@ -2078,8 +2078,17 @@ type BrowserSession = {
   current: boolean;
 };
 
+type UserSecurityEvent = {
+  id: string;
+  action: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
 function BrowserSessionManager({ apiBase }: { apiBase: string }) {
   const [sessions, setSessions] = useState<BrowserSession[]>([]);
+  const [securityEvents, setSecurityEvents] = useState<UserSecurityEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2104,6 +2113,24 @@ function BrowserSessionManager({ apiBase }: { apiBase: string }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const loadSecurityEvents = useCallback(async () => {
+    setEventsLoading(true);
+    try {
+      const response = await apiFetch(`${apiBase}/api/v1/auth/security-events?limit=50`);
+      const body = (await response.json().catch(() => [])) as UserSecurityEvent[] | { error?: string };
+      if (!response.ok || !Array.isArray(body)) {
+        throw new Error(!Array.isArray(body) && body.error ? body.error : `Security history returned HTTP ${response.status}`);
+      }
+      setSecurityEvents(body);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load security history");
+    } finally {
+      setEventsLoading(false);
+    }
+  }, [apiBase]);
+
+  useEffect(() => { void loadSecurityEvents(); }, [loadSecurityEvents]);
+
   async function revoke(session: BrowserSession) {
     if (session.current) return;
     setActionId(session.id);
@@ -2113,6 +2140,7 @@ function BrowserSessionManager({ apiBase }: { apiBase: string }) {
       const response = await apiFetch(`${apiBase}/api/v1/auth/sessions/${session.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error(`Session revocation returned HTTP ${response.status}`);
       setSessions((current) => current.filter((item) => item.id !== session.id));
+      await loadSecurityEvents();
       setMessage("Session revoked.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to revoke session");
@@ -2122,7 +2150,7 @@ function BrowserSessionManager({ apiBase }: { apiBase: string }) {
   }
 
   return (
-    <section className="analytics-card" aria-label="Browser sessions">
+    <section className="analytics-card" aria-label="Browser sessions and security history">
       <div className="card-heading">
         <h3>Signed-in sessions</h3>
         <span>Review browsers that can access your Aster account.</span>
@@ -2154,6 +2182,27 @@ function BrowserSessionManager({ apiBase }: { apiBase: string }) {
       )}
       <button className="load-more-button" type="button" disabled={loading} onClick={() => void load()}>
         Refresh sessions
+      </button>
+      <div className="card-heading" style={{ marginTop: "1.5rem" }}>
+        <h3>Recent security activity</h3>
+        <span>Sign-ins and session revocations for this account.</span>
+      </div>
+      {eventsLoading ? <p className="empty-state">Loading security history…</p> : (
+        <ul className="top-list">
+          {securityEvents.map((event) => (
+            <li key={event.id}>
+              <span className="top-value">
+                {event.action === "session.created" ? "New sign-in" : "Session revoked"}
+                <small className="goal-event">{new Date(event.created_at).toLocaleString()}</small>
+              </span>
+              <span className="environment">{event.action === "session.created" ? "SIGN-IN" : "REVOKED"}</span>
+            </li>
+          ))}
+          {securityEvents.length === 0 && <li><span className="empty-state">No security events recorded.</span></li>}
+        </ul>
+      )}
+      <button className="load-more-button" type="button" disabled={eventsLoading} onClick={() => void loadSecurityEvents()}>
+        Refresh security history
       </button>
     </section>
   );
