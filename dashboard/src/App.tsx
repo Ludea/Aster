@@ -1782,6 +1782,9 @@ function OrganizationAuditLog({
   const [events, setEvents] = useState<OrganizationAuditEvent[]>([]);
   const [offset, setOffset] = useState(0);
   const [actionFilter, setActionFilter] = useState("");
+  const [actorFilter, setActorFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1792,6 +1795,9 @@ function OrganizationAuditLog({
     try {
       const params = new URLSearchParams({ limit: "50", offset: String(nextOffset) });
       if (actionFilter.trim()) params.set("action", actionFilter.trim());
+      if (actorFilter.trim()) params.set("actor", actorFilter.trim());
+      if (fromDate) params.set("from", `${fromDate}T00:00:00Z`);
+      if (toDate) params.set("to", `${toDate}T23:59:59.999Z`);
       const response = await apiFetch(
         `${apiBase}/api/v1/organizations/${organizationId}/audit-log?${params.toString()}`,
       );
@@ -1814,7 +1820,7 @@ function OrganizationAuditLog({
     } finally {
       setLoading(false);
     }
-  }, [apiBase, organizationId, actionFilter]);
+  }, [apiBase, organizationId, actionFilter, actorFilter, fromDate, toDate]);
 
   useEffect(() => {
     setEvents([]);
@@ -1839,6 +1845,26 @@ function OrganizationAuditLog({
           onChange={(event) => setActionFilter(event.target.value)}
         />
       </label>
+      <div className="audit-filter-grid">
+        <label className="filter-field">
+          Actor email
+          <input
+            type="search"
+            value={actorFilter}
+            maxLength={320}
+            placeholder="Filter by actor email"
+            onChange={(event) => setActorFilter(event.target.value)}
+          />
+        </label>
+        <label className="filter-field">
+          From
+          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+        </label>
+        <label className="filter-field">
+          To
+          <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
+        </label>
+      </div>
       {error && <p className="analytics-error" role="alert">{error}</p>}
       {events.length > 0 ? (
         <ol className="top-list">
