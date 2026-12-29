@@ -82,6 +82,10 @@ Build the backend component with `./scripts/build-wasip3.sh`. See [the WASIp3 bu
 
 The dashboard exposes `aster/Dashboard` for Lucle to load dynamically at `/dashboard/analytics`. The integration instructions and host-side snippets are maintained here; no changes are committed to the Lucle repository. See [the Lucle integration guide](docs/lucle-integration.md).
 
+## Authentication
+
+Human dashboard sign-in uses provider-neutral OpenID Connect with Kanidm as the identity provider; see the [Kanidm OIDC setup](docs/kanidm-oidc.md). Google OAuth credentials, when configured, are used only for the optional Google Search Console reporting integration and are not an authentication or login provider.
+
 ## Control plane
 
 The API supports organization and project provisioning, one-time project API keys, key revocation and DNS TXT domain verification. Configure `ASTER_ADMIN_TOKEN` and follow [the control-plane guide](docs/control-plane.md). Keep the administrator token on trusted server-side systems only.
