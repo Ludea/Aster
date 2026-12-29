@@ -364,63 +364,130 @@ pub(crate) async fn run_worker(state: AppState) {
         let records = match serde_json::from_value::<Vec<EventRecord>>(batch.payload) {
             Ok(records) => records,
             Err(error) => {
-                let terminal = state
+                match state
                     .postgres
-                    .retry_event_batch(batch.id, &error.to_string())
+                    .retry_event_batch(batch.id, batch.lease_token, &error.to_string())
                     .await
-                    .unwrap_or(false);
-                tracing::error!(
-                    batch_id = %batch.id,
-                    project_id = %batch.project_id,
-                    terminal,
-                    %error,
-                    "event ingestion batch payload could not be decoded"
-                );
+                {
+                    Ok(Some(terminal)) => tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        terminal,
+                        %error,
+                        "event ingestion batch payload could not be decoded"
+                    ),
+                    Ok(None) => tracing::warn!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        "discarded malformed batch retry because its lease was lost"
+                    ),
+                    Err(storage_error) => tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        error = %storage_error,
+                        "could not schedule malformed event batch retry"
+                    ),
+                }
                 continue;
             }
         };
 
-        match state.clickhouse.insert_events(&records).await {
-            Ok(()) => {
-                if let Err(error) = state.postgres.complete_event_batch(batch.id).await {
-                    tracing::error!(
-                        batch_id = %batch.id,
-                        project_id = %batch.project_id,
-                        %error,
-                        "ClickHouse accepted an event batch but queue acknowledgement failed"
-                    );
-                } else {
-                    tracing::debug!(
-                        batch_id = %batch.id,
-                        project_id = %batch.project_id,
-                        events = records.len(),
-                        attempts = batch.attempts,
-                        "event ingestion batch persisted"
-                    );
+        // Keep long ClickHouse inserts alive by renewing the lease every minute.
+        // The UUID fencing token prevents an expired worker from mutating a reclaimed row.
+        let mut heartbeat = tokio::time::interval(Duration::from_secs(60));
+        heartbeat.tick().await; // The first interval tick is immediate.
+        let insert = state.clickhouse.insert_events(&records);
+        tokio::pin!(insert);
+
+        let insert_result = loop {
+            tokio::select! {
+                result = &mut insert => break Some(result),
+                _ = heartbeat.tick() => {
+                    match state
+                        .postgres
+                        .renew_event_batch_lease(batch.id, batch.lease_token)
+                        .await
+                    {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            tracing::warn!(
+                                batch_id = %batch.id,
+                                project_id = %batch.project_id,
+                                "event ingestion worker lost its lease; stopping batch processing"
+                            );
+                            break None;
+                        }
+                        Err(error) => tracing::warn!(
+                            batch_id = %batch.id,
+                            project_id = %batch.project_id,
+                            %error,
+                            "could not renew event ingestion lease; will retry heartbeat"
+                        ),
+                    }
                 }
             }
+        };
+
+        let Some(insert_result) = insert_result else {
+            continue;
+        };
+
+        match insert_result {
+            Ok(()) => match state
+                .postgres
+                .complete_event_batch(batch.id, batch.lease_token)
+                .await
+            {
+                Ok(true) => tracing::debug!(
+                    batch_id = %batch.id,
+                    project_id = %batch.project_id,
+                    events = records.len(),
+                    attempts = batch.attempts,
+                    "event ingestion batch persisted"
+                ),
+                Ok(false) => tracing::warn!(
+                    batch_id = %batch.id,
+                    project_id = %batch.project_id,
+                    "ClickHouse accepted the batch, but its lease was lost before acknowledgement"
+                ),
+                Err(error) => tracing::error!(
+                    batch_id = %batch.id,
+                    project_id = %batch.project_id,
+                    %error,
+                    "ClickHouse accepted an event batch but queue acknowledgement failed"
+                ),
+            },
             Err(error) => {
-                let terminal = state
+                match state
                     .postgres
-                    .retry_event_batch(batch.id, &error.to_string())
+                    .retry_event_batch(batch.id, batch.lease_token, &error.to_string())
                     .await
-                    .unwrap_or(false);
-                if terminal {
-                    tracing::error!(
+                {
+                    Ok(Some(true)) => tracing::error!(
                         batch_id = %batch.id,
                         project_id = %batch.project_id,
                         attempts = batch.attempts,
                         %error,
                         "event ingestion batch exhausted its retry budget"
-                    );
-                } else {
-                    tracing::warn!(
+                    ),
+                    Ok(Some(false)) => tracing::warn!(
                         batch_id = %batch.id,
                         project_id = %batch.project_id,
                         attempts = batch.attempts,
                         %error,
                         "event ingestion batch will be retried"
-                    );
+                    ),
+                    Ok(None) => tracing::warn!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        "discarded event batch retry because its lease was lost"
+                    ),
+                    Err(storage_error) => tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        error = %storage_error,
+                        "could not schedule event ingestion retry"
+                    ),
                 }
             }
         }
