@@ -77,6 +77,16 @@ pub struct OrganizationAuditEvent {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct UserSessionRecord {
+    pub id: Uuid,
+    pub token_digest: Vec<u8>,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: Option<DateTime<Utc>>,
+}
+
+
 fn can_invite(actor_role: &str, invited_role: &str) -> bool {
     match actor_role {
         "owner" => matches!(invited_role, "admin" | "editor" | "viewer"),
@@ -418,6 +428,40 @@ impl PostgresStore {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// List active, unexpired sessions owned by a user. Token digests remain internal
+    /// so the API can identify the current session without exposing credentials.
+    pub async fn list_active_user_sessions(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<UserSessionRecord>, StorageError> {
+        Ok(sqlx::query_as::<_, UserSessionRecord>(
+            "SELECT id, token_digest, expires_at, created_at, last_seen_at
+             FROM user_sessions
+             WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Revoke one session belonging to the authenticated user.
+    pub async fn revoke_user_session_by_id(
+        &self,
+        user_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now())
+             WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(session_id)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
     }
 
     /// Upsert a user after the OIDC layer has validated issuer, subject and claims.

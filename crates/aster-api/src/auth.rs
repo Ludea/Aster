@@ -895,6 +895,73 @@ fn state_cookie(cookies: &CookieJar) -> Option<&str> {
         .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
+#[derive(serde::Serialize)]
+struct SessionSummary {
+    id: Uuid,
+    created_at: chrono::DateTime<Utc>,
+    last_seen_at: Option<chrono::DateTime<Utc>>,
+    expires_at: chrono::DateTime<Utc>,
+    current: bool,
+}
+
+pub(crate) async fn oidc_sessions(
+    State(state): State<crate::ingestion::AppState>,
+    cookies: CookieJar,
+) -> Response {
+    let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let digest = session_token_digest(token, &settings.session_secret);
+    let user_id = match state.postgres.authenticate_user_session(&digest).await {
+        Ok(Some(user_id)) => user_id,
+        Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+        Err(_) => {
+            tracing::error!("failed to authenticate session list request");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    match state.postgres.list_active_user_sessions(user_id).await {
+        Ok(sessions) => Json(sessions.into_iter().map(|session| SessionSummary {
+            id: session.id,
+            created_at: session.created_at,
+            last_seen_at: session.last_seen_at,
+            expires_at: session.expires_at,
+            current: session.token_digest == digest,
+        }).collect::<Vec<_>>()).into_response(),
+        Err(_) => {
+            tracing::error!("failed to list active user sessions");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub(crate) async fn revoke_oidc_session(
+    State(state): State<crate::ingestion::AppState>,
+    axum::extract::Path(session_id): axum::extract::Path<Uuid>,
+    cookies: CookieJar,
+) -> Response {
+    let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let digest = session_token_digest(token, &settings.session_secret);
+    let user_id = match state.postgres.authenticate_user_session(&digest).await {
+        Ok(Some(user_id)) => user_id,
+        Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+        Err(_) => {
+            tracing::error!("failed to authenticate session revocation request");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    match state.postgres.revoke_user_session_by_id(user_id, session_id).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => {
+            tracing::error!("failed to revoke user session");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 pub(crate) async fn oidc_me(
     State(state): State<crate::ingestion::AppState>,
     cookies: CookieJar,
