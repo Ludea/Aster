@@ -384,7 +384,6 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-
 /// Converts successful analytics JSON GET responses to downloadable CSV when
 /// callers request `?format=csv`. The original handlers still enforce access
 /// controls and apply all report filters.
