@@ -111,7 +111,7 @@ A successful write returns HTTP `202 Accepted`:
 }
 ```
 
-An event is acknowledged only after ClickHouse confirms the insert. Invalid payloads return HTTP 400; missing or invalid credentials return HTTP 401.
+An event batch is acknowledged with HTTP 202 after its enriched records have been committed to the PostgreSQL ingestion queue. A background worker persists queued batches to ClickHouse; a process restart does not discard queued work. Invalid payloads return HTTP 400; missing or invalid credentials return HTTP 401.
 
 ## Local smoke test
 
@@ -124,7 +124,9 @@ curl -X POST http://localhost:8080/api/v1/events \
   --data '{"events":[{"event_name":"pageview","distinct_id":"visitor-1","hostname":"example.com","pathname":"/"}]}'
 ```
 
-The current implementation writes rows directly to ClickHouse through its HTTP `JSONEachRow` interface. Durable queueing, retries, rate limiting, bot filtering, GeoIP/device enrichment and materialized aggregates are future ingestion-pipeline work.
+The API first commits each enriched batch to the PostgreSQL `event_ingestion_queue` table. A background worker claims due rows with `FOR UPDATE SKIP LOCKED`, writes them to ClickHouse through its HTTP `JSONEachRow` interface, and removes them only after ClickHouse confirms the insert. Multiple API replicas can run workers concurrently. A worker claim is recoverable after its five-minute lease expires, and transient ClickHouse failures are retried with exponential backoff (up to five minutes) for at most ten attempts. Exhausted batches remain in the queue with `status = 'failed'` and their last error for operator inspection; they are not silently discarded. PostgreSQL migrations are applied automatically at API startup.
+
+This is an at-least-once delivery pipeline: if ClickHouse commits an insert but the response is lost, the worker may retry the same persisted batch. Stable event IDs and the `ReplacingMergeTree` table support eventual replacement during merges, but they do not provide an immediate exactly-once guarantee. Distributed per-project rate limiting, queue capacity enforcement, operator-facing dead-letter replay/metrics and materialized aggregates remain follow-up work.
 
 The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. They can also be supplied by a custom `contextProvider`. Campaign dimensions are available through the analytics campaigns report.
 
