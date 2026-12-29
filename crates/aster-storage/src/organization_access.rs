@@ -1111,7 +1111,7 @@ impl PostgresStore {
 #[cfg(test)]
 mod role_policy_tests {
     use super::{can_assign_member_role, can_invite, can_manage_member};
-    use chrono::Utc;
+    use chrono::{Duration, Utc};
     use sqlx::Executor;
     use uuid::Uuid;
 
@@ -1337,6 +1337,122 @@ mod role_policy_tests {
         .execute(&store.pool)
         .await
         .expect("add isolated Editor");
+
+        // Invitation creation and its audit event must commit or roll back together.
+        store
+            .pool
+            .execute(
+                "CREATE OR REPLACE FUNCTION aster_test_reject_invitation_audit() RETURNS trigger
+                 LANGUAGE plpgsql AS $aster_test$ BEGIN
+                 IF NEW.action = 'invitation.created' THEN
+                     RAISE EXCEPTION 'injected invitation audit failure';
+                 END IF;
+                 RETURN NEW;
+                 END; $aster_test$",
+            )
+            .await
+            .expect("install invitation audit failure function");
+        store
+            .pool
+            .execute(
+                "CREATE TRIGGER aster_test_reject_invitation_audit
+                 BEFORE INSERT ON organization_audit_log
+                 FOR EACH ROW EXECUTE FUNCTION aster_test_reject_invitation_audit()",
+            )
+            .await
+            .expect("install invitation audit failure trigger");
+
+        let failed_invitation = store
+            .create_organization_invitation(
+                organization.id,
+                user.id,
+                &format!("rollback-{suffix}@example.test"),
+                "viewer",
+                &[0x42; 32],
+                Utc::now() + Duration::hours(1),
+            )
+            .await;
+        assert!(
+            failed_invitation.is_err(),
+            "an audit failure must abort invitation creation"
+        );
+        let persisted_invitations = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM organization_invitations WHERE organization_id = $1",
+        )
+        .bind(organization.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("count invitations after rollback");
+        assert_eq!(
+            persisted_invitations, 0,
+            "invitation must roll back with its audit event"
+        );
+
+        store
+            .pool
+            .execute(
+                "DROP TRIGGER aster_test_reject_invitation_audit ON organization_audit_log",
+            )
+            .await
+            .expect("remove invitation audit failure trigger");
+        store
+            .pool
+            .execute("DROP FUNCTION aster_test_reject_invitation_audit()")
+            .await
+            .expect("remove invitation audit failure function");
+
+        let invitation_email = format!("invited-{suffix}@example.test");
+        let invitation_digest = [0x24; 32];
+        let invitation = store
+            .create_organization_invitation(
+                organization.id,
+                user.id,
+                &invitation_email,
+                "viewer",
+                &invitation_digest,
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("Owner can invite a Viewer");
+        assert_eq!(invitation.email, invitation_email);
+        assert_eq!(invitation.status, "pending");
+
+        let persisted_digest = sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT token_digest FROM organization_invitations WHERE id = $1",
+        )
+        .bind(invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read persisted invitation digest");
+        assert_eq!(persisted_digest, invitation_digest);
+        assert!(
+            store
+                .create_organization_invitation(
+                    organization.id,
+                    other_user.id,
+                    &format!("forbidden-{suffix}@example.test"),
+                    "viewer",
+                    &[0x25; 32],
+                    Utc::now() + Duration::hours(1),
+                )
+                .await
+                .is_err(),
+            "Editors must not invite organization members"
+        );
+        assert!(
+            store
+                .create_organization_invitation(
+                    organization.id,
+                    other_user.id,
+                    &format!("forbidden-admin-{suffix}@example.test"),
+                    "admin",
+                    &[0x26; 32],
+                    Utc::now() + Duration::hours(1),
+                )
+                .await
+                .is_err(),
+            "Editors must not invite Admins"
+        );
 
         assert!(
             store
