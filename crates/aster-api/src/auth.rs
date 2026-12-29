@@ -973,6 +973,10 @@ pub(crate) async fn revoke_oidc_session(
     }
 }
 
+fn valid_security_events_pagination(limit: i64, offset: i64) -> bool {
+    (1..=100).contains(&limit) && (0..=10_000).contains(&offset)
+}
+
 #[derive(Deserialize)]
 pub(crate) struct SecurityEventsQuery {
     limit: Option<i64>,
@@ -986,7 +990,7 @@ pub(crate) async fn oidc_security_events(
 ) -> Response {
     let limit = query.limit.unwrap_or(50);
     let offset = query.offset.unwrap_or(0);
-    if !(1..=100).contains(&limit) || offset < 0 {
+    if !valid_security_events_pagination(limit, offset) {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let (Some(token), Some(settings)) = (session_cookie(&cookies), state.oidc.as_ref()) else {
@@ -1333,6 +1337,16 @@ mod tests {
             &allowed,
             None
         ));
+    }
+
+    #[test]
+    fn security_event_pagination_is_bounded() {
+        assert!(valid_security_events_pagination(50, 0));
+        assert!(valid_security_events_pagination(1, 10_000));
+        assert!(!valid_security_events_pagination(0, 0));
+        assert!(!valid_security_events_pagination(101, 0));
+        assert!(!valid_security_events_pagination(50, -1));
+        assert!(!valid_security_events_pagination(50, 10_001));
     }
 
     #[test]
