@@ -309,7 +309,10 @@ pub(crate) async fn ingest_events(
     let event_ids = records.iter().map(|event| event.event_id).collect();
     let accepted = records.len();
     if accepted > 0 {
-        state.postgres.enqueue_event_batch(project_id, &records).await?;
+        state
+            .postgres
+            .enqueue_event_batch(project_id, &records)
+            .await?;
     }
 
     Ok((
@@ -465,7 +468,10 @@ pub(crate) async fn import_historical_events(
 
     let event_ids = records.iter().map(|event| event.event_id).collect();
     let accepted = records.len();
-    state.postgres.enqueue_event_batch(project_id, &records).await?;
+    state
+        .postgres
+        .enqueue_event_batch(project_id, &records)
+        .await?;
 
     Ok((
         StatusCode::ACCEPTED,
