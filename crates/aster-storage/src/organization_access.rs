@@ -58,6 +58,7 @@ pub struct OidcLoginTransaction {
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct UserSession {
+    pub id: Uuid,
     pub user_id: Uuid,
     pub expires_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
@@ -80,6 +81,15 @@ pub struct OrganizationAuditEvent {
     pub target_user_id: Option<Uuid>,
     pub actor_email: Option<String>,
     pub target_email: Option<String>,
+    pub metadata: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct UserSecurityEvent {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub action: String,
     pub metadata: serde_json::Value,
     pub created_at: DateTime<Utc>,
 }
@@ -389,16 +399,26 @@ impl PostgresStore {
             return Err(StorageError::OrganizationAccess("invalid session"));
         }
 
-        Ok(sqlx::query_as::<_, UserSession>(
+        let mut tx = self.pool.begin().await?;
+        let session = sqlx::query_as::<_, UserSession>(
             "INSERT INTO user_sessions (token_digest, user_id, expires_at) \
              VALUES ($1, $2, $3) \
-             RETURNING user_id, expires_at, created_at, last_seen_at",
+             RETURNING id, user_id, expires_at, created_at, last_seen_at",
         )
         .bind(token_digest)
         .bind(user_id)
         .bind(expires_at)
-        .fetch_one(&self.pool)
-        .await?)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO user_security_events (user_id, action, metadata) VALUES ($1, 'session.created', $2)",
+        )
+        .bind(user_id)
+        .bind(json!({"session_id": session.id}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(session)
     }
 
     /// Resolve and touch a session only while it is active and unexpired.
@@ -420,19 +440,31 @@ impl PostgresStore {
         .await?)
     }
 
-    /// Revoke a session idempotently; unknown tokens are not disclosed.
+    /// Revoke a session and append its security event atomically.
     pub async fn revoke_user_session(&self, token_digest: &[u8]) -> Result<(), StorageError> {
         if token_digest.len() != 32 {
             return Err(StorageError::OrganizationAccess("invalid session token"));
         }
 
-        sqlx::query(
-            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now()) \
-             WHERE token_digest = $1",
+        let mut tx = self.pool.begin().await?;
+        if let Some((session_id, user_id)) = sqlx::query_as::<_, (Uuid, Uuid)>(
+            "UPDATE user_sessions SET revoked_at = now() \
+             WHERE token_digest = $1 AND revoked_at IS NULL \
+             RETURNING id, user_id",
         )
         .bind(token_digest)
-        .execute(&self.pool)
-        .await?;
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            sqlx::query(
+                "INSERT INTO user_security_events (user_id, action, metadata) VALUES ($1, 'session.revoked', $2)",
+            )
+            .bind(user_id)
+            .bind(json!({"session_id": session_id, "reason": "logout"}))
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -453,21 +485,57 @@ impl PostgresStore {
         .await?)
     }
 
-    /// Revoke one session belonging to the authenticated user.
+    /// Revoke one owned session and append its security event atomically.
     pub async fn revoke_user_session_by_id(
         &self,
         user_id: Uuid,
         session_id: Uuid,
     ) -> Result<bool, StorageError> {
-        let result = sqlx::query(
-            "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now())
+        let mut tx = self.pool.begin().await?;
+        let revoked = sqlx::query(
+            "UPDATE user_sessions SET revoked_at = now()
              WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
         )
         .bind(session_id)
         .bind(user_id)
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() > 0)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected() > 0;
+        if revoked {
+            sqlx::query(
+                "INSERT INTO user_security_events (user_id, action, metadata) VALUES ($1, 'session.revoked', $2)",
+            )
+            .bind(user_id)
+            .bind(json!({"session_id": session_id, "reason": "user_action"}))
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(revoked)
+    }
+
+    /// Return the most recent security events belonging to one authenticated user.
+    pub async fn list_user_security_events(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<UserSecurityEvent>, StorageError> {
+        if !(1..=100).contains(&limit) || offset < 0 {
+            return Err(StorageError::OrganizationAccess("invalid security event pagination"));
+        }
+        Ok(sqlx::query_as::<_, UserSecurityEvent>(
+            "SELECT id, user_id, action, metadata, created_at
+             FROM user_security_events
+             WHERE user_id = $1
+             ORDER BY created_at DESC, id DESC
+             LIMIT $2 OFFSET $3",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     /// Upsert a user after the OIDC layer has validated issuer, subject and claims.
