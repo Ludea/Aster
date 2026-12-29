@@ -3753,7 +3753,8 @@ mod tests {
             ..AnalyticsQuery::default()
         };
         let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
-        assert_eq!(parameters[11], ("timezone", "Europe/Paris"));
+        assert_eq!(parameters[12], ("timezone", "Europe/Paris"));
+        assert_eq!(parameters[11], ("city", ""));
     }
 
     #[test]
@@ -3763,6 +3764,18 @@ mod tests {
         assert!(QUERY_PARAMETERS_QUERY.contains("event_name = 'pageview'"));
         assert!(QUERY_PARAMETERS_QUERY.contains("country_code = {country:String}"));
         assert!(QUERY_PARAMETERS_QUERY.contains("region = {region:String}"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("city = {city:String}"));
+    }
+
+    #[test]
+    fn city_filter_is_bound_and_applied_to_analytics_queries() {
+        let query = AnalyticsQuery {
+            city: Some("Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
+        assert_eq!(parameters[11], ("city", "Paris"));
+        assert!(SUMMARY_QUERY.contains("city = {city:String}"));
     }
 
     #[test]
@@ -3806,6 +3819,7 @@ mod tests {
         assert!(CHANNELS_QUERY.contains("uniqCombined64If(distinct_id, event_name = 'pageview')"));
         assert!(CHANNELS_QUERY.contains("{country:String}"));
         assert!(CHANNELS_QUERY.contains("{region:String}"));
+        assert!(CHANNELS_QUERY.contains("{city:String}"));
     }
 
     #[test]
@@ -3815,6 +3829,7 @@ mod tests {
         assert!(JOURNEYS_QUERY.contains("{depth:UInt8}"));
         assert!(JOURNEYS_QUERY.contains("country_code = {country:String}"));
         assert!(JOURNEYS_QUERY.contains("region = {region:String}"));
+        assert!(JOURNEYS_QUERY.contains("city = {city:String}"));
         assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
     }
 
@@ -3851,6 +3866,7 @@ mod tests {
         assert!(two_steps.contains("{step_1_event:String}"));
         assert!(two_steps.contains("country_code = {country:String}"));
         assert!(two_steps.contains("region = {region:String}"));
+        assert!(two_steps.contains("city = {city:String}"));
         assert!(two_steps.contains("{step_0_filters:String}"));
         assert!(two_steps.contains("{step_0_path:String}"));
         assert!(two_steps.contains("{step_0_revenue:String}"));
