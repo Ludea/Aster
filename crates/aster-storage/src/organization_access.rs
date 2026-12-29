@@ -996,6 +996,9 @@ impl PostgresStore {
         organization_id: Uuid,
         actor_user_id: Uuid,
         action_filter: Option<&str>,
+        actor_filter: Option<&str>,
+        from: Option<chrono::DateTime<chrono::Utc>>,
+        to: Option<chrono::DateTime<chrono::Utc>>,
         limit: i64,
         offset: i64,
     ) -> Result<Vec<OrganizationAuditEvent>, StorageError> {
@@ -1016,10 +1019,13 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_as::<_, OrganizationAuditEvent>(
-            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 AND ($2::text IS NULL OR position(lower($2) in lower(audit.action)) > 0) ORDER BY audit.created_at DESC, audit.id DESC LIMIT $3 OFFSET $4",
+            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 AND ($2::text IS NULL OR position(lower($2) in lower(audit.action)) > 0) AND ($3::text IS NULL OR position(lower($3) in lower(coalesce(actor.email, ''))) > 0) AND ($4::timestamptz IS NULL OR audit.created_at >= $4) AND ($5::timestamptz IS NULL OR audit.created_at <= $5) ORDER BY audit.created_at DESC, audit.id DESC LIMIT $6 OFFSET $7",
         )
         .bind(organization_id)
         .bind(action_filter)
+        .bind(actor_filter)
+        .bind(from)
+        .bind(to)
         .bind(limit.clamp(1, 100))
         .bind(offset.max(0))
         .fetch_all(&self.pool)
