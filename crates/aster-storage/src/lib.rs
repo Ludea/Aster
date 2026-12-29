@@ -430,17 +430,6 @@ impl PostgresStore {
             .and_then(|value| value.parse::<i64>().ok())
             .filter(|value| *value > 0)
             .unwrap_or(10_000);
-
-        let global_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING")
-            .ok()
-            .and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value > 0)
-            .unwrap_or(100_000);
-        let project_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING_PER_PROJECT")
-            .ok()
-            .and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value > 0)
-            .unwrap_or(10_000);
         let rate_per_second = std::env::var("ASTER_INGESTION_RATE_LIMIT_PER_SECOND")
             .ok()
             .and_then(|value| value.parse::<f64>().ok())
