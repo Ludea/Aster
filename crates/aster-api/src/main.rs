@@ -542,7 +542,6 @@ async fn shutdown_signal() {
     std::future::pending::<()>().await;
 }
 
-
 #[cfg(test)]
 mod csv_export_tests {
     use super::analytics_json_to_csv;
