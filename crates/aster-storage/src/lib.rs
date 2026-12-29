@@ -393,6 +393,7 @@ pub struct PendingEventBatch {
     pub project_id: Uuid,
     pub payload: serde_json::Value,
     pub attempts: i32,
+    pub lease_token: Uuid,
 }
 
 #[derive(Clone)]
@@ -548,13 +549,14 @@ impl PostgresStore {
         self.claim_event_batch_for_project(None).await
     }
 
-    /// Claim a due batch for one project. This scoped variant also keeps integration tests
+    /// Claim a due batch for one project. This scoped variant keeps integration tests
     /// independent when they share a PostgreSQL database and run concurrently.
     async fn claim_event_batch_for_project(
         &self,
         project_id: Option<Uuid>,
     ) -> Result<Option<PendingEventBatch>, StorageError> {
         let mut tx = self.pool.begin().await?;
+        let lease_token = Uuid::new_v4();
 
         // A worker that repeatedly crashes on its final lease must not strand a row forever.
         sqlx::query(
@@ -562,6 +564,7 @@ impl PostgresStore {
             UPDATE event_ingestion_queue
             SET status = 'failed',
                 locked_at = NULL,
+                lease_token = NULL,
                 last_error = COALESCE(last_error, 'worker lease expired after retry budget')
             WHERE status = 'processing'
               AND attempts >= 10
@@ -590,13 +593,15 @@ impl PostgresStore {
             UPDATE event_ingestion_queue AS queue
             SET status = 'processing',
                 attempts = queue.attempts + 1,
-                locked_at = now()
+                locked_at = now(),
+                lease_token = $2
             FROM candidate
             WHERE queue.id = candidate.id
-            RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
+            RETURNING queue.id, queue.project_id, queue.payload, queue.attempts, queue.lease_token
             "#,
         )
         .bind(project_id)
+        .bind(lease_token)
         .fetch_optional(&mut *tx)
         .await?;
 
@@ -604,17 +609,54 @@ impl PostgresStore {
         Ok(batch)
     }
 
-    /// Remove a batch only after ClickHouse confirms the insert.
-    pub async fn complete_event_batch(&self, id: Uuid) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM event_ingestion_queue WHERE id = $1 AND status = 'processing'")
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    /// Extend a live lease only while its fencing token still owns the batch.
+    pub async fn renew_event_batch_lease(
+        &self,
+        id: Uuid,
+        lease_token: Uuid,
+    ) -> Result<bool, StorageError> {
+        let renewed = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            UPDATE event_ingestion_queue
+            SET locked_at = now()
+            WHERE id = $1
+              AND lease_token = $2
+              AND status = 'processing'
+              AND locked_at > now() - INTERVAL '5 minutes'
+            RETURNING id
+            "#,
+        )
+        .bind(id)
+        .bind(lease_token)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(renewed.is_some())
+    }
+
+    /// Remove a batch only after ClickHouse confirms the insert and the lease still matches.
+    pub async fn complete_event_batch(
+        &self,
+        id: Uuid,
+        lease_token: Uuid,
+    ) -> Result<bool, StorageError> {
+        let deleted = sqlx::query(
+            "DELETE FROM event_ingestion_queue WHERE id = $1 AND lease_token = $2 AND status = 'processing'",
+        )
+        .bind(id)
+        .bind(lease_token)
+        .execute(&self.pool)
+        .await?;
+        Ok(deleted.rows_affected() == 1)
     }
 
     /// Retry transient failures with bounded exponential backoff; retain terminal failures.
-    pub async fn retry_event_batch(&self, id: Uuid, error: &str) -> Result<bool, StorageError> {
+    /// A missing result means the worker no longer owns the lease and must not mutate the row.
+    pub async fn retry_event_batch(
+        &self,
+        id: Uuid,
+        lease_token: Uuid,
+        error: &str,
+    ) -> Result<Option<bool>, StorageError> {
         let status = sqlx::query_scalar::<_, String>(
             r#"
             UPDATE event_ingestion_queue
@@ -622,16 +664,20 @@ impl PostgresStore {
                 available_at = now() + make_interval(secs =>
                     LEAST(300, power(2, LEAST(attempts, 8))::integer)),
                 locked_at = NULL,
-                last_error = left($2, 1000)
-            WHERE id = $1 AND status = 'processing'
+                lease_token = NULL,
+                last_error = left($3, 1000)
+            WHERE id = $1
+              AND lease_token = $2
+              AND status = 'processing'
             RETURNING status
             "#,
         )
         .bind(id)
+        .bind(lease_token)
         .bind(error)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(status.as_deref() == Some("failed"))
+        Ok(status.map(|status| status == "failed"))
     }
 
     pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
