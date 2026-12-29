@@ -117,7 +117,11 @@ pub async fn list_audit_log(
     let actor = require_user(&state, &headers).await?;
     let limit = query.limit.unwrap_or(50);
     let offset = query.offset.unwrap_or(0);
-    let action = query.action.as_deref().map(str::trim).filter(|value| !value.is_empty());
+    let action = query
+        .action
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     if !(1..=100).contains(&limit) || offset < 0 {
         return Err(OrganizationApiError::Invalid(
             "limit must be between 1 and 100 and offset must be non-negative",
