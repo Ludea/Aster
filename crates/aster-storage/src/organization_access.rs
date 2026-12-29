@@ -1844,9 +1844,12 @@ mod role_policy_tests {
             .await
             .expect("clean up isolated organization and project");
 
-        sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
+        sqlx::query("DELETE FROM users WHERE id IN ($1, $2, $3, $4, $5)")
             .bind(user.id)
             .bind(other_user.id)
+            .bind(invitee.id)
+            .bind(wrong_email_user.id)
+            .bind(concurrent_user.id)
             .execute(&store.pool)
             .await
             .expect("clean up isolated users and dependent records");
