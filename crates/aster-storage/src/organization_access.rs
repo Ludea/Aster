@@ -1517,7 +1517,9 @@ mod role_policy_tests {
 
         store
             .pool
-            .execute("DROP TRIGGER aster_test_reject_invitation_accept_audit ON organization_audit_log")
+            .execute(
+                "DROP TRIGGER aster_test_reject_invitation_accept_audit ON organization_audit_log",
+            )
             .await
             .expect("remove invitation acceptance audit failure trigger");
         store
@@ -1561,7 +1563,11 @@ mod role_policy_tests {
             .expect("create invitation for revocation test");
         assert!(
             store
-                .revoke_organization_invitation(organization.id, revoke_invitation.id, other_user.id)
+                .revoke_organization_invitation(
+                    organization.id,
+                    revoke_invitation.id,
+                    other_user.id
+                )
                 .await
                 .is_err(),
             "Editors cannot revoke invitations"
