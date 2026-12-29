@@ -170,7 +170,7 @@ Project API keys have three explicit scopes after migration `0020`: `ingest` for
 
 Authenticated users can inspect and revoke their own active browser sessions:
 
-- `GET /api/v1/auth/sessions` returns session identifiers, creation/last-seen/expiry timestamps, and a `current` flag. It never returns session tokens or token digests.
+- `GET /api/v1/auth/sessions` returns session identifiers, creation/last-seen/expiry timestamps, and a `current` flag. It never returns session tokens or token digests. The result is capped at the 100 most recently active sessions, ordered deterministically by last-seen time, creation time, and session ID; older sessions are not included.
 - `DELETE /api/v1/auth/sessions/{session_id}` revokes the selected session only when it belongs to the authenticated user. Unknown, expired, revoked, or foreign session IDs return `404`.
 - Both endpoints require a valid Aster OIDC session. The existing session-origin middleware protects the state-changing DELETE request against cross-origin CSRF.
 
