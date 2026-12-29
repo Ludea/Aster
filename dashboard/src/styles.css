@@ -1020,3 +1020,42 @@
   color: #9cabb8;
   font-size: 12px;
 }
+
+.aster-dashboard .retention-table-scroll {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.aster-dashboard .retention-table {
+  min-width: 760px;
+  display: grid;
+  gap: 4px;
+  font-size: 10px;
+}
+.aster-dashboard .retention-row {
+  display: grid;
+  grid-template-columns: minmax(112px, 1.5fr) repeat(13, minmax(38px, 1fr));
+  gap: 4px;
+}
+.aster-dashboard .retention-row > span {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 3px;
+  border-radius: 3px;
+  color: #dce5ec;
+  background: #18232d;
+  text-align: center;
+  white-space: nowrap;
+}
+.aster-dashboard .retention-row .retention-cohort-label {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #aebdc9;
+}
+.aster-dashboard .retention-row.retention-header > span {
+  color: #91a1af;
+  background: transparent;
+  font-weight: 600;
+}
