@@ -158,10 +158,12 @@ pub async fn list_audit_log(
             .list_organization_audit_events(
                 organization_id,
                 actor_user_id,
-                action,
-                actor_filter,
-                query.from,
-                query.to,
+                aster_storage::OrganizationAuditFilter {
+                    action,
+                    actor: actor_filter,
+                    from: query.from,
+                    to: query.to,
+                },
                 limit,
                 offset,
             )
