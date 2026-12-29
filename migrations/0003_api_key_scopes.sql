@@ -13,4 +13,4 @@ BEGIN
             CHECK (scope IN ('ingest', 'read'));
     END IF;
 END;
-$;
+$$;
