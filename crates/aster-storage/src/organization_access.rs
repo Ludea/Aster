@@ -500,7 +500,8 @@ impl PostgresStore {
         .bind(user_id)
         .execute(&mut *tx)
         .await?
-        .rows_affected() > 0;
+        .rows_affected()
+            > 0;
         if revoked {
             sqlx::query(
                 "INSERT INTO user_security_events (user_id, action, metadata) VALUES ($1, 'session.revoked', $2)",
@@ -522,7 +523,9 @@ impl PostgresStore {
         offset: i64,
     ) -> Result<Vec<UserSecurityEvent>, StorageError> {
         if !(1..=100).contains(&limit) || offset < 0 {
-            return Err(StorageError::OrganizationAccess("invalid security event pagination"));
+            return Err(StorageError::OrganizationAccess(
+                "invalid security event pagination",
+            ));
         }
         Ok(sqlx::query_as::<_, UserSecurityEvent>(
             "SELECT id, user_id, action, metadata, created_at
