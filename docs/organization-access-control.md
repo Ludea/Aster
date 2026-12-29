@@ -185,3 +185,14 @@ Les opérations Owner/Admin sur les clés API de projet sont inscrites dans le j
 - `project.api_key_revoked` lors de la révocation.
 
 Les mutations effectuées depuis une session OIDC enregistrent l'identifiant de l'utilisateur. Les mutations autorisées par `ASTER_ADMIN_TOKEN` sont conservées avec un acteur nul, ce qui les distingue des actions d'un membre. L'insertion de l'événement et la mutation de clé sont atomiques : en cas d'échec de l'audit, la transaction annule également la mutation.
+
+### Audit des changements de configuration projet
+
+Les changements de fuseau horaire, de configuration des alertes et de domaine sont également journalisés dans `organization_audit_log` :
+
+- `project.timezone_updated` enregistre le nouveau fuseau IANA ;
+- `project.alert_settings_updated` enregistre les états et seuils des alertes ainsi que les options des rapports programmés, sans enregistrer l'URL du webhook Slack ni les adresses e-mail ;
+- `project.domain_updated` enregistre le domaine configuré, sans le jeton TXT de vérification ;
+- `project.domain_verified` confirme la vérification DNS sans exposer le jeton.
+
+Chaque événement est inséré dans la même transaction PostgreSQL que sa modification. Les actions OIDC conservent l'identifiant du membre ; les actions autorisées par le jeton administrateur ont un acteur nul.
