@@ -2292,16 +2292,19 @@ pub async fn create_goal_definition(
     let goal = validate_goal_definition(input)?;
     let created = state
         .postgres
-        .create_goal(aster_storage::NewGoal {
-            project_id,
-            name: &goal.name,
-            goal_type: &goal.goal_type,
-            event_name: goal.event_name.as_deref(),
-            pathname: goal.pathname.as_deref(),
-            revenue_property: goal.revenue_property.as_deref(),
-            currency_property: goal.currency_property.as_deref(),
-            property_filters: &goal.property_filters,
-        }, None)
+        .create_goal(
+            aster_storage::NewGoal {
+                project_id,
+                name: &goal.name,
+                goal_type: &goal.goal_type,
+                event_name: goal.event_name.as_deref(),
+                pathname: goal.pathname.as_deref(),
+                revenue_property: goal.revenue_property.as_deref(),
+                currency_property: goal.currency_property.as_deref(),
+                property_filters: &goal.property_filters,
+            },
+            None,
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
