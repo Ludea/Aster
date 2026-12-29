@@ -522,7 +522,7 @@ impl PostgresStore {
         limit: i64,
         offset: i64,
     ) -> Result<Vec<UserSecurityEvent>, StorageError> {
-        if !(1..=100).contains(&limit) || offset < 0 {
+        if !(1..=100).contains(&limit) || !(0..=10_000).contains(&offset) {
             return Err(StorageError::OrganizationAccess(
                 "invalid security event pagination",
             ));
