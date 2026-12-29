@@ -1178,7 +1178,7 @@ mod role_policy_tests {
                      RAISE EXCEPTION 'injected audit failure';
                  END IF;
                  RETURN NEW;
-                 END $aster_test$",
+                 END; $aster_test$",
             )
             .await
             .expect("install failure-injection function");
