@@ -392,8 +392,13 @@ async fn main() -> anyhow::Result<()> {
 /// callers request `?format=csv`. The original handlers still enforce access
 /// controls and apply all report filters.
 async fn csv_export_middleware(request: Request, next: Next) -> Response {
-    let is_analytics_get =
-        request.method() == Method::GET && request.uri().path().starts_with("/api/v1/analytics/");
+    let is_get = request.method() == Method::GET;
+    let path = request.uri().path();
+    let is_analytics_get = is_get && path.starts_with("/api/v1/analytics/");
+    let is_audit_log_get = is_get
+        && path.starts_with("/api/v1/organizations/")
+        && path.ends_with("/audit-log");
+    let is_export_get = is_analytics_get || is_audit_log_get;
     let wants_csv = request.uri().query().is_some_and(|query| {
         url::form_urlencoded::parse(query.as_bytes())
             .any(|(key, value)| key == "format" && value.eq_ignore_ascii_case("csv"))
@@ -421,7 +426,7 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
     }
 
     let response = next.run(request).await;
-    if !is_analytics_get || !wants_csv || !response.status().is_success() {
+    if !is_export_get || !wants_csv || !response.status().is_success() {
         return response;
     }
 
@@ -445,9 +450,14 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
         CONTENT_TYPE,
         HeaderValue::from_static("text/csv; charset=utf-8"),
     );
+    let filename = if is_audit_log_get {
+        "attachment; filename=aster-audit-log.csv"
+    } else {
+        "attachment; filename=aster-analytics.csv"
+    };
     parts.headers.insert(
         CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=aster-analytics.csv"),
+        HeaderValue::from_static(filename),
     );
     parts.headers.remove(CONTENT_LENGTH);
     Response::from_parts(parts, Body::from(csv))
