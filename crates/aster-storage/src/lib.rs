@@ -397,6 +397,16 @@ pub struct IngestionQueueMetrics {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ProjectIngestionQueueMetrics {
+    pub project_id: Uuid,
+    pub pending_batches: i64,
+    pub processing_batches: i64,
+    pub failed_batches: i64,
+    pub retrying_batches: i64,
+    pub oldest_pending_age_seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct FailedEventBatch {
     pub id: Uuid,
     pub project_id: Uuid,
@@ -717,6 +727,32 @@ impl PostgresStore {
             "#,
         )
         .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Aggregate queue health independently for every project with queued work.
+    pub async fn ingestion_queue_metrics_by_project(
+        &self,
+    ) -> Result<Vec<ProjectIngestionQueueMetrics>, StorageError> {
+        Ok(sqlx::query_as::<_, ProjectIngestionQueueMetrics>(
+            r#"
+            SELECT
+                project_id,
+                count(*) FILTER (WHERE status = 'pending')::bigint AS pending_batches,
+                count(*) FILTER (WHERE status = 'processing')::bigint AS processing_batches,
+                count(*) FILTER (WHERE status = 'failed')::bigint AS failed_batches,
+                count(*) FILTER (WHERE status = 'pending' AND attempts > 0)::bigint AS retrying_batches,
+                COALESCE(
+                    FLOOR(EXTRACT(EPOCH FROM (now() - min(created_at)
+                        FILTER (WHERE status = 'pending'))))::bigint,
+                    0
+                ) AS oldest_pending_age_seconds
+            FROM event_ingestion_queue
+            GROUP BY project_id
+            ORDER BY project_id
+            "#,
+        )
+        .fetch_all(&self.pool)
         .await?)
     }
 
