@@ -1609,10 +1609,16 @@ mod role_policy_tests {
                 &format!("expired-{suffix}@example.test"),
                 "viewer",
                 &expired_digest,
-                Utc::now() - Duration::minutes(1),
+                Utc::now() + Duration::hours(1),
             )
             .await
-            .expect("create already-expired invitation");
+            .expect("create invitation for expiry test");
+        sqlx::query("UPDATE organization_invitations SET expires_at = $2 WHERE id = $1")
+            .bind(expired_invitation.id)
+            .bind(Utc::now() - Duration::minutes(1))
+            .execute(&store.pool)
+            .await
+            .expect("expire invitation");
         assert!(
             store
                 .accept_organization_invitation(expired_invitation.id, &expired_digest, invitee.id)
