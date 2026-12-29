@@ -496,7 +496,7 @@ fn csv_cell(value: &serde_json::Value) -> String {
         serde_json::Value::Null => String::new(),
         serde_json::Value::String(value) => {
             let formula = value.trim_start_matches(|character: char| {
-                matches!(character, ' ' | '\\t' | '\\r' | '\\n')
+                matches!(character, ' ' | '\t' | '\r' | '\n')
             });
             if formula.starts_with(|character: char| matches!(character, '=' | '+' | '-' | '@')) {
                 format!("'{value}")
