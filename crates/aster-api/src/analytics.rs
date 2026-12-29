@@ -28,6 +28,7 @@ session_metrics AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
       AND occurred_at >= toDateTime({from:Date}, {timezone:String})
       AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -63,6 +64,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 FORMAT JSONEachRow
@@ -132,6 +134,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY toDate(occurred_at, {timezone:String})
@@ -155,6 +158,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
 GROUP BY toStartOfHour(occurred_at, 'UTC')
@@ -186,6 +190,7 @@ WITH first_seen AS (
       AND ({pathname:String} = '' OR pathname = {pathname:String})
       AND ({country:String} = '' OR country_code = {country:String})
       AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
       AND occurred_at >= toDateTime({from:Date}, {timezone:String})
       AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
     GROUP BY distinct_id
@@ -221,6 +226,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -249,6 +255,7 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
       AND occurred_at >= toDateTime({from:Date}, {timezone:String})
       AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -288,6 +295,7 @@ WITH session_pages AS (
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
       AND occurred_at >= toDateTime({from:Date}, {timezone:String})
       AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
       AND event_name = 'pageview'
@@ -326,6 +334,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND referrer_source != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
@@ -358,6 +367,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND (utm_source != '' OR utm_medium != '' OR utm_campaign != '' OR utm_content != '' OR utm_term != '')
@@ -398,6 +408,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
   AND event_name = 'pageview'
@@ -424,6 +435,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -450,6 +462,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND browser != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
@@ -477,6 +490,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND operating_system != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
@@ -504,6 +518,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview'
   AND country_code != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
@@ -528,6 +543,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview' AND region != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -549,8 +565,10 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND event_name = 'pageview' AND city != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -558,7 +576,8 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String}) AND occurred_at >= toDateTime({from:Date}, {timezone:String}) AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY)";
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String}) AND occurred_at >= toDateTime({from:Date}, {timezone:String}) AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY)";
 
 #[derive(Debug, Clone)]
 struct FunnelStep {
@@ -634,6 +653,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY referrer_source
@@ -660,6 +680,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
@@ -685,6 +706,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY pathname
@@ -714,6 +736,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
@@ -738,6 +761,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND JSONExtractString(properties, 'search_query') != ''
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -766,6 +790,7 @@ WITH page_sequence AS (
       AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
       AND ({country:String} = '' OR country_code = {country:String})
       AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
       AND occurred_at >= toDateTime({from:Date}, {timezone:String})
       AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 ), journey_steps AS (
@@ -802,6 +827,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND JSONExtractUInt(properties, 'duration_seconds') > 0
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -851,6 +877,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY property
@@ -875,6 +902,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND JSONHas(properties, {property:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
@@ -902,6 +930,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
@@ -928,6 +957,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
@@ -958,6 +988,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY value
@@ -982,6 +1013,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY event_name
@@ -1010,6 +1042,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 GROUP BY content
@@ -1034,6 +1067,7 @@ pub struct AnalyticsQuery {
     property: Option<String>,
     country: Option<String>,
     region: Option<String>,
+    city: Option<String>,
     direction: Option<String>,
     depth: Option<u8>,
     steps: Option<String>,
@@ -1170,6 +1204,7 @@ pub struct FunnelComparisonQuery {
     property: Option<String>,
     country: Option<String>,
     region: Option<String>,
+    city: Option<String>,
     direction: Option<String>,
     depth: Option<u8>,
     steps: Option<String>,
@@ -1195,6 +1230,7 @@ impl FunnelComparisonQuery {
             property: self.property.clone(),
             country: self.country.clone(),
             region: self.region.clone(),
+            city: self.city.clone(),
             direction: self.direction.clone(),
             depth: self.depth,
             steps: self.steps.clone(),
@@ -1601,6 +1637,7 @@ fn resolve_date_range(
         query.pathname.as_ref(),
         query.country.as_ref(),
         query.region.as_ref(),
+        query.city.as_ref(),
     ]
     .into_iter()
     .flatten()
@@ -1644,7 +1681,7 @@ fn query_parameters<'a>(
     from: &'a str,
     to: &'a str,
     query: &'a AnalyticsQuery,
-) -> [(&'static str, &'a str); 12] {
+) -> [(&'static str, &'a str); 13] {
     [
         ("project_id", project_id),
         ("from", from),
@@ -1657,6 +1694,7 @@ fn query_parameters<'a>(
         ("pathname", query.pathname.as_deref().unwrap_or("")),
         ("country", query.country.as_deref().unwrap_or("")),
         ("region", query.region.as_deref().unwrap_or("")),
+        ("city", query.city.as_deref().unwrap_or("")),
         ("timezone", query.timezone.as_deref().unwrap_or("UTC")),
     ]
 }
@@ -1883,6 +1921,7 @@ pub struct SavedSegmentFilters {
     pub pathname: String,
     pub country: String,
     pub region: String,
+    pub city: String,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2115,7 +2154,7 @@ async fn validate_saved_funnel_goals(
 }
 
 fn segment_filters_json(filters: SavedSegmentFilters) -> serde_json::Value {
-    serde_json::json!({ "device": filters.device, "browser": filters.browser, "os": filters.os, "source": filters.source, "campaign": filters.campaign, "pathname": filters.pathname, "country": filters.country, "region": filters.region })
+    serde_json::json!({ "device": filters.device, "browser": filters.browser, "os": filters.os, "source": filters.source, "campaign": filters.campaign, "pathname": filters.pathname, "country": filters.country, "region": filters.region, "city": filters.city })
 }
 pub async fn saved_segments(
     State(state): State<AppState>,
@@ -2520,6 +2559,7 @@ pub async fn goals(
             "region".to_owned(),
             query.region.clone().unwrap_or_default(),
         ),
+        ("city".to_owned(), query.city.clone().unwrap_or_default()),
         (
             "timezone".to_owned(),
             query.timezone.clone().unwrap_or_else(|| "UTC".to_owned()),
@@ -2549,6 +2589,7 @@ pub async fn goals(
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
              AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
+             AND ({{city:String}} = '' OR city = {{city:String}}) \\
              AND event_name = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
              AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
@@ -2600,6 +2641,7 @@ pub async fn goals(
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
              AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
+             AND ({{city:String}} = '' OR city = {{city:String}}) \\
              AND event_name = 'pageview' AND pathname = goal.2 \\
              AND {GOAL_PROPERTY_FILTER_PREDICATE} \\
              AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
@@ -2654,6 +2696,7 @@ pub async fn goals(
              AND ({{pathname:String}} = '' OR pathname = {{pathname:String}}) \\
              AND ({{country:String}} = '' OR country_code = {{country:String}}) \\
              AND ({{region:String}} = '' OR region = {{region:String}}) \\
+             AND ({{city:String}} = '' OR city = {{city:String}}) \\
              AND event_name = goal.2 AND JSONHas(properties, goal.3) \\
              AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.5, key), JSONExtractKeys(goal.5)) \\
              AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) \\
@@ -3097,6 +3140,7 @@ WHERE project_id = {project_id:UUID}
   AND ({pathname:String} = '' OR pathname = {pathname:String})
   AND ({country:String} = '' OR country_code = {country:String})
   AND ({region:String} = '' OR region = {region:String})
+  AND ({city:String} = '' OR city = {city:String})
   AND occurred_at >= toDateTime({from:Date}, {timezone:String})
   AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY
 ORDER BY occurred_at DESC, event_id DESC
@@ -3709,7 +3753,8 @@ mod tests {
             ..AnalyticsQuery::default()
         };
         let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
-        assert_eq!(parameters[11], ("timezone", "Europe/Paris"));
+        assert_eq!(parameters[12], ("timezone", "Europe/Paris"));
+        assert_eq!(parameters[11], ("city", ""));
     }
 
     #[test]
@@ -3719,6 +3764,18 @@ mod tests {
         assert!(QUERY_PARAMETERS_QUERY.contains("event_name = 'pageview'"));
         assert!(QUERY_PARAMETERS_QUERY.contains("country_code = {country:String}"));
         assert!(QUERY_PARAMETERS_QUERY.contains("region = {region:String}"));
+        assert!(QUERY_PARAMETERS_QUERY.contains("city = {city:String}"));
+    }
+
+    #[test]
+    fn city_filter_is_bound_and_applied_to_analytics_queries() {
+        let query = AnalyticsQuery {
+            city: Some("Paris".to_owned()),
+            ..AnalyticsQuery::default()
+        };
+        let parameters = query_parameters("project", "2026-12-01", "2026-12-28", &query);
+        assert_eq!(parameters[11], ("city", "Paris"));
+        assert!(SUMMARY_QUERY.contains("city = {city:String}"));
     }
 
     #[test]
@@ -3762,6 +3819,7 @@ mod tests {
         assert!(CHANNELS_QUERY.contains("uniqCombined64If(distinct_id, event_name = 'pageview')"));
         assert!(CHANNELS_QUERY.contains("{country:String}"));
         assert!(CHANNELS_QUERY.contains("{region:String}"));
+        assert!(CHANNELS_QUERY.contains("{city:String}"));
     }
 
     #[test]
@@ -3771,6 +3829,7 @@ mod tests {
         assert!(JOURNEYS_QUERY.contains("{depth:UInt8}"));
         assert!(JOURNEYS_QUERY.contains("country_code = {country:String}"));
         assert!(JOURNEYS_QUERY.contains("region = {region:String}"));
+        assert!(JOURNEYS_QUERY.contains("city = {city:String}"));
         assert!(JOURNEYS_QUERY.contains("WHERE pathname = {start:String}"));
     }
 
@@ -3807,6 +3866,7 @@ mod tests {
         assert!(two_steps.contains("{step_1_event:String}"));
         assert!(two_steps.contains("country_code = {country:String}"));
         assert!(two_steps.contains("region = {region:String}"));
+        assert!(two_steps.contains("city = {city:String}"));
         assert!(two_steps.contains("{step_0_filters:String}"));
         assert!(two_steps.contains("{step_0_path:String}"));
         assert!(two_steps.contains("{step_0_revenue:String}"));
@@ -3842,6 +3902,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -3867,6 +3928,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -3897,6 +3959,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -3925,6 +3988,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -3957,6 +4021,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -3980,6 +4045,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -4086,6 +4152,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
@@ -4120,6 +4187,7 @@ mod tests {
             property: None,
             country: None,
             region: None,
+            city: None,
             direction: None,
             depth: None,
             steps: None,
