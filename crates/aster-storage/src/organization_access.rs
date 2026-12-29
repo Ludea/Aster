@@ -995,6 +995,7 @@ impl PostgresStore {
         &self,
         organization_id: Uuid,
         actor_user_id: Uuid,
+        action_filter: Option<&str>,
         limit: i64,
         offset: i64,
     ) -> Result<Vec<OrganizationAuditEvent>, StorageError> {
@@ -1015,9 +1016,10 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_as::<_, OrganizationAuditEvent>(
-            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 ORDER BY audit.created_at DESC, audit.id DESC LIMIT $2 OFFSET $3",
+            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 AND ($2::text IS NULL OR position(lower($2) in lower(audit.action)) > 0) ORDER BY audit.created_at DESC, audit.id DESC LIMIT $3 OFFSET $4",
         )
         .bind(organization_id)
+        .bind(action_filter)
         .bind(limit.clamp(1, 100))
         .bind(offset.max(0))
         .fetch_all(&self.pool)
