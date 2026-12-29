@@ -344,6 +344,54 @@ pub(crate) async fn ingest_events(
     ))
 }
 
+/// Read operational ingestion queue metrics using the administrator credential.
+pub(crate) async fn ingestion_queue_metrics(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<aster_storage::IngestionQueueMetrics>, IngestError> {
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
+    if state.admin_token.is_empty() || token != state.admin_token {
+        return Err(IngestError::Unauthorized);
+    }
+    Ok(Json(state.postgres.ingestion_queue_metrics().await?))
+}
+
+/// List dead-letter batches without returning their potentially sensitive event payloads.
+pub(crate) async fn list_failed_event_batches(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::FailedEventBatch>>, IngestError> {
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
+    if state.admin_token.is_empty() || token != state.admin_token {
+        return Err(IngestError::Unauthorized);
+    }
+    Ok(Json(state.postgres.list_failed_event_batches(100).await?))
+}
+
+/// Explicitly replay one dead-letter batch. The operation is idempotent and only
+/// transitions rows that are currently in the failed state.
+pub(crate) async fn replay_failed_event_batch(
+    State(state): State<AppState>,
+    Path(batch_id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, Json<serde_json::Value>), IngestError> {
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
+    if state.admin_token.is_empty() || token != state.admin_token {
+        return Err(IngestError::Unauthorized);
+    }
+    let replayed = state.postgres.replay_failed_event_batch(batch_id).await?;
+    if !replayed {
+        return Ok((
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "failed ingestion batch not found"})),
+        ));
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({"id": batch_id, "status": "pending"})),
+    ))
+}
+
 /// Drain durable event batches. Multiple replicas coordinate through PostgreSQL row locks.
 pub(crate) async fn run_worker(state: AppState) {
     use std::time::Duration;
