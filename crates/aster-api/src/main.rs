@@ -395,9 +395,8 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
     let is_get = request.method() == Method::GET;
     let path = request.uri().path();
     let is_analytics_get = is_get && path.starts_with("/api/v1/analytics/");
-    let is_audit_log_get = is_get
-        && path.starts_with("/api/v1/organizations/")
-        && path.ends_with("/audit-log");
+    let is_audit_log_get =
+        is_get && path.starts_with("/api/v1/organizations/") && path.ends_with("/audit-log");
     let is_export_get = is_analytics_get || is_audit_log_get;
     let wants_csv = request.uri().query().is_some_and(|query| {
         url::form_urlencoded::parse(query.as_bytes())
@@ -455,10 +454,9 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
     } else {
         "attachment; filename=aster-analytics.csv"
     };
-    parts.headers.insert(
-        CONTENT_DISPOSITION,
-        HeaderValue::from_static(filename),
-    );
+    parts
+        .headers
+        .insert(CONTENT_DISPOSITION, HeaderValue::from_static(filename));
     parts.headers.remove(CONTENT_LENGTH);
     Response::from_parts(parts, Body::from(csv))
 }
