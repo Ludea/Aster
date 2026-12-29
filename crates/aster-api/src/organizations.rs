@@ -106,6 +106,9 @@ pub struct AuditLogQuery {
     limit: Option<i64>,
     offset: Option<i64>,
     action: Option<String>,
+    actor: Option<String>,
+    from: Option<chrono::DateTime<chrono::Utc>>,
+    to: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 pub async fn list_audit_log(
@@ -122,20 +125,40 @@ pub async fn list_audit_log(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
+    let actor = query
+        .actor
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     if !(1..=100).contains(&limit) || offset < 0 {
         return Err(OrganizationApiError::Invalid(
             "limit must be between 1 and 100 and offset must be non-negative",
         ));
     }
-    if action.is_some_and(|value| value.len() > 100) {
+    if action.is_some_and(|value| value.len() > 100)
+        || actor.is_some_and(|value| value.len() > 320)
+    {
         return Err(OrganizationApiError::Invalid(
-            "action filter must not exceed 100 bytes",
+            "action filter must not exceed 100 bytes and actor filter must not exceed 320 bytes",
+        ));
+    }
+    if query.from.zip(query.to).is_some_and(|(from, to)| from > to) {
+        return Err(OrganizationApiError::Invalid(
+            "from must be earlier than or equal to to",
         ));
     }
     Ok(Json(
         state
             .postgres
-            .list_organization_audit_events(organization_id, actor, action, limit, offset)
+            .list_organization_audit_events(
+                organization_id,
+                actor,
+                action,
+                query.from,
+                query.to,
+                limit,
+                offset,
+            )
             .await?,
     ))
 }
