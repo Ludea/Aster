@@ -191,6 +191,16 @@ impl IntoResponse for IngestError {
                 "API key does not allow event ingestion",
             ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Storage(StorageError::RateLimited(retry_after)) => {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [(axum::http::header::RETRY_AFTER, retry_after.to_string())],
+                    Json(ErrorResponse {
+                        error: "project ingestion rate limit exceeded; retry later",
+                    }),
+                )
+                    .into_response();
+            }
             Self::Storage(StorageError::QueueFull) => {
                 return (
                     StatusCode::SERVICE_UNAVAILABLE,

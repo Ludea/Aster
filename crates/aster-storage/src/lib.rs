@@ -201,6 +201,8 @@ pub enum StorageError {
     OrganizationAccess(&'static str),
     #[error("event ingestion queue capacity reached")]
     QueueFull,
+    #[error("project ingestion rate limit exceeded; retry after {0} seconds")]
+    RateLimited(u64),
     #[error("ClickHouse TLS configuration failed: {0}")]
     TlsConfig(#[from] rustls::Error),
     #[error("ClickHouse HTTP transport failed: {0}")]
@@ -428,25 +430,45 @@ impl PostgresStore {
             .and_then(|value| value.parse::<i64>().ok())
             .filter(|value| *value > 0)
             .unwrap_or(10_000);
+        let rate_per_second = std::env::var("ASTER_INGESTION_RATE_LIMIT_PER_SECOND")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(10.0);
+        let burst = std::env::var("ASTER_INGESTION_RATE_LIMIT_BURST")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value >= 1.0)
+            .unwrap_or(100.0);
 
-        self.enqueue_event_batch_with_limits(project_id, records, global_limit, project_limit)
-            .await
+        self.enqueue_event_batch_with_limits(
+            project_id,
+            records,
+            global_limit,
+            project_limit,
+            rate_per_second,
+            burst,
+        )
+        .await
     }
 
-    /// Enqueue with explicit limits; exposed for deterministic storage integration tests.
+    /// Enqueue with explicit queue and per-project rate limits. Limits are enforced
+    /// inside the same transaction so rejected batches consume neither capacity nor tokens.
     pub async fn enqueue_event_batch_with_limits<T: Serialize>(
         &self,
         project_id: Uuid,
         records: &[T],
         global_limit: i64,
         project_limit: i64,
+        rate_per_second: f64,
+        burst: f64,
     ) -> Result<Uuid, StorageError> {
         let id = Uuid::new_v4();
         let payload = serde_json::to_value(records)?;
         let mut tx = self.pool.begin().await?;
 
-        // A single database-wide lock makes the global and per-project capacity
-        // checks atomic across all API replicas and concurrent ingestion requests.
+        // A single database-wide lock makes queue capacity checks and admission atomic
+        // across all API replicas. Token-bucket rows are additionally project-scoped.
         sqlx::query("SELECT pg_advisory_xact_lock(781234567890123)")
             .execute(&mut *tx)
             .await?;
@@ -467,6 +489,48 @@ impl PostgresStore {
             return Err(StorageError::QueueFull);
         }
 
+        let admitted = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            INSERT INTO project_ingestion_rate_limits (project_id, tokens, updated_at)
+            VALUES ($1, $2 - 1, now())
+            ON CONFLICT (project_id) DO UPDATE
+            SET tokens = GREATEST(
+                    0.0,
+                    LEAST($2, project_ingestion_rate_limits.tokens
+                        + EXTRACT(EPOCH FROM (now() - project_ingestion_rate_limits.updated_at)) * $3) - 1.0
+                ),
+                updated_at = now()
+            WHERE LEAST($2, project_ingestion_rate_limits.tokens
+                + EXTRACT(EPOCH FROM (now() - project_ingestion_rate_limits.updated_at)) * $3) >= 1.0
+            RETURNING project_id
+            "#,
+        )
+        .bind(project_id)
+        .bind(burst)
+        .bind(rate_per_second)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if admitted.is_none() {
+            let retry_after = sqlx::query_scalar::<_, i64>(
+                r#"
+                SELECT GREATEST(
+                    1,
+                    CEIL((1.0 - LEAST($2, tokens
+                        + EXTRACT(EPOCH FROM (now() - updated_at)) * $3)) / $3)::bigint
+                )
+                FROM project_ingestion_rate_limits
+                WHERE project_id = $1
+                "#,
+            )
+            .bind(project_id)
+            .bind(burst)
+            .bind(rate_per_second)
+            .fetch_one(&mut *tx)
+            .await?;
+            return Err(StorageError::RateLimited(retry_after as u64));
+        }
+
         sqlx::query(
             "INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)",
         )
@@ -481,6 +545,15 @@ impl PostgresStore {
 
     /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
     pub async fn claim_event_batch(&self) -> Result<Option<PendingEventBatch>, StorageError> {
+        self.claim_event_batch_for_project(None).await
+    }
+
+    /// Claim a due batch for one project. This scoped variant also keeps integration tests
+    /// independent when they share a PostgreSQL database and run concurrently.
+    async fn claim_event_batch_for_project(
+        &self,
+        project_id: Option<Uuid>,
+    ) -> Result<Option<PendingEventBatch>, StorageError> {
         let mut tx = self.pool.begin().await?;
 
         // A worker that repeatedly crashes on its final lease must not strand a row forever.
@@ -503,10 +576,13 @@ impl PostgresStore {
             WITH candidate AS (
                 SELECT id
                 FROM event_ingestion_queue
-                WHERE (status = 'pending' AND available_at <= now())
-                   OR (status = 'processing'
-                       AND locked_at < now() - INTERVAL '5 minutes'
-                       AND attempts < 10)
+                WHERE ($1::uuid IS NULL OR project_id = $1)
+                  AND (
+                    (status = 'pending' AND available_at <= now())
+                    OR (status = 'processing'
+                        AND locked_at < now() - INTERVAL '5 minutes'
+                        AND attempts < 10)
+                  )
                 ORDER BY available_at, created_at, id
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
@@ -520,6 +596,7 @@ impl PostgresStore {
             RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
             "#,
         )
+        .bind(project_id)
         .fetch_optional(&mut *tx)
         .await?;
 
@@ -1882,7 +1959,7 @@ mod tests {
             .await
             .expect("persist event batch");
         let claimed = store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim persisted batch")
             .expect("batch should be available");
@@ -1904,7 +1981,7 @@ mod tests {
             .await
             .expect("make retry immediately available");
         let retried = store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim retried batch")
             .expect("retried batch should be available");
@@ -1932,7 +2009,7 @@ mod tests {
             .await
             .expect("persist terminal test batch");
         store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim terminal test batch")
             .expect("terminal test batch should be available");
@@ -1965,6 +2042,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn project_ingestion_rate_limit_is_shared_and_returns_retry_after() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Rate limit {suffix}"),
+                &format!("rate-limit-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Rate limit test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+
+        store
+            .enqueue_event_batch_with_limits(
+                project.id,
+                &[serde_json::json!({"event": 1})],
+                100_000,
+                100,
+                0.01,
+                1.0,
+            )
+            .await
+            .expect("first batch should consume the burst token");
+
+        let rejected = store
+            .enqueue_event_batch_with_limits(
+                project.id,
+                &[serde_json::json!({"event": 2})],
+                100_000,
+                100,
+                0.01,
+                1.0,
+            )
+            .await;
+        assert!(
+            matches!(rejected, Err(StorageError::RateLimited(seconds)) if seconds >= 1),
+            "second batch should be rate limited with a retry delay"
+        );
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and rate-limit rows");
+    }
+
+    #[tokio::test]
     async fn event_ingestion_queue_enforces_project_capacity_atomically() {
         let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
             eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
@@ -1993,6 +2127,8 @@ mod tests {
                 &[serde_json::json!({"event": 1})],
                 100_000,
                 1,
+                10.0,
+                10.0,
             )
             .await
             .expect("first batch should fit the project capacity");
@@ -2003,6 +2139,8 @@ mod tests {
                 &[serde_json::json!({"event": 2})],
                 100_000,
                 1,
+                10.0,
+                10.0,
             )
             .await;
         assert!(matches!(rejected, Err(StorageError::QueueFull)));

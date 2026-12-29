@@ -128,7 +128,9 @@ The API first commits each enriched batch to the PostgreSQL `event_ingestion_que
 
 This is an at-least-once delivery pipeline: if ClickHouse commits an insert but the response is lost, the worker may retry the same persisted batch. Stable event IDs and the `ReplacingMergeTree` table support eventual replacement during merges, but they do not provide an immediate exactly-once guarantee. Queue admission is bounded across all API replicas. By default, the queue accepts at most 100,000 pending/processing batches globally and 10,000 per project. Set `ASTER_INGESTION_QUEUE_MAX_PENDING` and `ASTER_INGESTION_QUEUE_MAX_PENDING_PER_PROJECT` to positive integers to override these limits on every API replica. Admission checks and inserts are serialized by a PostgreSQL transaction-scoped advisory lock, so concurrent replicas cannot exceed the configured bounds. When either limit is reached, ingestion returns HTTP 503 with `Retry-After: 5`; clients should retry the unchanged batch with its stable event IDs.
 
-Distributed per-project rate limiting, operator-facing dead-letter replay/metrics and materialized aggregates remain follow-up work.
+Per-project ingestion is also rate-limited with a PostgreSQL-backed token bucket shared by all API replicas. Defaults are 10 accepted batches per second with a burst of 100 batches per project. Configure `ASTER_INGESTION_RATE_LIMIT_PER_SECOND` and `ASTER_INGESTION_RATE_LIMIT_BURST` consistently across replicas. A rate-limited request receives HTTP 429 and a `Retry-After` value in seconds. Queue-capacity rejection remains HTTP 503 with its own retry delay. Queue admission and token consumption share one PostgreSQL transaction, so a full queue does not consume rate-limit tokens.
+
+Operator-facing dead-letter replay/metrics and materialized aggregates remain follow-up work.
 
 The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. They can also be supplied by a custom `contextProvider`. Campaign dimensions are available through the analytics campaigns report.
 
