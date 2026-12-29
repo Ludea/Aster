@@ -196,3 +196,17 @@ error, clears any lease fields, and makes the batch immediately available.
 Unknown IDs and batches that are no longer failed return HTTP 404. Replay is
 deliberately an explicit administrator action; it does not automatically
 replay terminal failures or expose stored event payloads.
+
+
+For project-level triage, the administrator can retrieve one aggregate row
+per project that currently has queued batches:
+
+```http
+GET /api/v1/admin/ingestion/projects
+Authorization: Bearer $ASTER_ADMIN_TOKEN
+```
+
+Each row includes the project ID, pending/processing/failed/retrying counts,
+and the age of its oldest pending batch. Projects with no queue rows are
+omitted. This endpoint contains metadata only and uses the same administrator
+credential as the global queue endpoint.
