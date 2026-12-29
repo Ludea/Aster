@@ -624,3 +624,20 @@ live and follows Google's freshness and quota limits.
 ## City filtering
 
 Analytics reports accept an optional `city` filter containing the exact city name stored by GeoIP enrichment. It can be combined with country and region filters and is preserved in saved segments. The dashboard exposes the filter alongside the other geographic dimensions.
+
+
+## CSV exports
+
+Every authenticated analytics `GET /api/v1/analytics/*` report also supports
+`format=csv`. For example:
+
+```http
+GET /api/v1/analytics/top-pages?from=2026-12-01&to=2026-12-28&format=csv
+Authorization: Bearer <project-read-key>
+```
+
+The export is generated from the same handler response as JSON, so the selected
+date range, report filters, pagination, project scope and share-link permissions
+are unchanged. Successful exports return `text/csv; charset=utf-8` with an
+`aster-analytics.csv` attachment filename. Object-valued fields are retained
+as compact JSON cells; missing columns in heterogeneous row arrays are empty.

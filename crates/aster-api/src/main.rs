@@ -26,11 +26,14 @@ use aster_core::ServiceHealth;
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore};
 use axum::{
     Json, Router,
-    extract::DefaultBodyLimit,
+    body::{Body, to_bytes},
+    extract::{DefaultBodyLimit, Request},
     http::{
-        HeaderValue, Method,
-        header::{AUTHORIZATION, CONTENT_TYPE},
+        HeaderValue, Method, StatusCode,
+        header::{AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE},
     },
+    middleware::Next,
+    response::Response,
     routing::{delete, get, patch, post, put},
 };
 use control_plane::{
@@ -354,6 +357,7 @@ async fn main() -> anyhow::Result<()> {
         .layer(cors)
         .layer(DefaultBodyLimit::max(256 * 1024))
         .layer(axum::middleware::from_fn(auth::attach_request_uri))
+        .layer(axum::middleware::from_fn(csv_export_middleware))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::enforce_session_origin,
@@ -378,6 +382,139 @@ async fn main() -> anyhow::Result<()> {
     .context("API server failed")?;
 
     Ok(())
+}
+
+
+/// Converts successful analytics JSON GET responses to downloadable CSV when
+/// callers request `?format=csv`. The original handlers still enforce access
+/// controls and apply all report filters.
+async fn csv_export_middleware(request: Request, next: Next) -> Response {
+    let is_analytics_get = request.method() == Method::GET
+        && request.uri().path().starts_with("/api/v1/analytics/");
+    let wants_csv = request.uri().query().is_some_and(|query| {
+        url::form_urlencoded::parse(query.as_bytes())
+            .any(|(key, value)| key == "format" && value.eq_ignore_ascii_case("csv"))
+    });
+
+    let response = next.run(request).await;
+    if !is_analytics_get || !wants_csv || !response.status().is_success() {
+        return response;
+    }
+
+    let (mut parts, body) = response.into_parts();
+    let bytes = match to_bytes(body, usize::MAX).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            parts.status = StatusCode::INTERNAL_SERVER_ERROR;
+            return Response::from_parts(parts, Body::empty());
+        }
+    };
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => return Response::from_parts(parts, Body::from(bytes)),
+    };
+    let Some(csv) = analytics_json_to_csv(&value) else {
+        return Response::from_parts(parts, Body::from(bytes));
+    };
+
+    parts.headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8"));
+    parts.headers.insert(
+        CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=aster-analytics.csv"),
+    );
+    parts.headers.remove(CONTENT_LENGTH);
+    Response::from_parts(parts, Body::from(csv))
+}
+
+/// Converts row arrays and single-object summaries into RFC 4180-style CSV.
+fn analytics_json_to_csv(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Array(items) => {
+            if items.is_empty() {
+                return Some(String::new());
+            }
+            let rows = items.iter()
+                .map(|item| item.as_object())
+                .collect::<Option<Vec<_>>>()?;
+            let mut headers = Vec::<String>::new();
+            for row in &rows {
+                for key in row.keys() {
+                    if !headers.contains(key) {
+                        headers.push(key.clone());
+                    }
+                }
+            }
+            let mut output = csv_encode_row(headers.clone());
+            for row in rows {
+                let cells = headers.iter()
+                    .map(|header| row.get(header).map(csv_cell).unwrap_or_default())
+                    .collect();
+                output.push_str(&csv_encode_row(cells));
+            }
+            Some(output)
+        }
+        serde_json::Value::Object(object) => {
+            let headers = object.keys().cloned().collect::<Vec<_>>();
+            let cells = object.values().map(csv_cell).collect::<Vec<_>>();
+            Some(format!("{}{}", csv_encode_row(headers), csv_encode_row(cells)))
+        }
+        _ => None,
+    }
+}
+
+fn csv_cell(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(value) => value.clone(),
+        value => value.to_string(),
+    }
+}
+
+fn csv_encode_row(fields: Vec<String>) -> String {
+    let encoded = fields.iter().map(|field| {
+        if field.chars().any(|character| matches!(character, ',' | '"' | '\\n' | '\\r')) {
+            format!("\"{}\"", field.replace('"', "\"\""))
+        } else {
+            field.clone()
+        }
+    }).collect::<Vec<_>>().join(",");
+    format!("{encoded}\\r\\n")
+}
+
+#[cfg(test)]
+mod csv_export_tests {
+    use super::analytics_json_to_csv;
+    use serde_json::json;
+
+    #[test]
+    fn exports_report_rows_with_union_of_columns() {
+        let value = json!([
+            {"page": "/home", "visitors": 12},
+            {"page": "/pricing", "pageviews": 20}
+        ]);
+        assert_eq!(
+            analytics_json_to_csv(&value).as_deref(),
+            Some("page,visitors,pageviews\\r\\n/home,12,\\r\\n/pricing,,20\\r\\n")
+        );
+    }
+
+    #[test]
+    fn escapes_csv_delimiters_quotes_and_newlines() {
+        let value = json!([{"label": "hello, \\"world\\"\\nnext"}]);
+        assert_eq!(
+            analytics_json_to_csv(&value).as_deref(),
+            Some("label\\r\\n\"hello, \"\"world\"\"\\nnext\"\\r\\n")
+        );
+    }
+
+    #[test]
+    fn exports_summary_objects_and_empty_reports() {
+        assert_eq!(
+            analytics_json_to_csv(&json!({"visitors": 12, "bounce_rate": 40})).as_deref(),
+            Some("bounce_rate,visitors\\r\\n40,12\\r\\n")
+        );
+        assert_eq!(analytics_json_to_csv(&json!([])).as_deref(), Some(""));
+    }
 }
 
 async fn health() -> Json<ServiceHealth> {
