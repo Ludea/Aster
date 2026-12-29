@@ -484,11 +484,7 @@ impl PostgresStore {
     }
 
     /// Retry transient failures with bounded exponential backoff; retain terminal failures.
-    pub async fn retry_event_batch(
-        &self,
-        id: Uuid,
-        error: &str,
-    ) -> Result<bool, StorageError> {
+    pub async fn retry_event_batch(&self, id: Uuid, error: &str) -> Result<bool, StorageError> {
         let status = sqlx::query_scalar::<_, String>(
             r#"
             UPDATE event_ingestion_queue
@@ -1914,5 +1910,4 @@ mod tests {
             .await
             .expect("clean up isolated organization and queue rows");
     }
-
 }
