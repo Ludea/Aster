@@ -138,9 +138,9 @@ async fn authorize_project_role(
     headers: &HeaderMap,
     project_id: Uuid,
     permission: ProjectPermission,
-) -> Result<(), ControlPlaneError> {
+) -> Result<Option<Uuid>, ControlPlaneError> {
     if authorize(headers, &state.admin_token).is_ok() {
-        return Ok(());
+        return Ok(None);
     }
     let user_id = crate::auth::authenticated_user_id(state, headers)
         .await?
@@ -156,7 +156,7 @@ async fn authorize_project_role(
         ProjectPermission::OwnerOrAdmin => matches!(role.as_str(), "owner" | "admin"),
     };
     if allowed {
-        Ok(())
+        Ok(Some(user_id))
     } else {
         Err(ControlPlaneError::Forbidden)
     }
@@ -920,7 +920,7 @@ pub async fn create_api_key(
     Path(project_id): Path<Uuid>,
     Json(input): Json<CreateApiKeyRequest>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
-    authorize_project_role(
+    let actor_user_id = authorize_project_role(
         &state,
         &headers,
         project_id,
@@ -936,7 +936,7 @@ pub async fn create_api_key(
     let secret = generate_api_key();
     let key = state
         .postgres
-        .create_api_key(project_id, &secret, scope)
+        .create_api_key(project_id, &secret, scope, actor_user_id)
         .await?;
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
 }
@@ -969,7 +969,7 @@ pub async fn rotate_api_key(
     headers: HeaderMap,
     Path((project_id, key_id)): Path<(Uuid, Uuid)>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), ControlPlaneError> {
-    authorize_project_role(
+    let actor_user_id = authorize_project_role(
         &state,
         &headers,
         project_id,
@@ -979,7 +979,7 @@ pub async fn rotate_api_key(
     let secret = generate_api_key();
     let key = state
         .postgres
-        .rotate_api_key(project_id, key_id, &secret)
+        .rotate_api_key(project_id, key_id, &secret, actor_user_id)
         .await?
         .ok_or(ControlPlaneError::NotFound)?;
     Ok((StatusCode::CREATED, Json(CreatedApiKey { key, secret })))
@@ -990,7 +990,7 @@ pub async fn revoke_project_api_key(
     headers: HeaderMap,
     Path((project_id, key_id)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, ControlPlaneError> {
-    authorize_project_role(
+    let actor_user_id = authorize_project_role(
         &state,
         &headers,
         project_id,
@@ -999,7 +999,7 @@ pub async fn revoke_project_api_key(
     .await?;
     if state
         .postgres
-        .revoke_project_api_key(project_id, key_id)
+        .revoke_project_api_key(project_id, key_id, actor_user_id)
         .await?
     {
         Ok(StatusCode::NO_CONTENT)
