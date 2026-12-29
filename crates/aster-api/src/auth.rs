@@ -71,18 +71,20 @@ pub(crate) async fn enforce_session_origin(
         return next.run(request).await;
     }
 
-    if let Some(origin) = request
+    let api_origin = state
+        .oidc
+        .as_ref()
+        .and_then(|settings| origin_from_url(&settings.redirect_uri));
+    let origin = request
         .headers()
         .get(ORIGIN)
-        .and_then(|value| value.to_str().ok())
-    {
-        let api_origin = state
-            .oidc
-            .as_ref()
-            .and_then(|settings| origin_from_url(&settings.redirect_uri));
-        if !origin_is_allowed(origin, &state.allowed_origins, api_origin.as_deref()) {
-            return StatusCode::FORBIDDEN.into_response();
-        }
+        .and_then(|value| value.to_str().ok());
+    // Cookie-authenticated state changes must carry an explicit, allowlisted
+    // Origin. Treat a missing or malformed Origin as a failed CSRF check.
+    if !origin.is_some_and(|origin| {
+        origin_is_allowed(origin, &state.allowed_origins, api_origin.as_deref())
+    }) {
+        return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await
 }
@@ -1167,6 +1169,21 @@ mod tests {
             None
         ));
         assert!(!origin_is_allowed("null", &allowed, None));
+    }
+
+    #[test]
+    fn session_mutations_require_an_explicit_origin() {
+        let allowed = vec!["https://dashboard.example.test".to_owned()];
+        let api_origin = Some("https://api.example.test");
+        let is_allowed = |origin: Option<&str>| {
+            origin.is_some_and(|value| origin_is_allowed(value, &allowed, api_origin))
+        };
+
+        assert!(!is_allowed(None));
+        assert!(!is_allowed(Some("null")));
+        assert!(!is_allowed(Some("https://attacker.example")));
+        assert!(is_allowed(Some("https://dashboard.example.test")));
+        assert!(is_allowed(Some("https://api.example.test")));
     }
 
     #[test]
