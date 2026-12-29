@@ -157,3 +157,42 @@ Only list proxy networks that are under your control. Never trust all client
 addresses or accept forwarded IP headers from arbitrary peers. Country reports
 are available from `GET /api/v1/analytics/countries`; location enrichment is
 performed at ingestion time and does not retroactively update existing events.
+
+
+## Queue operations
+
+The queue exposes administrator-only operational endpoints. Send the
+`ASTER_ADMIN_TOKEN` in the bearer authorization header; never expose it
+to a browser or SDK.
+
+Read aggregate queue health:
+
+```http
+GET /api/v1/admin/ingestion/queue
+Authorization: Bearer $ASTER_ADMIN_TOKEN
+```
+
+The response contains pending, processing, failed and retrying batch counts,
+plus the age in seconds of the oldest pending batch. Event payloads are never
+included in these metrics.
+
+List up to 100 dead-letter batches (metadata only):
+
+```http
+GET /api/v1/admin/ingestion/failed
+Authorization: Bearer $ASTER_ADMIN_TOKEN
+```
+
+A failed batch is retained after exhausting its ten-attempt retry budget.
+Operators can explicitly put one back into the pending queue:
+
+```http
+POST /api/v1/admin/ingestion/failed/{batch_id}/replay
+Authorization: Bearer $ASTER_ADMIN_TOKEN
+```
+
+A successful replay returns HTTP 202. It resets the attempt counter and prior
+error, clears any lease fields, and makes the batch immediately available.
+Unknown IDs and batches that are no longer failed return HTTP 404. Replay is
+deliberately an explicit administrator action; it does not automatically
+replay terminal failures or expose stored event payloads.
