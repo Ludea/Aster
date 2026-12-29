@@ -292,7 +292,8 @@ pub async fn create_goal(
     Path(project_id): Path<Uuid>,
     Json(input): Json<CreateGoal>,
 ) -> Result<(StatusCode, Json<aster_storage::Goal>), ControlPlaneError> {
-    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id =
+        authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 120 {
         return Err(ControlPlaneError::Invalid(
@@ -758,22 +759,25 @@ pub async fn update_project_alert_settings(
     Ok(Json(
         state
             .postgres
-            .update_project_alert_settings(aster_storage::ProjectAlertSettingsInput {
-                project_id,
-                spike_enabled: input.spike_enabled,
-                spike_threshold: input.spike_threshold,
-                drop_enabled: input.drop_enabled,
-                drop_threshold: input.drop_threshold,
-                webhook_url,
-                weekly_report_enabled: input.weekly_report_enabled,
-                monthly_report_enabled: input.monthly_report_enabled,
-                email_recipients: input
-                    .email_recipients
-                    .as_ref()
-                    .map(|_| email_recipients.as_slice()),
-                weekly_email_report_enabled: input.weekly_email_report_enabled,
-                monthly_email_report_enabled: input.monthly_email_report_enabled,
-            }, actor_user_id)
+            .update_project_alert_settings(
+                aster_storage::ProjectAlertSettingsInput {
+                    project_id,
+                    spike_enabled: input.spike_enabled,
+                    spike_threshold: input.spike_threshold,
+                    drop_enabled: input.drop_enabled,
+                    drop_threshold: input.drop_threshold,
+                    webhook_url,
+                    weekly_report_enabled: input.weekly_report_enabled,
+                    monthly_report_enabled: input.monthly_report_enabled,
+                    email_recipients: input
+                        .email_recipients
+                        .as_ref()
+                        .map(|_| email_recipients.as_slice()),
+                    weekly_email_report_enabled: input.weekly_email_report_enabled,
+                    monthly_email_report_enabled: input.monthly_email_report_enabled,
+                },
+                actor_user_id,
+            )
             .await?,
     ))
 }
