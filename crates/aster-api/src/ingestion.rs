@@ -191,6 +191,16 @@ impl IntoResponse for IngestError {
                 "API key does not allow event ingestion",
             ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Storage(StorageError::QueueFull) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [(axum::http::header::RETRY_AFTER, "5")],
+                    Json(ErrorResponse {
+                        error: "ingestion queue is full; retry later",
+                    }),
+                )
+                    .into_response();
+            }
             Self::Storage(error) => {
                 tracing::error!(%error, "event ingestion failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, "event ingestion failed")
