@@ -544,7 +544,8 @@ pub async fn update_project_internal_traffic_settings(
     headers: HeaderMap,
     Json(input): Json<UpdateInternalTrafficSettings>,
 ) -> Result<Json<serde_json::Value>, ControlPlaneError> {
-    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id =
+        authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(ControlPlaneError::NotFound);
     }
