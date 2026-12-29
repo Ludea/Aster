@@ -442,7 +442,12 @@ impl PostgresStore {
             .unwrap_or(100.0);
 
         self.enqueue_event_batch_with_limits(
-            project_id, records, global_limit, project_limit, rate_per_second, burst,
+            project_id,
+            records,
+            global_limit,
+            project_limit,
+            rate_per_second,
+            burst,
         )
         .await
     }
