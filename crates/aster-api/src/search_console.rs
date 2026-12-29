@@ -264,9 +264,9 @@ async fn authorize_project_role(
     headers: &HeaderMap,
     project_id: Uuid,
     write: bool,
-) -> Result<(), SearchConsoleError> {
+) -> Result<Option<Uuid>, SearchConsoleError> {
     if authorize_admin(headers, &state.admin_token).is_ok() {
-        return Ok(());
+        return Ok(None);
     }
 
     if let Some(token) = bearer_token(headers) {
@@ -278,7 +278,7 @@ async fn authorize_project_role(
         if key.project_id == project_id
             && (key.scope == "manage" || (!write && key.scope == "read"))
         {
-            return Ok(());
+            return Ok(None);
         }
         return Err(SearchConsoleError::Forbidden);
     }
@@ -294,7 +294,7 @@ async fn authorize_project_role(
     if write && !matches!(role.as_str(), "owner" | "admin" | "editor") {
         return Err(SearchConsoleError::Forbidden);
     }
-    Ok(())
+    Ok(Some(user_id))
 }
 
 pub async fn get_settings(
@@ -318,14 +318,14 @@ pub async fn update_settings(
     Path(project_id): Path<Uuid>,
     Json(input): Json<UpdateSearchConsoleSettings>,
 ) -> Result<Json<Value>, SearchConsoleError> {
-    authorize_project_role(&state, &headers, project_id, true).await?;
+    let actor_user_id = authorize_project_role(&state, &headers, project_id, true).await?;
     let site_url = validate_site_url(&input.site_url)?;
     if !state.postgres.project_exists(project_id).await? {
         return Err(SearchConsoleError::NotFound);
     }
     let site_url = state
         .postgres
-        .set_project_search_console_site_url(project_id, &site_url)
+        .set_project_search_console_site_url(project_id, &site_url, actor_user_id)
         .await?;
     Ok(Json(
         json!({ "project_id": project_id, "site_url": site_url }),
