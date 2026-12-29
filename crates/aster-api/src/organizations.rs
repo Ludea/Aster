@@ -105,6 +105,7 @@ pub async fn list_members(
 pub struct AuditLogQuery {
     limit: Option<i64>,
     offset: Option<i64>,
+    action: Option<String>,
 }
 
 pub async fn list_audit_log(
@@ -116,15 +117,21 @@ pub async fn list_audit_log(
     let actor = require_user(&state, &headers).await?;
     let limit = query.limit.unwrap_or(50);
     let offset = query.offset.unwrap_or(0);
+    let action = query.action.as_deref().map(str::trim).filter(|value| !value.is_empty());
     if !(1..=100).contains(&limit) || offset < 0 {
         return Err(OrganizationApiError::Invalid(
             "limit must be between 1 and 100 and offset must be non-negative",
         ));
     }
+    if action.is_some_and(|value| value.len() > 100) {
+        return Err(OrganizationApiError::Invalid(
+            "action filter must not exceed 100 bytes",
+        ));
+    }
     Ok(Json(
         state
             .postgres
-            .list_organization_audit_events(organization_id, actor, limit, offset)
+            .list_organization_audit_events(organization_id, actor, action, limit, offset)
             .await?,
     ))
 }
