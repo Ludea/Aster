@@ -428,14 +428,31 @@ impl PostgresStore {
 
     /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
     pub async fn claim_event_batch(&self) -> Result<Option<PendingEventBatch>, StorageError> {
-        Ok(sqlx::query_as::<_, PendingEventBatch>(
+        let mut tx = self.pool.begin().await?;
+
+        // A worker that repeatedly crashes on its final lease must not strand a row forever.
+        sqlx::query(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = 'failed',
+                locked_at = NULL,
+                last_error = COALESCE(last_error, 'worker lease expired after retry budget')
+            WHERE status = 'processing'
+              AND attempts >= 10
+              AND locked_at < now() - INTERVAL '5 minutes'
+            "#,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let batch = sqlx::query_as::<_, PendingEventBatch>(
             r#"
             WITH candidate AS (
                 SELECT id
                 FROM event_ingestion_queue
                 WHERE (status = 'pending' AND available_at <= now())
                    OR (status = 'processing'
-                       AND locked_at < now() - INTERVAL '30 seconds'
+                       AND locked_at < now() - INTERVAL '5 minutes'
                        AND attempts < 10)
                 ORDER BY available_at, created_at, id
                 FOR UPDATE SKIP LOCKED
@@ -450,8 +467,11 @@ impl PostgresStore {
             RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
             "#,
         )
-        .fetch_optional(&self.pool)
-        .await?)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(batch)
     }
 
     /// Remove a batch only after ClickHouse confirms the insert.
