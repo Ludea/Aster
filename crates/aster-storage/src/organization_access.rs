@@ -1528,6 +1528,37 @@ mod role_policy_tests {
             .await
             .expect("remove invitation acceptance audit failure function");
 
+        let wrong_email_suffix = Uuid::new_v4();
+        let wrong_email_user = store
+            .upsert_oidc_user(
+                "https://aster.integration.test",
+                &wrong_email_suffix.to_string(),
+                &format!("wrong-{suffix}@example.test"),
+                true,
+                None,
+            )
+            .await
+            .expect("create verified user with a different email");
+        assert!(
+            store
+                .accept_organization_invitation(
+                    invitation.id,
+                    &invitation_digest,
+                    wrong_email_user.id
+                )
+                .await
+                .is_err(),
+            "a verified user with a different email cannot accept the invitation"
+        );
+        let pending_after_email_mismatch = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM organization_invitations WHERE id = $1",
+        )
+        .bind(invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read invitation status after email mismatch");
+        assert_eq!(pending_after_email_mismatch, "pending");
+
         let accepted_membership = store
             .accept_organization_invitation(invitation.id, &invitation_digest, invitee.id)
             .await
