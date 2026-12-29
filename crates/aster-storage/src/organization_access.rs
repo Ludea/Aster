@@ -1204,13 +1204,12 @@ mod role_policy_tests {
             failed.is_err(),
             "injected audit failure must abort session creation"
         );
-        let persisted_sessions = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM user_sessions WHERE user_id = $1",
-        )
-        .bind(user.id)
-        .fetch_one(&store.pool)
-        .await
-        .expect("count sessions after rollback");
+        let persisted_sessions =
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM user_sessions WHERE user_id = $1")
+                .bind(user.id)
+                .fetch_one(&store.pool)
+                .await
+                .expect("count sessions after rollback");
         assert_eq!(
             persisted_sessions, 0,
             "session insert must roll back with its audit event"
@@ -1218,9 +1217,7 @@ mod role_policy_tests {
 
         store
             .pool
-            .execute(
-                "DROP TRIGGER aster_test_reject_session_event ON user_security_events",
-            )
+            .execute("DROP TRIGGER aster_test_reject_session_event ON user_security_events")
             .await
             .expect("remove failure-injection trigger");
         store
