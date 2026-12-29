@@ -1111,6 +1111,9 @@ impl PostgresStore {
 #[cfg(test)]
 mod role_policy_tests {
     use super::{can_assign_member_role, can_invite, can_manage_member};
+    use chrono::Utc;
+    use sqlx::Executor;
+    use uuid::Uuid;
 
     #[test]
     fn owner_can_manage_every_non_owner_role() {
