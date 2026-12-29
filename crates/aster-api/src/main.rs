@@ -389,8 +389,8 @@ async fn main() -> anyhow::Result<()> {
 /// callers request `?format=csv`. The original handlers still enforce access
 /// controls and apply all report filters.
 async fn csv_export_middleware(request: Request, next: Next) -> Response {
-    let is_analytics_get = request.method() == Method::GET
-        && request.uri().path().starts_with("/api/v1/analytics/");
+    let is_analytics_get =
+        request.method() == Method::GET && request.uri().path().starts_with("/api/v1/analytics/");
     let wants_csv = request.uri().query().is_some_and(|query| {
         url::form_urlencoded::parse(query.as_bytes())
             .any(|(key, value)| key == "format" && value.eq_ignore_ascii_case("csv"))
@@ -438,7 +438,10 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
         return Response::from_parts(parts, Body::from(bytes));
     };
 
-    parts.headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8"));
+    parts.headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
     parts.headers.insert(
         CONTENT_DISPOSITION,
         HeaderValue::from_static("attachment; filename=aster-analytics.csv"),
@@ -454,7 +457,8 @@ fn analytics_json_to_csv(value: &serde_json::Value) -> Option<String> {
             if items.is_empty() {
                 return Some(String::new());
             }
-            let rows = items.iter()
+            let rows = items
+                .iter()
                 .map(|item| item.as_object())
                 .collect::<Option<Vec<_>>>()?;
             let mut headers = Vec::<String>::new();
@@ -467,7 +471,8 @@ fn analytics_json_to_csv(value: &serde_json::Value) -> Option<String> {
             }
             let mut output = csv_encode_row(headers.clone());
             for row in rows {
-                let cells = headers.iter()
+                let cells = headers
+                    .iter()
                     .map(|header| row.get(header).map(csv_cell).unwrap_or_default())
                     .collect();
                 output.push_str(&csv_encode_row(cells));
@@ -477,7 +482,11 @@ fn analytics_json_to_csv(value: &serde_json::Value) -> Option<String> {
         serde_json::Value::Object(object) => {
             let headers = object.keys().cloned().collect::<Vec<_>>();
             let cells = object.values().map(csv_cell).collect::<Vec<_>>();
-            Some(format!("{}{}", csv_encode_row(headers), csv_encode_row(cells)))
+            Some(format!(
+                "{}{}",
+                csv_encode_row(headers),
+                csv_encode_row(cells)
+            ))
         }
         _ => None,
     }
@@ -492,13 +501,20 @@ fn csv_cell(value: &serde_json::Value) -> String {
 }
 
 fn csv_encode_row(fields: Vec<String>) -> String {
-    let encoded = fields.iter().map(|field| {
-        if field.chars().any(|character| matches!(character, ',' | '"' | '\n' | '\r')) {
-            format!("\"{}\"", field.replace('"', "\"\""))
-        } else {
-            field.clone()
-        }
-    }).collect::<Vec<_>>().join(",");
+    let encoded = fields
+        .iter()
+        .map(|field| {
+            if field
+                .chars()
+                .any(|character| matches!(character, ',' | '"' | '\n' | '\r'))
+            {
+                format!("\"{}\"", field.replace('"', "\"\""))
+            } else {
+                field.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     format!("{encoded}\r\n")
 }
 
