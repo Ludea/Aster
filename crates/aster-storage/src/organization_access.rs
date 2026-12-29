@@ -1390,9 +1390,7 @@ mod role_policy_tests {
 
         store
             .pool
-            .execute(
-                "DROP TRIGGER aster_test_reject_invitation_audit ON organization_audit_log",
-            )
+            .execute("DROP TRIGGER aster_test_reject_invitation_audit ON organization_audit_log")
             .await
             .expect("remove invitation audit failure trigger");
         store
@@ -1501,12 +1499,7 @@ mod role_policy_tests {
 
         assert!(
             store
-                .update_organization_member_role(
-                    organization.id,
-                    user.id,
-                    other_user.id,
-                    "viewer",
-                )
+                .update_organization_member_role(organization.id, user.id, other_user.id, "viewer")
                 .await
                 .is_err(),
             "audit failure must abort role update"
