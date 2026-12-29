@@ -482,18 +482,41 @@ impl PostgresStore {
         .unwrap_or_default())
     }
 
-    pub async fn set_project_excluded_hostnames(
+    pub async fn update_project_internal_traffic_settings(
         &self,
         project_id: Uuid,
-        hostnames: &[String],
-    ) -> Result<Vec<String>, StorageError> {
-        Ok(sqlx::query_scalar::<_, Vec<String>>(
-            "INSERT INTO project_internal_traffic_settings (project_id, excluded_hostnames) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET excluded_hostnames = EXCLUDED.excluded_hostnames, updated_at = now() RETURNING excluded_hostnames",
-        )
-        .bind(project_id)
-        .bind(hostnames)
-        .fetch_one(&self.pool)
-        .await?)
+        excluded_ip_ranges: Option<&[String]>,
+        excluded_hostnames: Option<&[String]>,
+        actor_user_id: Option<Uuid>,
+    ) -> Result<(Vec<String>, Vec<String>), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        if let Some(hostnames) = excluded_hostnames {
+            sqlx::query(
+                "INSERT INTO project_internal_traffic_settings (project_id, excluded_hostnames) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET excluded_hostnames = EXCLUDED.excluded_hostnames, updated_at = now()",
+            ).bind(project_id).bind(hostnames).execute(&mut *tx).await?;
+        }
+        if let Some(ranges) = excluded_ip_ranges {
+            sqlx::query(
+                "INSERT INTO project_internal_traffic_settings (project_id, excluded_ip_ranges) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET excluded_ip_ranges = EXCLUDED.excluded_ip_ranges, updated_at = now()",
+            ).bind(project_id).bind(ranges).execute(&mut *tx).await?;
+        }
+        let ranges = sqlx::query_scalar::<_, Vec<String>>(
+            "SELECT excluded_ip_ranges FROM project_internal_traffic_settings WHERE project_id = $1",
+        ).bind(project_id).fetch_optional(&mut *tx).await?.unwrap_or_default();
+        let hostnames = sqlx::query_scalar::<_, Vec<String>>(
+            "SELECT excluded_hostnames FROM project_internal_traffic_settings WHERE project_id = $1",
+        ).bind(project_id).fetch_optional(&mut *tx).await?.unwrap_or_default();
+        if excluded_ip_ranges.is_some() || excluded_hostnames.is_some() {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.internal_traffic_settings_updated', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({
+                "project_id": project_id,
+                "excluded_ip_ranges": ranges,
+                "excluded_hostnames": hostnames
+            })).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok((ranges, hostnames))
     }
 
     pub async fn set_project_excluded_ip_ranges(
@@ -798,20 +821,25 @@ impl PostgresStore {
         .await?)
     }
 
-    pub async fn create_goal(&self, input: NewGoal<'_>) -> Result<Goal, StorageError> {
-        Ok(sqlx::query_as::<_, Goal>(
+    pub async fn create_goal(
+        &self,
+        input: NewGoal<'_>,
+        actor_user_id: Option<Uuid>,
+    ) -> Result<Goal, StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let goal = sqlx::query_as::<_, Goal>(
             "INSERT INTO goals (project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, project_id, name, goal_type, event_name, pathname, revenue_property, currency_property, property_filters, created_at",
-        )
-        .bind(input.project_id)
-        .bind(input.name)
-        .bind(input.goal_type)
-        .bind(input.event_name)
-        .bind(input.pathname)
-        .bind(input.revenue_property)
-        .bind(input.currency_property)
-        .bind(input.property_filters)
-        .fetch_one(&self.pool)
-        .await?)
+        ).bind(input.project_id).bind(input.name).bind(input.goal_type).bind(input.event_name).bind(input.pathname).bind(input.revenue_property).bind(input.currency_property).bind(input.property_filters).fetch_one(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.goal_created', $3 FROM projects WHERE id = $1",
+        ).bind(input.project_id).bind(actor_user_id).bind(serde_json::json!({
+            "project_id": input.project_id,
+            "goal_id": goal.id,
+            "goal_name": goal.name,
+            "goal_type": goal.goal_type
+        })).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(goal)
     }
 
     pub async fn update_goal(
