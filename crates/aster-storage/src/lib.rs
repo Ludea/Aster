@@ -2,7 +2,7 @@
 
 mod organization_access;
 pub use organization_access::{
-    OidcLoginTransaction, OidcUser, OrganizationInvitation, OrganizationMembership, UserSession,
+    OidcLoginTransaction, OidcUser, OrganizationAuditEvent, OrganizationInvitation, OrganizationMembership, UserSession,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
