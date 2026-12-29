@@ -2035,6 +2035,26 @@ fn validate_segment_name(name: &str) -> Result<&str, AnalyticsError> {
     }
     Ok(name)
 }
+
+fn validate_segment_filters(filters: &SavedSegmentFilters) -> Result<(), AnalyticsError> {
+    let bounded = [
+        ("device", filters.device.as_str(), 128),
+        ("browser", filters.browser.as_str(), 128),
+        ("os", filters.os.as_str(), 128),
+        ("source", filters.source.as_str(), 512),
+        ("campaign", filters.campaign.as_str(), 512),
+        ("pathname", filters.pathname.as_str(), 2048),
+        ("country", filters.country.as_str(), 128),
+        ("region", filters.region.as_str(), 128),
+        ("city", filters.city.as_str(), 128),
+    ];
+    if bounded.iter().any(|(_, value, max)| value.len() > *max) {
+        return Err(AnalyticsError::Invalid(
+            "saved segment filter values exceed their maximum length",
+        ));
+    }
+    Ok(())
+}
 fn validate_goal_definition(
     input: GoalDefinitionRequest,
 ) -> Result<ValidatedGoalDefinition, AnalyticsError> {
@@ -2236,6 +2256,7 @@ pub async fn create_saved_segment(
 ) -> Result<(StatusCode, Json<aster_storage::SavedSegment>), AnalyticsError> {
     let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
+    validate_segment_filters(&input.filters)?;
     let filters = segment_filters_json(input.filters);
     let segment = state
         .postgres
@@ -2251,6 +2272,7 @@ pub async fn update_saved_segment(
 ) -> Result<Json<aster_storage::SavedSegment>, AnalyticsError> {
     let project_id = authenticate_manage_project(&state, &headers).await?;
     let name = validate_segment_name(&input.name)?;
+    validate_segment_filters(&input.filters)?;
     let filters = segment_filters_json(input.filters);
     let segment = state
         .postgres
@@ -3803,6 +3825,28 @@ mod tests {
             property_filters: None,
         };
         assert!(validate_goal_definition(invalid_revenue).is_err());
+    }
+
+    #[test]
+    fn saved_segment_filters_enforce_bounded_values() {
+        let filters = SavedSegmentFilters {
+            device: String::new(),
+            browser: String::new(),
+            os: String::new(),
+            source: "s".repeat(513),
+            campaign: String::new(),
+            pathname: String::new(),
+            country: String::new(),
+            region: String::new(),
+            city: String::new(),
+        };
+        assert!(validate_segment_filters(&filters).is_err());
+
+        let valid = SavedSegmentFilters {
+            source: "newsletter".to_owned(),
+            ..filters
+        };
+        assert!(validate_segment_filters(&valid).is_ok());
     }
 
     #[test]
