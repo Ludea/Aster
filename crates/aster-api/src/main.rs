@@ -579,7 +579,7 @@ mod csv_export_tests {
         let csv = analytics_json_to_csv(&value).expect("row array should export");
         assert!(csv.contains("\"'=HYPERLINK("));
         assert!(csv.contains("\"'  +SUM(1,2)\""));
-        assert!(csv.ends_with(",-12\\r\\n"));
+        assert!(csv.ends_with(",-12\r\n"));
     }
 
     #[test]
