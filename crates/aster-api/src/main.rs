@@ -162,6 +162,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/auth/oidc/logout", post(auth::oidc_logout))
         .route("/api/v1/auth/sessions", get(auth::oidc_sessions))
         .route(
+            "/api/v1/auth/security-events",
+            get(auth::oidc_security_events),
+        )
+        .route(
             "/api/v1/auth/sessions/{session_id}",
             delete(auth::revoke_oidc_session),
         )
