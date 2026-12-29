@@ -692,7 +692,8 @@ pub async fn update_project_alert_settings(
     Path(project_id): Path<Uuid>,
     Json(input): Json<UpdateProjectAlertSettings>,
 ) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
-    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id =
+        authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
 
     if !(1..=1_000_000).contains(&input.spike_threshold) {
         return Err(ControlPlaneError::Invalid(
