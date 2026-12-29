@@ -1781,6 +1781,7 @@ function OrganizationAuditLog({
 }) {
   const [events, setEvents] = useState<OrganizationAuditEvent[]>([]);
   const [offset, setOffset] = useState(0);
+  const [actionFilter, setActionFilter] = useState("");
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1789,8 +1790,10 @@ function OrganizationAuditLog({
     setLoading(true);
     setError(null);
     try {
+      const params = new URLSearchParams({ limit: "50", offset: String(nextOffset) });
+      if (actionFilter.trim()) params.set("action", actionFilter.trim());
       const response = await apiFetch(
-        `${apiBase}/api/v1/organizations/${organizationId}/audit-log?limit=50&offset=${nextOffset}`,
+        `${apiBase}/api/v1/organizations/${organizationId}/audit-log?${params.toString()}`,
       );
       const body = (await response.json().catch(() => [])) as
         | OrganizationAuditEvent[]
@@ -1811,7 +1814,7 @@ function OrganizationAuditLog({
     } finally {
       setLoading(false);
     }
-  }, [apiBase, organizationId]);
+  }, [apiBase, organizationId, actionFilter]);
 
   useEffect(() => {
     setEvents([]);
@@ -1826,6 +1829,16 @@ function OrganizationAuditLog({
         <h3>Organization activity</h3>
         <span>Administrative audit history</span>
       </div>
+      <label className="filter-field">
+        Filter actions
+        <input
+          type="search"
+          value={actionFilter}
+          maxLength={100}
+          placeholder="e.g. invitation, member.role_changed"
+          onChange={(event) => setActionFilter(event.target.value)}
+        />
+      </label>
       {error && <p className="analytics-error" role="alert">{error}</p>}
       {events.length > 0 ? (
         <ol className="top-list">
