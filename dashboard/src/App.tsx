@@ -17,7 +17,6 @@ type AnalyticsFilters = {
   pathname: string;
   country: string;
   region: string;
-  city: string;
 };
 
 const EMPTY_FILTERS: AnalyticsFilters = {
@@ -29,7 +28,6 @@ const EMPTY_FILTERS: AnalyticsFilters = {
   pathname: "",
   country: "",
   region: "",
-  city: "",
 };
 
 type SavedSegment = {
@@ -3812,7 +3810,6 @@ export default function Dashboard({
                     ["pathname", "Page path", "/pricing"],
                     ["country", "Country code", "FR"],
                     ["region", "Region", "Île-de-France"],
-                    ["city", "City", "Paris"],
                   ] as const
                 ).map(([key, label, placeholder]) => (
                   <label key={key}>

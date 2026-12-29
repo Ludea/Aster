@@ -619,8 +619,3 @@ and Google Search Console rows with keys, clicks, impressions, CTR and average
 position. Search Console returns top rows rather than a complete event-level
 dataset; totals can therefore differ from other Aster reports. Data is queried
 live and follows Google's freshness and quota limits.
-
-
-## City filtering
-
-Analytics reports accept an optional `city` filter containing the exact city name stored by GeoIP enrichment. It can be combined with country and region filters and is preserved in saved segments. The dashboard exposes the filter alongside the other geographic dimensions.
