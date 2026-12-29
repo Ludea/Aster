@@ -2014,11 +2014,12 @@ mod tests {
         assert_eq!(claimed.attempts, 1);
         assert_eq!(claimed.payload[0]["event_id"], first_event_id.to_string());
 
-        assert!(
-            !store
-                .retry_event_batch(batch_id, "temporary ClickHouse outage")
+        assert_eq!(
+            store
+                .retry_event_batch(batch_id, claimed.lease_token, "temporary ClickHouse outage")
                 .await
                 .expect("schedule retry"),
+            Some(false),
             "the first failure must remain retryable"
         );
         sqlx::query("UPDATE event_ingestion_queue SET available_at = now() WHERE id = $1")
@@ -2033,10 +2034,13 @@ mod tests {
             .expect("retried batch should be available");
         assert_eq!(retried.id, batch_id);
         assert_eq!(retried.attempts, 2);
-        store
-            .complete_event_batch(batch_id)
-            .await
-            .expect("complete persisted batch");
+        assert!(
+            store
+                .complete_event_batch(batch_id, retried.lease_token)
+                .await
+                .expect("complete persisted batch"),
+            "the current lease must be able to complete the batch"
+        );
 
         let completed_count = sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM event_ingestion_queue WHERE id = $1",
@@ -2054,7 +2058,7 @@ mod tests {
             )
             .await
             .expect("persist terminal test batch");
-        store
+        let terminal_claim = store
             .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim terminal test batch")
@@ -2064,11 +2068,16 @@ mod tests {
             .execute(&store.pool)
             .await
             .expect("set exhausted retry count");
-        assert!(
+        assert_eq!(
             store
-                .retry_event_batch(terminal_id, "permanent test failure")
+                .retry_event_batch(
+                    terminal_id,
+                    terminal_claim.lease_token,
+                    "permanent test failure",
+                )
                 .await
                 .expect("mark terminal failure"),
+            Some(true),
             "an exhausted batch must be retained as failed"
         );
         let terminal_status = sqlx::query_scalar::<_, String>(
@@ -2079,6 +2088,91 @@ mod tests {
         .await
         .expect("read terminal batch");
         assert_eq!(terminal_status, "failed");
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
+    #[tokio::test]
+    async fn stale_ingestion_lease_cannot_renew_complete_or_retry_reclaimed_batch() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Lease fencing {suffix}"),
+                &format!("lease-fencing-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Lease fencing test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+        let batch_id = store
+            .enqueue_event_batch(project.id, &[serde_json::json!({"event": "lease"})])
+            .await
+            .expect("persist test batch");
+
+        let first = store
+            .claim_event_batch_for_project(Some(project.id))
+            .await
+            .expect("claim first lease")
+            .expect("batch should be available");
+        sqlx::query(
+            "UPDATE event_ingestion_queue SET locked_at = now() - INTERVAL '6 minutes' WHERE id = $1",
+        )
+        .bind(batch_id)
+        .execute(&store.pool)
+        .await
+        .expect("expire first lease");
+
+        let second = store
+            .claim_event_batch_for_project(Some(project.id))
+            .await
+            .expect("reclaim expired lease")
+            .expect("expired batch should be reclaimed");
+        assert_ne!(first.lease_token, second.lease_token);
+        assert!(
+            !store
+                .renew_event_batch_lease(batch_id, first.lease_token)
+                .await
+                .expect("reject stale lease renewal")
+        );
+        assert!(
+            !store
+                .complete_event_batch(batch_id, first.lease_token)
+                .await
+                .expect("reject stale completion")
+        );
+        assert_eq!(
+            store
+                .retry_event_batch(batch_id, first.lease_token, "stale worker failure")
+                .await
+                .expect("reject stale retry"),
+            None
+        );
+        assert!(
+            store
+                .renew_event_batch_lease(batch_id, second.lease_token)
+                .await
+                .expect("renew current lease")
+        );
+        assert!(
+            store
+                .complete_event_batch(batch_id, second.lease_token)
+                .await
+                .expect("complete with current lease")
+        );
 
         sqlx::query("DELETE FROM organizations WHERE id = $1")
             .bind(organization.id)
