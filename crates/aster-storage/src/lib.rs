@@ -383,6 +383,14 @@ pub struct SavedFunnel {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PendingEventBatch {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub payload: serde_json::Value,
+    pub attempts: i32,
+}
+
 #[derive(Clone)]
 pub struct PostgresStore {
     pub(crate) pool: PgPool,
@@ -397,6 +405,87 @@ impl PostgresStore {
         sqlx::migrate!("../../migrations").run(&pool).await?;
 
         Ok(Self { pool })
+    }
+
+    /// Persist an enriched batch before acknowledging it to the caller.
+    pub async fn enqueue_event_batch<T: Serialize>(
+        &self,
+        project_id: Uuid,
+        records: &[T],
+    ) -> Result<Uuid, StorageError> {
+        let id = Uuid::new_v4();
+        let payload = serde_json::to_value(records)?;
+        sqlx::query(
+            "INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(project_id)
+        .bind(payload)
+        .execute(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
+    pub async fn claim_event_batch(&self) -> Result<Option<PendingEventBatch>, StorageError> {
+        Ok(sqlx::query_as::<_, PendingEventBatch>(
+            r#"
+            WITH candidate AS (
+                SELECT id
+                FROM event_ingestion_queue
+                WHERE (status = 'pending' AND available_at <= now())
+                   OR (status = 'processing'
+                       AND locked_at < now() - INTERVAL '30 seconds'
+                       AND attempts < 10)
+                ORDER BY available_at, created_at, id
+                FOR UPDATE SKIP LOCKED
+                LIMIT 1
+            )
+            UPDATE event_ingestion_queue AS queue
+            SET status = 'processing',
+                attempts = queue.attempts + 1,
+                locked_at = now()
+            FROM candidate
+            WHERE queue.id = candidate.id
+            RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
+            "#,
+        )
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Remove a batch only after ClickHouse confirms the insert.
+    pub async fn complete_event_batch(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM event_ingestion_queue WHERE id = $1 AND status = 'processing'")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Retry transient failures with bounded exponential backoff; retain terminal failures.
+    pub async fn retry_event_batch(
+        &self,
+        id: Uuid,
+        error: &str,
+    ) -> Result<bool, StorageError> {
+        let status = sqlx::query_scalar::<_, String>(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = CASE WHEN attempts >= 10 THEN 'failed' ELSE 'pending' END,
+                available_at = now() + make_interval(secs =>
+                    LEAST(300, power(2, LEAST(attempts, 8))::integer)),
+                locked_at = NULL,
+                last_error = left($2, 1000)
+            WHERE id = $1 AND status = 'processing'
+            RETURNING status
+            "#,
+        )
+        .bind(id)
+        .bind(error)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(status.as_deref() == Some("failed"))
     }
 
     pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
