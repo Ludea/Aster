@@ -478,7 +478,8 @@ impl PostgresStore {
             "SELECT id, token_digest, expires_at, created_at, last_seen_at
              FROM user_sessions
              WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
-             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC",
+             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC, id DESC
+             LIMIT 100",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -1318,6 +1319,41 @@ mod role_policy_tests {
         assert!(
             other_events.is_empty(),
             "security history must be user-scoped"
+        );
+
+        // The active-session listing must remain bounded even for accounts with
+        // unusually many browser sessions. Insert rows directly so this assertion
+        // focuses on the listing query rather than the audit-event transaction.
+        for _ in 0..105 {
+            let mut token_digest = [0_u8; 32];
+            token_digest[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+            token_digest[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+            sqlx::query(
+                "INSERT INTO user_sessions (token_digest, user_id, expires_at) VALUES ($1, $2, $3)",
+            )
+            .bind(token_digest.as_slice())
+            .bind(user.id)
+            .bind(Utc::now() + chrono::Duration::hours(1))
+            .execute(&store.pool)
+            .await
+            .expect("insert session for bounded-list test");
+        }
+        let active_sessions = store
+            .list_active_user_sessions(user.id)
+            .await
+            .expect("list bounded active sessions");
+        assert_eq!(
+            active_sessions.len(),
+            100,
+            "active session listing must never return more than 100 rows"
+        );
+        let other_active_sessions = store
+            .list_active_user_sessions(other_user.id)
+            .await
+            .expect("list another user's active sessions");
+        assert!(
+            other_active_sessions.is_empty(),
+            "active session listing must remain scoped to its owner"
         );
 
         // Exercise the real organization authorization paths against PostgreSQL.
