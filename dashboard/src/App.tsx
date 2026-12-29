@@ -1691,6 +1691,8 @@ type OrganizationAuditEvent = {
   actor_user_id: string | null;
   action: string;
   target_user_id: string | null;
+  actor_email: string | null;
+  target_email: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
 };
@@ -1757,8 +1759,8 @@ function OrganizationAuditLog({
               <span className="top-value">
                 {event.action.replaceAll("_", " ")}
                 <small className="goal-event">
-                  {event.actor_user_id ? `Actor ${event.actor_user_id}` : "System or deleted user"}
-                  {event.target_user_id ? ` · Target ${event.target_user_id}` : ""}
+                  {event.actor_email ?? (event.actor_user_id ? `User ${event.actor_user_id}` : "System or deleted user")}
+                  {event.target_email ? ` · ${event.target_email}` : event.target_user_id ? ` · User ${event.target_user_id}` : ""}
                 </small>
               </span>
               <time className="top-count" dateTime={event.created_at}>
