@@ -1348,6 +1348,14 @@ mod role_policy_tests {
             100,
             "active session listing must never return more than 100 rows"
         );
+        let other_active_sessions = store
+            .list_active_user_sessions(other_user.id)
+            .await
+            .expect("list another user's active sessions");
+        assert!(
+            other_active_sessions.is_empty(),
+            "active session listing must remain scoped to its owner"
+        );
 
         // Exercise the real organization authorization paths against PostgreSQL.
         let organization = store
