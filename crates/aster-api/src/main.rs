@@ -44,7 +44,10 @@ use control_plane::{
     update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
-use ingestion::{AppState, import_historical_events, ingest_events, run_worker};
+use ingestion::{
+    AppState, import_historical_events, ingest_events, ingestion_queue_metrics,
+    list_failed_event_batches, replay_failed_event_batch, run_worker,
+};
 use ipnet::IpNet;
 use mcp::handle as mcp_handler;
 use search_console::{
@@ -219,6 +222,18 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/projects/{project_id}/import-events",
             post(import_historical_events),
+        )
+        .route(
+            "/api/v1/admin/ingestion/queue",
+            get(ingestion_queue_metrics),
+        )
+        .route(
+            "/api/v1/admin/ingestion/failed",
+            get(list_failed_event_batches),
+        )
+        .route(
+            "/api/v1/admin/ingestion/failed/{batch_id}/replay",
+            post(replay_failed_event_batch),
         )
         .route("/api/v1/analytics/settings", get(analytics_settings))
         .route(
