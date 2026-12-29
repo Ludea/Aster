@@ -2337,6 +2337,18 @@ mod tests {
         assert!(metrics.failed_batches >= 1);
         assert!(metrics.oldest_pending_age_seconds >= 0);
 
+        let project_metrics = store
+            .ingestion_queue_metrics_by_project()
+            .await
+            .expect("read per-project queue metrics");
+        let project_metrics = project_metrics
+            .iter()
+            .find(|metrics| metrics.project_id == project.id)
+            .expect("project metrics should include the isolated project");
+        assert_eq!(project_metrics.failed_batches, 1);
+        assert_eq!(project_metrics.pending_batches, 0);
+        assert_eq!(project_metrics.processing_batches, 0);
+
         let failed = store
             .list_failed_event_batches(100)
             .await
