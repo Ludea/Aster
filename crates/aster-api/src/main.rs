@@ -503,7 +503,7 @@ fn csv_cell(value: &serde_json::Value) -> String {
             } else {
                 value.clone()
             }
-        },
+        }
         value => value.to_string(),
     }
 }
