@@ -71,6 +71,8 @@ pub struct OrganizationAuditEvent {
     pub actor_user_id: Option<Uuid>,
     pub action: String,
     pub target_user_id: Option<Uuid>,
+    pub actor_email: Option<String>,
+    pub target_email: Option<String>,
     pub metadata: serde_json::Value,
     pub created_at: DateTime<Utc>,
 }
@@ -970,9 +972,7 @@ impl PostgresStore {
         }
 
         Ok(sqlx::query_as::<_, OrganizationAuditEvent>(
-            "SELECT id, organization_id, actor_user_id, action, target_user_id, metadata, created_at \
-             FROM organization_audit_log WHERE organization_id = $1 \
-             ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3",
+            "SELECT audit.id, audit.organization_id, audit.actor_user_id, audit.action, audit.target_user_id, actor.email AS actor_email, target.email AS target_email, audit.metadata, audit.created_at FROM organization_audit_log AS audit LEFT JOIN users AS actor ON actor.id = audit.actor_user_id LEFT JOIN users AS target ON target.id = audit.target_user_id WHERE audit.organization_id = $1 ORDER BY audit.created_at DESC, audit.id DESC LIMIT $2 OFFSET $3",
         )
         .bind(organization_id)
         .bind(limit.clamp(1, 100))
