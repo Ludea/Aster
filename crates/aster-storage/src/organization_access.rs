@@ -1329,8 +1329,7 @@ mod role_policy_tests {
             token_digest[..16].copy_from_slice(Uuid::new_v4().as_bytes());
             token_digest[16..].copy_from_slice(Uuid::new_v4().as_bytes());
             sqlx::query(
-                "INSERT INTO user_sessions (token_digest, user_id, expires_at) \\
-                 VALUES ($1, $2, $3)",
+                "INSERT INTO user_sessions (token_digest, user_id, expires_at) VALUES ($1, $2, $3)",
             )
             .bind(token_digest.as_slice())
             .bind(user.id)
