@@ -2532,7 +2532,10 @@ pub async fn retention_cohorts(
     let to = to.format("%Y-%m-%d").to_string();
     let parameters = query_parameters(&project_id, &from, &to, &query);
     Ok(Json(
-        state.clickhouse.query_json(RETENTION_COHORTS_QUERY, &parameters).await?,
+        state
+            .clickhouse
+            .query_json(RETENTION_COHORTS_QUERY, &parameters)
+            .await?,
     ))
 }
 
@@ -3690,9 +3693,17 @@ mod tests {
         assert!(RETENTION_COHORTS_QUERY.contains("min(occurred_at) AS first_seen_at"));
         assert!(RETENTION_COHORTS_QUERY.contains("toStartOfWeek(first_seen_at"));
         assert!(RETENTION_COHORTS_QUERY.contains("arrayJoin(range(0, 13))"));
-        assert!(RETENTION_COHORTS_QUERY.contains("activity.activity_week = addWeeks(cohort_week, period)"));
-        assert!(RETENTION_COHORTS_QUERY.contains("countIf(activity.distinct_id != '') AS visitors"));
-        assert!(RETENTION_COHORTS_QUERY.contains("round(visitors / cohort_size * 100, 1) AS retention_rate"));
+        assert!(
+            RETENTION_COHORTS_QUERY
+                .contains("activity.activity_week = addWeeks(cohort_week, period)")
+        );
+        assert!(
+            RETENTION_COHORTS_QUERY.contains("countIf(activity.distinct_id != '') AS visitors")
+        );
+        assert!(
+            RETENTION_COHORTS_QUERY
+                .contains("round(visitors / cohort_size * 100, 1) AS retention_rate")
+        );
     }
 
     #[test]
