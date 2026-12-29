@@ -545,6 +545,15 @@ impl PostgresStore {
 
     /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
     pub async fn claim_event_batch(&self) -> Result<Option<PendingEventBatch>, StorageError> {
+        self.claim_event_batch_for_project(None).await
+    }
+
+    /// Claim a due batch for one project. This scoped variant also keeps integration tests
+    /// independent when they share a PostgreSQL database and run concurrently.
+    pub async fn claim_event_batch_for_project(
+        &self,
+        project_id: Option<Uuid>,
+    ) -> Result<Option<PendingEventBatch>, StorageError> {
         let mut tx = self.pool.begin().await?;
 
         // A worker that repeatedly crashes on its final lease must not strand a row forever.
@@ -567,10 +576,13 @@ impl PostgresStore {
             WITH candidate AS (
                 SELECT id
                 FROM event_ingestion_queue
-                WHERE (status = 'pending' AND available_at <= now())
-                   OR (status = 'processing'
-                       AND locked_at < now() - INTERVAL '5 minutes'
-                       AND attempts < 10)
+                WHERE ($1::uuid IS NULL OR project_id = $1)
+                  AND (
+                    (status = 'pending' AND available_at <= now())
+                    OR (status = 'processing'
+                        AND locked_at < now() - INTERVAL '5 minutes'
+                        AND attempts < 10)
+                  )
                 ORDER BY available_at, created_at, id
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
@@ -584,6 +596,7 @@ impl PostgresStore {
             RETURNING queue.id, queue.project_id, queue.payload, queue.attempts
             "#,
         )
+        .bind(project_id)
         .fetch_optional(&mut *tx)
         .await?;
 
@@ -1946,7 +1959,7 @@ mod tests {
             .await
             .expect("persist event batch");
         let claimed = store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim persisted batch")
             .expect("batch should be available");
@@ -1968,7 +1981,7 @@ mod tests {
             .await
             .expect("make retry immediately available");
         let retried = store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim retried batch")
             .expect("retried batch should be available");
@@ -1996,7 +2009,7 @@ mod tests {
             .await
             .expect("persist terminal test batch");
         store
-            .claim_event_batch()
+            .claim_event_batch_for_project(Some(project.id))
             .await
             .expect("claim terminal test batch")
             .expect("terminal test batch should be available");
