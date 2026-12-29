@@ -86,7 +86,6 @@ pub struct UserSessionRecord {
     pub last_seen_at: Option<DateTime<Utc>>,
 }
 
-
 fn can_invite(actor_role: &str, invited_role: &str) -> bool {
     match actor_role {
         "owner" => matches!(invited_role, "admin" | "editor" | "viewer"),
