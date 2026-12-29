@@ -2261,6 +2261,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ingestion_queue_metrics_and_dead_letter_replay_are_consistent() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Queue observability {suffix}"),
+                &format!("queue-observability-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Queue observability test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+        let batch_id = store
+            .enqueue_event_batch(project.id, &[serde_json::json!({"event": "dead-letter"})])
+            .await
+            .expect("persist test batch");
+        sqlx::query(
+            "UPDATE event_ingestion_queue SET status = 'failed', attempts = 10, last_error = 'test failure' WHERE id = $1",
+        )
+        .bind(batch_id)
+        .execute(&store.pool)
+        .await
+        .expect("move test batch to dead-letter state");
+
+        let metrics = store
+            .ingestion_queue_metrics()
+            .await
+            .expect("read queue metrics");
+        assert!(metrics.failed_batches >= 1);
+        assert!(metrics.oldest_pending_age_seconds >= 0);
+
+        let failed = store
+            .list_failed_event_batches(100)
+            .await
+            .expect("list dead-letter batches");
+        let listed = failed
+            .iter()
+            .find(|batch| batch.id == batch_id)
+            .expect("dead-letter metadata should include test batch");
+        assert_eq!(listed.project_id, project.id);
+        assert_eq!(listed.attempts, 10);
+        assert_eq!(listed.last_error.as_deref(), Some("test failure"));
+
+        assert!(
+            store
+                .replay_failed_event_batch(batch_id)
+                .await
+                .expect("replay dead-letter batch")
+        );
+        assert!(
+            !store
+                .replay_failed_event_batch(batch_id)
+                .await
+                .expect("do not replay a batch twice")
+        );
+        let replayed = sqlx::query_as::<_, (String, i32, Option<String>)>(
+            "SELECT status, attempts, last_error FROM event_ingestion_queue WHERE id = $1",
+        )
+        .bind(batch_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read replayed batch");
+        assert_eq!(replayed.0, "pending");
+        assert_eq!(replayed.1, 0);
+        assert_eq!(replayed.2, None);
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
+    #[tokio::test]
     async fn project_ingestion_rate_limit_is_shared_and_returns_retry_after() {
         let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
             eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
