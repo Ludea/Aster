@@ -498,7 +498,7 @@ fn csv_cell(value: &serde_json::Value) -> String {
             let formula = value.trim_start_matches(|character: char| {
                 matches!(character, ' ' | '\t' | '\r' | '\n')
             });
-            if formula.starts_with(|character: char| matches!(character, '=' | '+' | '-' | '@')) {
+            if formula.starts_with(['=', '+', '-', '@']) {
                 format!("'{value}")
             } else {
                 value.clone()
