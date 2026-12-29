@@ -550,7 +550,7 @@ impl PostgresStore {
 
     /// Claim a due batch for one project. This scoped variant also keeps integration tests
     /// independent when they share a PostgreSQL database and run concurrently.
-    pub async fn claim_event_batch_for_project(
+    async fn claim_event_batch_for_project(
         &self,
         project_id: Option<Uuid>,
     ) -> Result<Option<PendingEventBatch>, StorageError> {
