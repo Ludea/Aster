@@ -2301,7 +2301,7 @@ pub async fn create_goal_definition(
             revenue_property: goal.revenue_property.as_deref(),
             currency_property: goal.currency_property.as_deref(),
             property_filters: &goal.property_filters,
-        })
+        }, None)
         .await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
