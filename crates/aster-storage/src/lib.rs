@@ -640,7 +640,7 @@ impl PostgresStore {
         lease_token: Uuid,
     ) -> Result<bool, StorageError> {
         let deleted = sqlx::query(
-            "DELETE FROM event_ingestion_queue WHERE id = $1 AND lease_token = $2 AND status = 'processing'",
+            "DELETE FROM event_ingestion_queue WHERE id = $1 AND lease_token = $2 AND status = 'processing' AND locked_at > now() - INTERVAL '5 minutes'",
         )
         .bind(id)
         .bind(lease_token)
@@ -669,6 +669,7 @@ impl PostgresStore {
             WHERE id = $1
               AND lease_token = $2
               AND status = 'processing'
+              AND locked_at > now() - INTERVAL '5 minutes'
             RETURNING status
             "#,
         )
