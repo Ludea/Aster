@@ -967,8 +967,13 @@ impl PostgresStore {
              INSERT INTO api_keys (project_id, key_prefix, key_hash, scope)
              SELECT project_id, $3, $4, scope FROM revoked
              RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
-        ).bind(key_id).bind(project_id).bind(key_prefix).bind(key_hash)
-        .fetch_optional(&mut *tx).await?;
+        )
+        .bind(key_id)
+        .bind(project_id)
+        .bind(key_prefix)
+        .bind(key_hash)
+        .fetch_optional(&mut *tx)
+        .await?;
         if let Some(replacement) = &key {
             sqlx::query(
                 "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.api_key_rotated', $3 FROM projects WHERE id = $1",
