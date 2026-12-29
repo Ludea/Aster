@@ -549,14 +549,26 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         site_url: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<String, StorageError> {
-        Ok(sqlx::query_scalar::<_, String>(
+        let mut tx = self.pool.begin().await?;
+        let site_url = sqlx::query_scalar::<_, String>(
             "INSERT INTO project_search_console_settings (project_id, site_url) VALUES ($1, $2) ON CONFLICT (project_id) DO UPDATE SET site_url = EXCLUDED.site_url, updated_at = now() RETURNING site_url",
         )
         .bind(project_id)
         .bind(site_url)
-        .fetch_one(&self.pool)
-        .await?)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.search_console_settings_updated', $3 FROM projects WHERE id = $1",
+        )
+        .bind(project_id)
+        .bind(actor_user_id)
+        .bind(serde_json::json!({"project_id": project_id, "site_url": site_url}))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(site_url)
     }
 
     pub async fn project_timezone(&self, project_id: Uuid) -> Result<String, StorageError> {
