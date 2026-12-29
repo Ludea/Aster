@@ -943,6 +943,7 @@ impl PostgresStore {
         tx.commit().await?;
         Ok(())
     }
+
     /// List an organization's audit history. Only Owners and Admins may inspect it.
     /// The bounded page size prevents unbounded reads from the control-plane database.
     pub async fn list_organization_audit_events(
@@ -959,7 +960,9 @@ impl PostgresStore {
         .bind(actor_user_id)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or(StorageError::OrganizationAccess("organization membership required"))?;
+        .ok_or(StorageError::OrganizationAccess(
+            "organization membership required",
+        ))?;
         if actor_role != "owner" && actor_role != "admin" {
             return Err(StorageError::OrganizationAccess(
                 "insufficient role to read organization audit history",
