@@ -494,7 +494,7 @@ pub async fn update_project_timezone(
     Path(project_id): Path<Uuid>,
     Json(input): Json<SetProjectTimezone>,
 ) -> Result<Json<aster_storage::Project>, ControlPlaneError> {
-    authorize(&headers, &state.admin_token)?;
+    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
     let timezone = input.timezone.trim();
     if timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(ControlPlaneError::Invalid(
@@ -503,7 +503,7 @@ pub async fn update_project_timezone(
     }
     let project = state
         .postgres
-        .update_project_timezone(project_id, timezone)
+        .update_project_timezone(project_id, timezone, actor_user_id)
         .await?
         .ok_or(ControlPlaneError::NotFound)?;
     Ok(Json(project))
@@ -697,7 +697,7 @@ pub async fn update_project_alert_settings(
     Path(project_id): Path<Uuid>,
     Json(input): Json<UpdateProjectAlertSettings>,
 ) -> Result<Json<aster_storage::ProjectAlertSettings>, ControlPlaneError> {
-    authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
+    let actor_user_id = authorize_project_role(&state, &headers, project_id, ProjectPermission::Editor).await?;
 
     if !(1..=1_000_000).contains(&input.spike_threshold) {
         return Err(ControlPlaneError::Invalid(
@@ -784,7 +784,7 @@ pub async fn update_project_alert_settings(
                     .map(|_| email_recipients.as_slice()),
                 weekly_email_report_enabled: input.weekly_email_report_enabled,
                 monthly_email_report_enabled: input.monthly_email_report_enabled,
-            })
+            }, actor_user_id)
             .await?,
     ))
 }
@@ -851,7 +851,7 @@ pub async fn set_project_domain(
     Path(project_id): Path<Uuid>,
     Json(input): Json<SetProjectDomain>,
 ) -> Result<(StatusCode, Json<DomainChallengeResponse>), ControlPlaneError> {
-    authorize_project_role(
+    let actor_user_id = authorize_project_role(
         &state,
         &headers,
         project_id,
@@ -862,7 +862,7 @@ pub async fn set_project_domain(
     let token = format!("aster-{}", Uuid::new_v4().simple());
     if !state
         .postgres
-        .set_project_domain(project_id, &domain, &token)
+        .set_project_domain(project_id, &domain, &token, actor_user_id)
         .await?
     {
         return Err(ControlPlaneError::NotFound);
@@ -883,7 +883,7 @@ pub async fn verify_project_domain(
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<DomainVerificationResponse>, ControlPlaneError> {
-    authorize_project_role(
+    let actor_user_id = authorize_project_role(
         &state,
         &headers,
         project_id,
@@ -905,7 +905,7 @@ pub async fn verify_project_domain(
     }
     let verified_at = state
         .postgres
-        .mark_project_domain_verified(project_id, &challenge.token)
+        .mark_project_domain_verified(project_id, &challenge.token, actor_user_id)
         .await?
         .ok_or(ControlPlaneError::NotFound)?;
     Ok(Json(DomainVerificationResponse {
