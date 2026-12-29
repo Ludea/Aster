@@ -1420,24 +1420,13 @@ mod role_policy_tests {
             .expect("remove organization audit failure function");
 
         let project = store
-            .create_project_for_member(
-                organization.id,
-                user.id,
-                "Authorized project",
-                "web",
-                "UTC",
-            )
+            .create_project_for_member(organization.id, user.id, "Authorized project", "web", "UTC")
             .await
             .expect("Owner can create project");
         assert_eq!(project.organization_id, organization.id);
 
         store
-            .update_organization_member_role(
-                organization.id,
-                user.id,
-                other_user.id,
-                "viewer",
-            )
+            .update_organization_member_role(organization.id, user.id, other_user.id, "viewer",)
             .await
             .expect("Owner can change Editor to Viewer");
         assert!(
