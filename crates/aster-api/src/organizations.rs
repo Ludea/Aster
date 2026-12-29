@@ -117,7 +117,7 @@ pub async fn list_audit_log(
     Query(query): Query<AuditLogQuery>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<Vec<aster_storage::OrganizationAuditEvent>>, OrganizationApiError> {
-    let actor = require_user(&state, &headers).await?;
+    let actor_user_id = require_user(&state, &headers).await?;
     let limit = query.limit.unwrap_or(50);
     let offset = query.offset.unwrap_or(0);
     let action = query
@@ -125,7 +125,7 @@ pub async fn list_audit_log(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let actor = query
+    let actor_filter = query
         .actor
         .as_deref()
         .map(str::trim)
@@ -136,13 +136,18 @@ pub async fn list_audit_log(
         ));
     }
     if action.is_some_and(|value| value.len() > 100)
-        || actor.is_some_and(|value| value.len() > 320)
+        || actor_filter.is_some_and(|value| value.len() > 320)
     {
         return Err(OrganizationApiError::Invalid(
             "action filter must not exceed 100 bytes and actor filter must not exceed 320 bytes",
         ));
     }
-    if query.from.zip(query.to).is_some_and(|(from, to)| from > to) {
+    if query
+        .from
+        .as_ref()
+        .zip(query.to.as_ref())
+        .is_some_and(|(from, to)| from > to)
+    {
         return Err(OrganizationApiError::Invalid(
             "from must be earlier than or equal to to",
         ));
@@ -152,8 +157,9 @@ pub async fn list_audit_log(
             .postgres
             .list_organization_audit_events(
                 organization_id,
-                actor,
+                actor_user_id,
                 action,
+                actor_filter,
                 query.from,
                 query.to,
                 limit,
