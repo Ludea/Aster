@@ -1685,6 +1685,105 @@ function OrganizationOnboarding({
   );
 }
 
+type OrganizationAuditEvent = {
+  id: string;
+  organization_id: string;
+  actor_user_id: string | null;
+  action: string;
+  target_user_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+function OrganizationAuditLog({
+  apiBase,
+  organizationId,
+}: {
+  apiBase: string;
+  organizationId: string;
+}) {
+  const [events, setEvents] = useState<OrganizationAuditEvent[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (nextOffset: number, replace: boolean) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiFetch(
+        `${apiBase}/api/v1/organizations/${organizationId}/audit-log?limit=50&offset=${nextOffset}`,
+      );
+      const body = (await response.json().catch(() => [])) as
+        | OrganizationAuditEvent[]
+        | { error?: string };
+      if (!response.ok) {
+        throw new Error(
+          !Array.isArray(body) && body.error
+            ? body.error
+            : `Audit history returned HTTP ${response.status}`,
+        );
+      }
+      const page = body as OrganizationAuditEvent[];
+      setEvents((current) => (replace ? page : [...current, ...page]));
+      setOffset(nextOffset + page.length);
+      setHasMore(page.length === 50);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load audit history");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, organizationId]);
+
+  useEffect(() => {
+    setEvents([]);
+    setOffset(0);
+    setHasMore(true);
+    void load(0, true);
+  }, [load]);
+
+  return (
+    <section className="analytics-card organization-audit-log">
+      <div className="card-heading">
+        <h3>Organization activity</h3>
+        <span>Administrative audit history</span>
+      </div>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {events.length > 0 ? (
+        <ol className="top-list">
+          {events.map((event) => (
+            <li key={event.id}>
+              <span className="top-value">
+                {event.action.replaceAll("_", " ")}
+                <small className="goal-event">
+                  {event.actor_user_id ? `Actor ${event.actor_user_id}` : "System or deleted user"}
+                  {event.target_user_id ? ` · Target ${event.target_user_id}` : ""}
+                </small>
+              </span>
+              <time className="top-count" dateTime={event.created_at}>
+                {new Date(event.created_at).toLocaleString()}
+              </time>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        !loading && !error && <p className="empty-state">No organization activity recorded yet.</p>
+      )}
+      {hasMore && (
+        <button
+          className="load-more-button"
+          type="button"
+          disabled={loading}
+          onClick={() => void load(offset, false)}
+        >
+          {loading ? "Loading…" : events.length ? "Load older activity" : "Load activity"}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function Dashboard({
   apiBaseUrl,
   analyticsKey,
@@ -3223,11 +3322,17 @@ export default function Dashboard({
       {sessionAuthenticated &&
         activeSite?.organizationId &&
         (activeSite.role === "owner" || activeSite.role === "admin") && (
-          <OrganizationAccessPanel
-            apiBase={apiBase}
-            organizationId={activeSite.organizationId}
-            role={activeSite.role}
-          />
+          <>
+            <OrganizationAccessPanel
+              apiBase={apiBase}
+              organizationId={activeSite.organizationId}
+              role={activeSite.role}
+            />
+            <OrganizationAuditLog
+              apiBase={apiBase}
+              organizationId={activeSite.organizationId}
+            />
+          </>
         )}
       <section className="analytics-section">
         <div className="section-heading">
