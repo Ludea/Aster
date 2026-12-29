@@ -65,7 +65,7 @@ pub struct EventPayload {
     pub utm_term: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct EventRecord {
     pub event_id: Uuid,
     pub project_id: Uuid,
@@ -309,7 +309,7 @@ pub(crate) async fn ingest_events(
     let event_ids = records.iter().map(|event| event.event_id).collect();
     let accepted = records.len();
     if accepted > 0 {
-        state.clickhouse.insert_events(&records).await?;
+        state.postgres.enqueue_event_batch(project_id, &records).await?;
     }
 
     Ok((
@@ -319,6 +319,89 @@ pub(crate) async fn ingest_events(
             event_ids,
         }),
     ))
+}
+
+/// Drain durable event batches. Multiple replicas coordinate through PostgreSQL row locks.
+pub(crate) async fn run_worker(state: AppState) {
+    use std::time::Duration;
+
+    let mut ticker = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        ticker.tick().await;
+
+        let batch = match state.postgres.claim_event_batch().await {
+            Ok(Some(batch)) => batch,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!(%error, "could not claim an event ingestion batch");
+                continue;
+            }
+        };
+
+        let records = match serde_json::from_value::<Vec<EventRecord>>(batch.payload) {
+            Ok(records) => records,
+            Err(error) => {
+                let terminal = state
+                    .postgres
+                    .retry_event_batch(batch.id, &error.to_string())
+                    .await
+                    .unwrap_or(false);
+                tracing::error!(
+                    batch_id = %batch.id,
+                    project_id = %batch.project_id,
+                    terminal,
+                    %error,
+                    "event ingestion batch payload could not be decoded"
+                );
+                continue;
+            }
+        };
+
+        match state.clickhouse.insert_events(&records).await {
+            Ok(()) => {
+                if let Err(error) = state.postgres.complete_event_batch(batch.id).await {
+                    tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        %error,
+                        "ClickHouse accepted an event batch but queue acknowledgement failed"
+                    );
+                } else {
+                    tracing::debug!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        events = records.len(),
+                        attempts = batch.attempts,
+                        "event ingestion batch persisted"
+                    );
+                }
+            }
+            Err(error) => {
+                let terminal = state
+                    .postgres
+                    .retry_event_batch(batch.id, &error.to_string())
+                    .await
+                    .unwrap_or(false);
+                if terminal {
+                    tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        attempts = batch.attempts,
+                        %error,
+                        "event ingestion batch exhausted its retry budget"
+                    );
+                } else {
+                    tracing::warn!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        attempts = batch.attempts,
+                        %error,
+                        "event ingestion batch will be retried"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// Import historical events for a project using the server-side administrator credential.
@@ -382,7 +465,7 @@ pub(crate) async fn import_historical_events(
 
     let event_ids = records.iter().map(|event| event.event_id).collect();
     let accepted = records.len();
-    state.clickhouse.insert_events(&records).await?;
+    state.postgres.enqueue_event_batch(project_id, &records).await?;
 
     Ok((
         StatusCode::ACCEPTED,
