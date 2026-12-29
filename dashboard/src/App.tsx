@@ -1787,6 +1787,143 @@ function OrganizationAuditLog({
 }
 
 
+
+type ProjectAlertSettings = {
+  project_id: string;
+  spike_enabled: boolean;
+  spike_threshold: number;
+  drop_enabled: boolean;
+  drop_threshold: number;
+  webhook_url: string | null;
+  weekly_report_enabled: boolean;
+  monthly_report_enabled: boolean;
+  email_recipients: string[];
+  weekly_email_report_enabled: boolean;
+  monthly_email_report_enabled: boolean;
+};
+
+function ProjectReportSettings({ apiBase, projectId }: { apiBase: string; projectId: string }) {
+  const [settings, setSettings] = useState<ProjectAlertSettings | null>(null);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [recipients, setRecipients] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiFetch(apiBase + "/api/v1/admin/projects/" + projectId + "/alerts", {
+        headers: { "X-Aster-Project-Id": projectId },
+      });
+      const body = (await response.json()) as ProjectAlertSettings | { error?: string };
+      if (!response.ok || !("spike_enabled" in body)) {
+        throw new Error("error" in body && body.error ? body.error : "HTTP " + response.status);
+      }
+      setSettings(body);
+      setWebhookUrl(body.webhook_url ?? "");
+      setRecipients(body.email_recipients.join("\n"));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load report settings");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, projectId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function save() {
+    if (!settings) return;
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const response = await apiFetch(apiBase + "/api/v1/admin/projects/" + projectId + "/alerts", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Aster-Project-Id": projectId,
+        },
+        body: JSON.stringify({
+          spike_enabled: settings.spike_enabled,
+          spike_threshold: settings.spike_threshold,
+          drop_enabled: settings.drop_enabled,
+          drop_threshold: settings.drop_threshold,
+          webhook_url: webhookUrl.trim(),
+          weekly_report_enabled: settings.weekly_report_enabled,
+          monthly_report_enabled: settings.monthly_report_enabled,
+          email_recipients: recipients.split(/[\n,;]+/).map((value) => value.trim()).filter(Boolean),
+          weekly_email_report_enabled: settings.weekly_email_report_enabled,
+          monthly_email_report_enabled: settings.monthly_email_report_enabled,
+        }),
+      });
+      const body = (await response.json()) as ProjectAlertSettings | { error?: string };
+      if (!response.ok || !("spike_enabled" in body)) {
+        throw new Error("error" in body && body.error ? body.error : "HTTP " + response.status);
+      }
+      setSettings(body);
+      setWebhookUrl(body.webhook_url ?? "");
+      setRecipients(body.email_recipients.join("\n"));
+      setMessage("Report and alert settings saved.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save report settings");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return <section className="analytics-card"><p className="empty-state">Loading notification settings…</p></section>;
+  }
+
+  return (
+    <section className="analytics-card" aria-label="Traffic alerts and scheduled reports">
+      <div className="card-heading">
+        <h3>Traffic alerts and scheduled reports</h3>
+        <span>Configure Slack alerts and weekly or monthly email summaries.</span>
+      </div>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {settings && (
+        <>
+          <div className="filter-fields">
+            <label>
+              <span><input type="checkbox" checked={settings.spike_enabled} onChange={(event) => setSettings({ ...settings, spike_enabled: event.target.checked })} /> Traffic spike alert</span>
+              <input aria-label="Traffic spike threshold" type="number" min={1} max={1000000} value={settings.spike_threshold} onChange={(event) => setSettings({ ...settings, spike_threshold: Number(event.target.value) })} />
+            </label>
+            <label>
+              <span><input type="checkbox" checked={settings.drop_enabled} onChange={(event) => setSettings({ ...settings, drop_enabled: event.target.checked })} /> Traffic drop alert</span>
+              <input aria-label="Traffic drop threshold" type="number" min={0} max={1000000} value={settings.drop_threshold} onChange={(event) => setSettings({ ...settings, drop_threshold: Number(event.target.value) })} />
+            </label>
+            <label>
+              Slack incoming webhook
+              <input value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://hooks.slack.com/services/…" />
+            </label>
+          </div>
+          <div className="filter-fields">
+            <label><span><input type="checkbox" checked={settings.weekly_report_enabled} onChange={(event) => setSettings({ ...settings, weekly_report_enabled: event.target.checked })} /> Weekly Slack report</span></label>
+            <label><span><input type="checkbox" checked={settings.monthly_report_enabled} onChange={(event) => setSettings({ ...settings, monthly_report_enabled: event.target.checked })} /> Monthly Slack report</span></label>
+          </div>
+          <div className="filter-fields">
+            <label>
+              Email recipients (one address per line)
+              <textarea rows={3} value={recipients} onChange={(event) => setRecipients(event.target.value)} placeholder="analytics@example.com" />
+            </label>
+            <label><span><input type="checkbox" checked={settings.weekly_email_report_enabled} onChange={(event) => setSettings({ ...settings, weekly_email_report_enabled: event.target.checked })} /> Weekly email report</span></label>
+            <label><span><input type="checkbox" checked={settings.monthly_email_report_enabled} onChange={(event) => setSettings({ ...settings, monthly_email_report_enabled: event.target.checked })} /> Monthly email report</span></label>
+          </div>
+          <p className="empty-state">Email delivery requires ASTER_EMAIL_API_KEY and ASTER_EMAIL_FROM on the API service. Reports are sent after 09:00 UTC on Mondays and the first day of each month.</p>
+          <button className="load-more-button" type="button" disabled={saving} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save notification settings"}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
 type BrowserSession = {
   id: string;
   created_at: string;
@@ -1887,6 +2024,7 @@ export default function Dashboard({
   const [sessionSites, setSessionSites] = useState<DashboardSite[]>([]);
   const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
   const [showSessions, setShowSessions] = useState(false);
+  const [showReportSettings, setShowReportSettings] = useState(false);
   const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
     /\/+$/,
     "",
@@ -3282,6 +3420,11 @@ export default function Dashboard({
           <span className="timezone-label" title="All report dates use this project timezone">
             {projectTimezone}
           </span>
+          {sessionAuthenticated && canEditProject && !isSharedView && activeSite?.id && (
+            <button className="export-button" type="button" onClick={() => setShowReportSettings((visible) => !visible)}>
+              {showReportSettings ? "Hide reports" : "Report settings"}
+            </button>
+          )}
           {sessionAuthenticated && (
             <button className="export-button" type="button" onClick={() => setShowSessions((visible) => !visible)}>
               {showSessions ? "Hide sessions" : "Manage sessions"}
@@ -3306,6 +3449,9 @@ export default function Dashboard({
         </div>
       </header>
       {showSessions && sessionAuthenticated && <BrowserSessionManager apiBase={apiBase} />}
+      {showReportSettings && sessionAuthenticated && canEditProject && activeSite?.id && (
+        <ProjectReportSettings apiBase={apiBase} projectId={activeSite.id} />
+      )}
       {rawExportError && (
         <p className="analytics-error" role="status">
           {rawExportError}
