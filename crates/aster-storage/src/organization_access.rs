@@ -478,7 +478,8 @@ impl PostgresStore {
             "SELECT id, token_digest, expires_at, created_at, last_seen_at
              FROM user_sessions
              WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
-             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC",
+             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC, id DESC
+             LIMIT 100",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
