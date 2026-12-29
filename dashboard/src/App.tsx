@@ -1787,7 +1787,36 @@ function OrganizationAuditLog({
   const [toDate, setToDate] = useState("");
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const exportCsv = useCallback(async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ limit: "100", offset: "0", format: "csv" });
+      if (actionFilter.trim()) params.set("action", actionFilter.trim());
+      if (actorFilter.trim()) params.set("actor", actorFilter.trim());
+      if (fromDate) params.set("from", `${fromDate}T00:00:00Z`);
+      if (toDate) params.set("to", `${toDate}T23:59:59.999Z`);
+      const response = await apiFetch(
+        `${apiBase}/api/v1/organizations/${organizationId}/audit-log?${params.toString()}`,
+      );
+      if (!response.ok) throw new Error(`Audit export returned HTTP ${response.status}`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "aster-audit-log.csv";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to export audit history");
+    } finally {
+      setExporting(false);
+    }
+  }, [apiBase, organizationId, actionFilter, actorFilter, fromDate, toDate]);
 
   const load = useCallback(async (nextOffset: number, replace: boolean) => {
     setLoading(true);
@@ -1834,6 +1863,9 @@ function OrganizationAuditLog({
       <div className="card-heading">
         <h3>Organization activity</h3>
         <span>Administrative audit history</span>
+        <button type="button" className="load-more-button" disabled={exporting} onClick={() => void exportCsv()}>
+          {exporting ? "Exporting…" : "Export latest 100 (CSV)"}
+        </button>
       </div>
       <label className="filter-field">
         Filter actions
