@@ -899,21 +899,24 @@ impl PostgresStore {
         project_id: Uuid,
         raw_key: &str,
         scope: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<ApiKeyInfo, StorageError> {
         let key_prefix = raw_key.chars().take(16).collect::<String>();
         let key_hash = hash_api_key(raw_key);
-        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+        let mut tx = self.pool.begin().await?;
+        let key = sqlx::query_as::<_, ApiKeyInfo>(
             "INSERT INTO api_keys (project_id, key_prefix, key_hash, scope) VALUES ($1, $2, $3, $4) RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
         )
-        .bind(project_id)
-        .bind(key_prefix)
-        .bind(key_hash)
-        .bind(scope)
-        .fetch_one(&self.pool)
-        .await?)
+        .bind(project_id).bind(key_prefix).bind(key_hash).bind(scope)
+        .fetch_one(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.api_key_created', $3 FROM projects WHERE id = $1",
+        ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id, "key_id": key.id, "scope": scope}))
+        .execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(key)
     }
 
-    /// List key metadata for a project. Secret material and hashes are never returned.
     pub async fn list_api_keys(&self, project_id: Uuid) -> Result<Vec<ApiKeyInfo>, StorageError> {
         Ok(sqlx::query_as::<_, ApiKeyInfo>(
             "SELECT id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at FROM api_keys WHERE project_id = $1 ORDER BY created_at DESC, id",
@@ -924,49 +927,56 @@ impl PostgresStore {
     }
 
     /// Atomically revoke an active project key and create a replacement with the same scope.
+    /// Atomically revoke an active project key, create its replacement, and audit the change.
     pub async fn rotate_api_key(
         &self,
         project_id: Uuid,
         key_id: Uuid,
         raw_key: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<Option<ApiKeyInfo>, StorageError> {
         let key_prefix = raw_key.chars().take(16).collect::<String>();
         let key_hash = hash_api_key(raw_key);
-        Ok(sqlx::query_as::<_, ApiKeyInfo>(
+        let mut tx = self.pool.begin().await?;
+        let key = sqlx::query_as::<_, ApiKeyInfo>(
             "WITH revoked AS (
-                UPDATE api_keys
-                SET revoked_at = now()
+                UPDATE api_keys SET revoked_at = now()
                 WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
                 RETURNING project_id, scope
              )
              INSERT INTO api_keys (project_id, key_prefix, key_hash, scope)
              SELECT project_id, $3, $4, scope FROM revoked
              RETURNING id, project_id, key_prefix, scope, created_at, last_used_at, revoked_at",
-        )
-        .bind(key_id)
-        .bind(project_id)
-        .bind(key_prefix)
-        .bind(key_hash)
-        .fetch_optional(&self.pool)
-        .await?)
+        ).bind(key_id).bind(project_id).bind(key_prefix).bind(key_hash)
+        .fetch_optional(&mut *tx).await?;
+        if let Some(replacement) = &key {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.api_key_rotated', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id, "previous_key_id": key_id, "replacement_key_id": replacement.id}))
+            .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(key)
     }
 
-    /// Revoke a key only when it belongs to the supplied project.
+    /// Revoke a project key and append its audit event in the same transaction.
     pub async fn revoke_project_api_key(
         &self,
         project_id: Uuid,
         key_id: Uuid,
+        actor_user_id: Option<Uuid>,
     ) -> Result<bool, StorageError> {
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_scalar::<_, Uuid>(
-            "UPDATE api_keys
-             SET revoked_at = now()
-             WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL
-             RETURNING id",
-        )
-        .bind(key_id)
-        .bind(project_id)
-        .fetch_optional(&self.pool)
-        .await?;
+            "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL RETURNING id",
+        ).bind(key_id).bind(project_id).fetch_optional(&mut *tx).await?;
+        if row.is_some() {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.api_key_revoked', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id, "key_id": key_id}))
+            .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(row.is_some())
     }
 
