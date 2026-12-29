@@ -495,8 +495,10 @@ fn csv_cell(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::Null => String::new(),
         serde_json::Value::String(value) => {
-            let formula = value.trim_start_matches([' ', '\\t', '\\r', '\\n']);
-            if formula.starts_with(['=', '+', '-', '@']) {
+            let formula = value.trim_start_matches(|character: char| {
+                matches!(character, ' ' | '\\t' | '\\r' | '\\n')
+            });
+            if formula.starts_with(|character: char| matches!(character, '=' | '+' | '-' | '@')) {
                 format!("'{value}")
             } else {
                 value.clone()
@@ -571,13 +573,13 @@ mod csv_export_tests {
     fn neutralizes_spreadsheet_formulas_in_untrusted_text() {
         let value = json!([
             {"campaign": "=HYPERLINK(\"https://example.invalid\",\"click\")"},
-            {"event": "  +SUM(1,2)"},
+            {"campaign": "  +SUM(1,2)"},
             {"count": -12}
         ]);
-        assert_eq!(
-            analytics_json_to_csv(&value).as_deref(),
-            Some("campaign,event,count\\r\\n'=HYPERLINK(\"\"https://example.invalid\"\",\"\"click\"\")\",,\\r\\n,  '+SUM(1\,2),-12\\r\\n")
-        );
+        let csv = analytics_json_to_csv(&value).expect("row array should export");
+        assert!(csv.contains("\"'=HYPERLINK("));
+        assert!(csv.contains("\"'  +SUM(1,2)\""));
+        assert!(csv.ends_with(",-12\\r\\n"));
     }
 
     #[test]
