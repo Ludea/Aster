@@ -922,13 +922,19 @@ pub(crate) async fn oidc_sessions(
         }
     };
     match state.postgres.list_active_user_sessions(user_id).await {
-        Ok(sessions) => Json(sessions.into_iter().map(|session| SessionSummary {
-            id: session.id,
-            created_at: session.created_at,
-            last_seen_at: session.last_seen_at,
-            expires_at: session.expires_at,
-            current: session.token_digest == digest,
-        }).collect::<Vec<_>>()).into_response(),
+        Ok(sessions) => Json(
+            sessions
+                .into_iter()
+                .map(|session| SessionSummary {
+                    id: session.id,
+                    created_at: session.created_at,
+                    last_seen_at: session.last_seen_at,
+                    expires_at: session.expires_at,
+                    current: session.token_digest == digest,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
         Err(_) => {
             tracing::error!("failed to list active user sessions");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -953,7 +959,11 @@ pub(crate) async fn revoke_oidc_session(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };
-    match state.postgres.revoke_user_session_by_id(user_id, session_id).await {
+    match state
+        .postgres
+        .revoke_user_session_by_id(user_id, session_id)
+        .await
+    {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => StatusCode::NOT_FOUND.into_response(),
         Err(_) => {
