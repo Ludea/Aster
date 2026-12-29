@@ -1454,7 +1454,7 @@ mod role_policy_tests {
 
         // Acceptance must bind the invitation to a verified email and commit
         // membership, invitation status, and audit event atomically.
-        let invitee_email = format!("invitee-{suffix}@example.test");
+        let invitee_email = invitation_email.clone();
         let invitee_suffix = Uuid::new_v4();
         let invitee = store
             .upsert_oidc_user(
@@ -1599,6 +1599,78 @@ mod role_policy_tests {
         .await
         .expect("count invitation audit events");
         assert_eq!(invitation_audit_count, 2);
+
+        // Expired invitations transition to an explicit terminal state.
+        let expired_digest = [0x28; 32];
+        let expired_invitation = store
+            .create_organization_invitation(
+                organization.id,
+                user.id,
+                &format!("expired-{suffix}@example.test"),
+                "viewer",
+                &expired_digest,
+                Utc::now() - Duration::minutes(1),
+            )
+            .await
+            .expect("create already-expired invitation");
+        assert!(
+            store
+                .accept_organization_invitation(expired_invitation.id, &expired_digest, invitee.id)
+                .await
+                .is_err(),
+            "expired invitation must not be accepted"
+        );
+        let expired_status = sqlx::query_scalar::<_, String>(
+            "SELECT status FROM organization_invitations WHERE id = $1",
+        )
+        .bind(expired_invitation.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read expired invitation status");
+        assert_eq!(expired_status, "expired");
+
+        // Row locking guarantees that concurrent requests can consume a token once.
+        let concurrent_email = format!("concurrent-{suffix}@example.test");
+        let concurrent_user_suffix = Uuid::new_v4();
+        let concurrent_user = store
+            .upsert_oidc_user(
+                "https://aster.integration.test",
+                &concurrent_user_suffix.to_string(),
+                &concurrent_email,
+                true,
+                None,
+            )
+            .await
+            .expect("create concurrent invitation recipient");
+        let concurrent_digest = [0x29; 32];
+        let concurrent_invitation = store
+            .create_organization_invitation(
+                organization.id,
+                user.id,
+                &concurrent_email,
+                "viewer",
+                &concurrent_digest,
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("create invitation for concurrent acceptance");
+        let (first_acceptance, second_acceptance) = tokio::join!(
+            store.accept_organization_invitation(
+                concurrent_invitation.id,
+                &concurrent_digest,
+                concurrent_user.id
+            ),
+            store.accept_organization_invitation(
+                concurrent_invitation.id,
+                &concurrent_digest,
+                concurrent_user.id
+            )
+        );
+        assert_ne!(
+            first_acceptance.is_ok(),
+            second_acceptance.is_ok(),
+            "exactly one concurrent acceptance must succeed"
+        );
 
         assert!(
             store
