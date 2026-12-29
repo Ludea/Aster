@@ -152,6 +152,14 @@ type NewReturningVisitorMetric = {
   share: number;
 };
 
+type RetentionCohortMetric = {
+  cohort: string;
+  period: number;
+  cohort_size: number;
+  visitors: number;
+  retention_rate: number;
+};
+
 type ScrollDepthMetric = {
   percent: number;
   events: number;
@@ -292,6 +300,7 @@ type AnalyticsData = {
   scrollDepth: ScrollDepthMetric[];
   timeOnPage: TimeOnPageMetric[];
   newReturningVisitors: NewReturningVisitorMetric[];
+  retentionCohorts: RetentionCohortMetric[];
   countries: DimensionMetric[];
   regions: DimensionMetric[];
   cities: DimensionMetric[];
@@ -850,6 +859,70 @@ function VisitorTypeReport({
         </ol>
       ) : (
         <p className="empty-state">No visitor history for this period yet.</p>
+      )}
+    </section>
+  );
+}
+
+function RetentionCohortReport({
+  items,
+  rangeLabel,
+}: {
+  items: RetentionCohortMetric[];
+  rangeLabel: string;
+}) {
+  const cohorts = new Map<string, RetentionCohortMetric[]>();
+  for (const item of items) {
+    const cohort = cohorts.get(item.cohort) ?? [];
+    cohort.push(item);
+    cohorts.set(item.cohort, cohort);
+  }
+  const rows = [...cohorts.entries()].sort(([left], [right]) => right.localeCompare(left));
+
+  return (
+    <section className="analytics-card">
+      <div className="card-heading">
+        <h3>Visitor retention</h3>
+        <span>Weekly cohorts · {rangeLabel}</span>
+      </div>
+      {rows.length > 0 ? (
+        <div className="retention-table-scroll">
+          <div className="retention-table" role="table" aria-label="Weekly visitor retention">
+            <div className="retention-row retention-header" role="row">
+              <span role="columnheader">Cohort</span>
+              {Array.from({ length: 13 }, (_, period) => (
+                <span key={period} role="columnheader">W{period}</span>
+              ))}
+            </div>
+            {rows.map(([cohort, values]) => {
+              const byPeriod = new Map(values.map((value) => [value.period, value]));
+              const cohortSize = values[0]?.cohort_size ?? 0;
+              return (
+                <div className="retention-row" role="row" key={cohort}>
+                  <span className="retention-cohort-label" role="rowheader" title={cohort}>
+                    {cohort.slice(0, 10)} · {formatCount(cohortSize)}
+                  </span>
+                  {Array.from({ length: 13 }, (_, period) => {
+                    const value = byPeriod.get(period);
+                    return (
+                      <span
+                        className="retention-cell"
+                        role="cell"
+                        key={period}
+                        title={value ? `Week ${period}: ${formatCount(value.visitors)} visitors · ${value.retention_rate.toFixed(1)}%` : `Week ${period}: not yet available`}
+                        style={{ backgroundColor: value ? `rgba(46, 160, 110, ${Math.max(0.12, value.retention_rate / 100)})` : undefined }}
+                      >
+                        {value ? `${value.retention_rate.toFixed(0)}%` : "—"}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className="empty-state">No visitor cohorts for this period yet.</p>
       )}
     </section>
   );
@@ -2434,6 +2507,7 @@ export default function Dashboard({
       getJson<ScrollDepthMetric[]>(`scroll-depth${query}`),
       getJson<TimeOnPageMetric[]>(`time-on-page${query}`),
       getJson<NewReturningVisitorMetric[]>(`new-returning-visitors${query}`),
+      getJson<RetentionCohortMetric[]>(`retention-cohorts${query}`),
       getJson<PropertyMetric[]>(`properties${query}`),
     ])
       .then(
@@ -2468,6 +2542,7 @@ export default function Dashboard({
           scrollDepth,
           timeOnPage,
           newReturningVisitors,
+          retentionCohorts,
           properties,
         ]) => {
           setAnalytics({
@@ -2501,6 +2576,7 @@ export default function Dashboard({
             siteSearch,
             queryParams,
             newReturningVisitors,
+            retentionCohorts,
             properties,
           });
           setSelectedProperty((current) =>
@@ -4166,6 +4242,12 @@ export default function Dashboard({
               />
               <VisitorTypeReport
                 items={analytics.newReturningVisitors}
+                rangeLabel={
+                  customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
+                }
+              />
+              <RetentionCohortReport
+                items={analytics.retentionCohorts}
                 rangeLabel={
                   customRange ? `${customRange.from} – ${customRange.to}` : `Last ${rangeDays} days`
                 }

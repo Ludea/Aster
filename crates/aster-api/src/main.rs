@@ -15,10 +15,10 @@ use analytics::{
     delete_goal_definition, delete_saved_funnel, delete_saved_segment, devices, entry_pages,
     exit_pages, file_downloads, form_submissions, funnel, funnel_comparison, goal_definitions,
     goals, journeys, list_share_links, new_returning_visitors, not_found_pages, operating_systems,
-    outbound_links, properties, property_values, raw_events, realtime, regions, revoke_share_link,
-    saved_funnels, saved_segments, scroll_depth, site_search, summary, time_on_page, timeseries,
-    top_events, top_pages, top_referrers, update_goal_definition, update_saved_funnel,
-    update_saved_segment, url_query_parameters,
+    outbound_links, properties, property_values, raw_events, realtime, regions, retention_cohorts,
+    revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, summary,
+    time_on_page, timeseries, top_events, top_pages, top_referrers, update_goal_definition,
+    update_saved_funnel, update_saved_segment, url_query_parameters,
 };
 use anyhow::Context;
 use aster_config::Settings;
@@ -221,6 +221,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/analytics/realtime", get(realtime))
         .route("/api/v1/analytics/timeseries", get(timeseries))
         .route("/api/v1/analytics/top-pages", get(top_pages))
+        .route(
+            "/api/v1/analytics/retention-cohorts",
+            get(retention_cohorts),
+        )
         .route(
             "/api/v1/analytics/new-returning-visitors",
             get(new_returning_visitors),
