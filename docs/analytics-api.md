@@ -7,14 +7,34 @@ ID in the request.
 
 ## Date range
 
-All endpoints accept optional `from` and `to` query parameters in
-`YYYY-MM-DD` format. Dates are inclusive and interpreted in UTC. The dashboard
-offers 7, 30, 90 and 365-day presets plus a custom inclusive date range of 1 to 365
-days. It sends the selected dates to all analytics endpoints.
+Analytics reports accept optional `from` and `to` query parameters in
+`YYYY-MM-DD` format. Dates are inclusive and interpreted in the requested IANA
+`timezone` (for example, `Europe/Paris`). If `timezone` is omitted, the API
+uses UTC. The dashboard reads the project's configured timezone from
+`GET /api/v1/analytics/settings` and sends it with report requests.
+
+The dashboard offers 7, 30, 90 and 365-day presets plus a custom inclusive date
+range of 1 to 365 days.
 
 - If omitted, the range defaults to the last 30 calendar days, including today.
 - The maximum range is 365 calendar days.
 - `from` must be on or before `to`.
+
+## Timezone settings
+
+```http
+GET /api/v1/analytics/settings
+Authorization: Bearer ast_live_...
+```
+
+The response contains the project's configured IANA timezone:
+
+```json
+{ "timezone": "Europe/Paris" }
+```
+
+Pass that value as `timezone` on analytics report requests to align calendar
+boundaries, hourly buckets and cohort weeks with the project settings.
 
 ## Summary
 
@@ -272,11 +292,6 @@ The dashboard initially displays the first 10 rows for each top list. Its **Load
 control requests the next 10 rows using the current date range and the number of rows
 already displayed as the offset. Pagination stops when an endpoint returns fewer than
 10 rows or the API offset limit is reached.
-
-
-## UTM campaigns
-
-`GET /api/v1/analytics/campaigns` returns rows grouped by the five standard UTM dimensions (`source`, `medium`, `campaign`, `content`, `term`) for the selected date range. Each row includes pageviews, approximate unique pageview visitors, unique sessions (`visits`) and total events. Visits count distinct non-empty session IDs on pageviews. Rows without any UTM value are excluded; the endpoint returns the top 50 groups by pageviews.
 
 
 ## UTM campaigns
