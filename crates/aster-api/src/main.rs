@@ -29,7 +29,7 @@ use axum::{
     body::{Body, to_bytes},
     extract::{DefaultBodyLimit, Request},
     http::{
-        HeaderValue, Method, StatusCode,
+        HeaderValue, Method, StatusCode, Uri,
         header::{AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE},
     },
     middleware::Next,
@@ -395,6 +395,27 @@ async fn csv_export_middleware(request: Request, next: Next) -> Response {
         url::form_urlencoded::parse(query.as_bytes())
             .any(|(key, value)| key == "format" && value.eq_ignore_ascii_case("csv"))
     });
+
+    let mut request = request;
+    if wants_csv {
+        let path = request.uri().path().to_owned();
+        let query = request.uri().query().unwrap_or_default();
+        let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+            if key != "format" {
+                serializer.append_pair(&key, &value);
+            }
+        }
+        let remaining_query = serializer.finish();
+        let uri = if remaining_query.is_empty() {
+            path
+        } else {
+            format!("{path}?{remaining_query}")
+        };
+        if let Ok(uri) = uri.parse::<Uri>() {
+            *request.uri_mut() = uri;
+        }
+    }
 
     let response = next.run(request).await;
     if !is_analytics_get || !wants_csv || !response.status().is_success() {
