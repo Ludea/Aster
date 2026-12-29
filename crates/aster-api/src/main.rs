@@ -44,7 +44,7 @@ use control_plane::{
     update_project_timezone, verify_project_domain,
 };
 use geoip::GeoIpResolver;
-use ingestion::{AppState, import_historical_events, ingest_events};
+use ingestion::{AppState, import_historical_events, ingest_events, run_worker};
 use ipnet::IpNet;
 use mcp::handle as mcp_handler;
 use search_console::{
@@ -120,6 +120,11 @@ async fn main() -> anyhow::Result<()> {
     let alert_state = state.clone();
     tokio::spawn(async move {
         alerts::run_worker(alert_state).await;
+    });
+
+    let ingestion_state = state.clone();
+    tokio::spawn(async move {
+        run_worker(ingestion_state).await;
     });
 
     let allowed_origins = settings
