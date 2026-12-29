@@ -495,7 +495,7 @@ pub async fn update_project_timezone(
     }
     let project = state
         .postgres
-        .update_project_timezone(project_id, &input.timezone)
+        .update_project_timezone(project_id, &input.timezone, None)
         .await?
         .ok_or(OrganizationApiError::Forbidden)?;
     Ok(Json(project))
