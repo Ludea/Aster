@@ -166,6 +166,63 @@ ORDER BY toStartOfHour(occurred_at, 'UTC')
 FORMAT JSONEachRow
 "#;
 
+const RETENTION_COHORTS_QUERY: &str = r#"
+WITH first_seen AS (
+    SELECT distinct_id, min(occurred_at) AS first_seen_at
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND event_name = 'pageview'
+      AND device_type != 'bot'
+      AND distinct_id != ''
+    GROUP BY distinct_id
+), cohort_users AS (
+    SELECT distinct_id, toStartOfWeek(first_seen_at, 1, {timezone:String}) AS cohort_week
+    FROM first_seen
+    WHERE first_seen_at >= toDateTime({from:Date}, {timezone:String})
+      AND first_seen_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
+), cohort_sizes AS (
+    SELECT cohort_week, count() AS cohort_size
+    FROM cohort_users GROUP BY cohort_week
+), activity AS (
+    SELECT distinct_id, toStartOfWeek(occurred_at, 1, {timezone:String}) AS activity_week
+    FROM events
+    WHERE project_id = {project_id:UUID}
+      AND event_name = 'pageview'
+      AND device_type != 'bot'
+      AND distinct_id != ''
+      AND ({device:String} = '' OR device_type = {device:String})
+      AND ({browser:String} = '' OR browser = {browser:String})
+      AND ({os:String} = '' OR operating_system = {os:String})
+      AND ({source:String} = '' OR referrer_source = {source:String})
+      AND ({campaign:String} = '' OR utm_campaign = {campaign:String})
+      AND ({pathname:String} = '' OR pathname = {pathname:String})
+      AND ({country:String} = '' OR country_code = {country:String})
+      AND ({region:String} = '' OR region = {region:String})
+      AND ({city:String} = '' OR city = {city:String})
+      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
+    GROUP BY distinct_id, activity_week
+), cohort_periods AS (
+    SELECT cohort_week, arrayJoin(range(0, 13)) AS period FROM cohort_sizes
+)
+SELECT
+    toString(cohort_week) AS cohort,
+    period,
+    any(cohort_size) AS cohort_size,
+    countIf(activity.distinct_id != '') AS visitors,
+    round(visitors / cohort_size * 100, 1) AS retention_rate
+FROM cohort_periods
+INNER JOIN cohort_sizes USING (cohort_week)
+INNER JOIN cohort_users USING (cohort_week)
+LEFT JOIN activity
+    ON activity.distinct_id = cohort_users.distinct_id
+   AND activity.activity_week = addWeeks(cohort_week, period)
+WHERE addWeeks(cohort_week, period) <= toStartOfWeek(toDateTime({to:Date}, {timezone:String}), 1, {timezone:String})
+GROUP BY cohort_week, period
+ORDER BY cohort_week DESC, period ASC
+FORMAT JSONEachRow
+"#;
+
 const NEW_RETURNING_VISITORS_QUERY: &str = r#"
 WITH first_seen AS (
     SELECT distinct_id, min(occurred_at) AS first_seen_at
@@ -1418,6 +1475,15 @@ pub struct PropertyMetric {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct RetentionCohortMetric {
+    pub cohort: String,
+    pub period: u8,
+    pub cohort_size: u64,
+    pub visitors: u64,
+    pub retention_rate: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct NewReturningVisitorMetric {
     pub value: String,
     pub visitors: u64,
@@ -2452,6 +2518,22 @@ pub async fn timeseries(
         }
         _ => Err(AnalyticsError::Invalid("granularity must be day or hour")),
     }
+}
+
+pub async fn retention_cohorts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<Vec<RetentionCohortMetric>>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    let (from, to) = resolve_date_range(&query, today_in_timezone(&query)?)?;
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let parameters = query_parameters(&project_id, &from, &to, &query);
+    Ok(Json(
+        state.clickhouse.query_json(RETENTION_COHORTS_QUERY, &parameters).await?,
+    ))
 }
 
 pub async fn new_returning_visitors(
@@ -3601,6 +3683,16 @@ mod tests {
         for query in [TOP_PAGES_QUERY, TOP_REFERRERS_QUERY] {
             assert!(query.contains("LIMIT {limit:UInt8} OFFSET {offset:UInt32}"));
         }
+    }
+
+    #[test]
+    fn retention_cohorts_use_project_first_pageview_and_weekly_activity() {
+        assert!(RETENTION_COHORTS_QUERY.contains("min(occurred_at) AS first_seen_at"));
+        assert!(RETENTION_COHORTS_QUERY.contains("toStartOfWeek(first_seen_at"));
+        assert!(RETENTION_COHORTS_QUERY.contains("arrayJoin(range(0, 13))"));
+        assert!(RETENTION_COHORTS_QUERY.contains("activity.activity_week = addWeeks(cohort_week, period)"));
+        assert!(RETENTION_COHORTS_QUERY.contains("countIf(activity.distinct_id != '') AS visitors"));
+        assert!(RETENTION_COHORTS_QUERY.contains("round(visitors / cohort_size * 100, 1) AS retention_rate"));
     }
 
     #[test]

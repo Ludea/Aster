@@ -54,6 +54,41 @@ The `GET /api/v1/analytics/entry-pages` and `GET /api/v1/analytics/exit-pages` r
 
 These metrics are computed once per session before grouping by page. A session is therefore attributed to exactly one entry page and one exit page; its bounce is not counted against every page it viewed.
 
+## Weekly visitor retention cohorts
+
+`GET /api/v1/analytics/retention-cohorts` groups visitors by the week of their
+first pageview in the requested date range, then measures how many return in
+each subsequent week. The first pageview is searched across the project's full
+history, so an existing visitor is not incorrectly classified as new merely
+because their earlier visit falls outside the report range.
+
+The endpoint returns up to 13 weekly periods (the cohort week plus the next
+12 weeks) for each cohort. Cohorts are ordered newest first; periods are
+ordered from zero upward. Incomplete future periods are omitted. The same
+device, browser, OS, source, campaign, pathname, country, region and city
+filters apply to activity counts, while cohort membership and cohort size are
+based on all first-time project visitors.
+
+```http
+GET /api/v1/analytics/retention-cohorts?from=2026-09-01&to=2026-12-27
+Authorization: Bearer ast_live_...
+```
+
+Response:
+
+```json
+[
+  { "cohort": "2026-09-07 00:00:00", "period": 0, "cohort_size": 120, "visitors": 120, "retention_rate": 100.0 },
+  { "cohort": "2026-09-07 00:00:00", "period": 1, "cohort_size": 120, "visitors": 42, "retention_rate": 35.0 }
+]
+```
+
+- `cohort`: start of the visitor's first-pageview week in the requested timezone.
+- `period`: number of weeks since the cohort week (0–12).
+- `cohort_size`: number of visitors first seen in that cohort.
+- `visitors`: distinct cohort visitors active in that week.
+- `retention_rate`: active visitors divided by cohort size, as a percentage.
+
 ## Daily time series
 
 ```http
