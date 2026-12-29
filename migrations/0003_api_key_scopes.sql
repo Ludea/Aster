@@ -12,4 +12,5 @@ BEGIN
             ADD CONSTRAINT api_keys_scope_check
             CHECK (scope IN ('ingest', 'read'));
     END IF;
-END;$$;
+END;
+$;
