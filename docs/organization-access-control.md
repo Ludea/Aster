@@ -123,7 +123,7 @@ The API exposes the organization workflow using the authenticated OIDC browser s
 - `POST /api/v1/organizations` creates an organization and atomically assigns its creator as the first Owner.
 - `GET /api/v1/organizations/{organization_id}/projects` lists projects for any organization member.
 - `POST /api/v1/organizations/{organization_id}/projects` creates a project for Owner/Admin.
-- `GET /api/v1/organizations/{organization_id}/members`, `GET /api/v1/organizations/{organization_id}/invitations`, and `GET /api/v1/organizations/{organization_id}/audit-log` are available to Owner/Admin. The audit endpoint returns newest-first events with `limit` (default 50, maximum 100) and `offset` pagination; it never exposes invitation tokens or authentication credentials.
+- `GET /api/v1/organizations/{organization_id}/members`, `GET /api/v1/organizations/{organization_id}/invitations`, and `GET /api/v1/organizations/{organization_id}/audit-log` are available to Owner/Admin. The audit endpoint returns newest-first events with `limit` (default 50, maximum 100) and `offset` pagination. An optional `action` query parameter performs a case-insensitive substring match against action names. It never exposes invitation tokens or authentication credentials.
 - `POST /api/v1/organizations/{organization_id}/invitations` invites an Admin/Editor/Viewer according to the caller's role. Invitations expire after seven days and are sent by the configured email provider. The raw invitation token is never returned by the API.
 - `POST /api/v1/invitations/accept` consumes an invitation once and requires the authenticated user's verified email to match.
 - `DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}` revokes an invitation.
