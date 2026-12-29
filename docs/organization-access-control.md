@@ -196,3 +196,5 @@ Les changements de fuseau horaire, de configuration des alertes et de domaine so
 - `project.domain_verified` confirme la vérification DNS sans exposer le jeton.
 
 Chaque événement est inséré dans la même transaction PostgreSQL que sa modification. Les actions OIDC conservent l'identifiant du membre ; les actions autorisées par le jeton administrateur ont un acteur nul.
+
+Les objectifs et les exclusions de trafic interne sont également audités : `project.goal_created` décrit le nouvel objectif (sans donnée de secret) et `project.internal_traffic_settings_updated` enregistre les listes d'adresses IP/CIDR et d'hôtes exclues. La mise à jour des deux listes est réalisée dans une transaction unique, puis journalisée dans cette même transaction. Une requête qui ne modifie aucun champ ne crée pas d'événement.
