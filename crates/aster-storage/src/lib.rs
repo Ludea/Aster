@@ -549,14 +549,20 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         timezone: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<Option<Project>, StorageError> {
-        Ok(sqlx::query_as::<_, Project>(
+        let mut tx = self.pool.begin().await?;
+        let project = sqlx::query_as::<_, Project>(
             "UPDATE projects SET timezone = $2 WHERE id = $1 RETURNING id, organization_id, name, domain, domain_verified_at, platform, timezone, created_at",
-        )
-        .bind(project_id)
-        .bind(timezone)
-        .fetch_optional(&self.pool)
-        .await?)
+        ).bind(project_id).bind(timezone).fetch_optional(&mut *tx).await?;
+        if project.is_some() {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.timezone_updated', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id, "timezone": timezone}))
+            .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(project)
     }
 
     pub async fn project_alert_settings(
@@ -594,23 +600,27 @@ impl PostgresStore {
     pub async fn update_project_alert_settings(
         &self,
         input: ProjectAlertSettingsInput<'_>,
+        actor_user_id: Option<Uuid>,
     ) -> Result<ProjectAlertSettings, StorageError> {
-        Ok(sqlx::query_as::<_, ProjectAlertSettings>(
+        let mut tx = self.pool.begin().await?;
+        let settings = sqlx::query_as::<_, ProjectAlertSettings>(
             "INSERT INTO project_alert_settings (project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, weekly_report_enabled, monthly_report_enabled, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, FALSE), COALESCE($9, '{}'), COALESCE($10, FALSE), COALESCE($11, FALSE)) ON CONFLICT (project_id) DO UPDATE SET spike_enabled = EXCLUDED.spike_enabled, spike_threshold = EXCLUDED.spike_threshold, drop_enabled = EXCLUDED.drop_enabled, drop_threshold = EXCLUDED.drop_threshold, webhook_url = EXCLUDED.webhook_url, weekly_report_enabled = COALESCE($7, project_alert_settings.weekly_report_enabled), monthly_report_enabled = COALESCE($8, project_alert_settings.monthly_report_enabled), email_recipients = COALESCE($9, project_alert_settings.email_recipients), weekly_email_report_enabled = COALESCE($10, project_alert_settings.weekly_email_report_enabled), monthly_email_report_enabled = COALESCE($11, project_alert_settings.monthly_email_report_enabled), updated_at = now() RETURNING project_id, spike_enabled, spike_threshold, drop_enabled, drop_threshold, webhook_url, last_spike_notified_at, last_drop_notified_at, weekly_report_enabled, monthly_report_enabled, last_weekly_report_period, last_monthly_report_period, email_recipients, weekly_email_report_enabled, monthly_email_report_enabled, last_weekly_email_report_period, last_monthly_email_report_period, updated_at",
-        )
-        .bind(input.project_id)
-        .bind(input.spike_enabled)
-        .bind(input.spike_threshold)
-        .bind(input.drop_enabled)
-        .bind(input.drop_threshold)
-        .bind(input.webhook_url)
-        .bind(input.weekly_report_enabled)
-        .bind(input.monthly_report_enabled)
-        .bind(input.email_recipients)
-        .bind(input.weekly_email_report_enabled)
-        .bind(input.monthly_email_report_enabled)
-        .fetch_one(&self.pool)
-        .await?)
+        ).bind(input.project_id).bind(input.spike_enabled).bind(input.spike_threshold).bind(input.drop_enabled).bind(input.drop_threshold).bind(input.webhook_url).bind(input.weekly_report_enabled).bind(input.monthly_report_enabled).bind(input.email_recipients).bind(input.weekly_email_report_enabled).bind(input.monthly_email_report_enabled).fetch_one(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.alert_settings_updated', $3 FROM projects WHERE id = $1",
+        ).bind(input.project_id).bind(actor_user_id).bind(serde_json::json!({
+            "project_id": input.project_id,
+            "spike_enabled": settings.spike_enabled,
+            "spike_threshold": settings.spike_threshold,
+            "drop_enabled": settings.drop_enabled,
+            "drop_threshold": settings.drop_threshold,
+            "weekly_report_enabled": settings.weekly_report_enabled,
+            "monthly_report_enabled": settings.monthly_report_enabled,
+            "weekly_email_report_enabled": settings.weekly_email_report_enabled,
+            "monthly_email_report_enabled": settings.monthly_email_report_enabled
+        })).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(settings)
     }
 
     pub async fn list_enabled_project_alert_settings(
@@ -856,15 +866,19 @@ impl PostgresStore {
         project_id: Uuid,
         domain: &str,
         token: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<bool, StorageError> {
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_scalar::<_, Uuid>(
             "UPDATE projects SET domain = $2, domain_verification_token = $3, domain_verified_at = NULL WHERE id = $1 RETURNING id",
-        )
-        .bind(project_id)
-        .bind(domain)
-        .bind(token)
-        .fetch_optional(&self.pool)
-        .await?;
+        ).bind(project_id).bind(domain).bind(token).fetch_optional(&mut *tx).await?;
+        if row.is_some() {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.domain_updated', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id, "domain": domain}))
+            .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(row.is_some())
     }
 
@@ -884,14 +898,20 @@ impl PostgresStore {
         &self,
         project_id: Uuid,
         token: &str,
+        actor_user_id: Option<Uuid>,
     ) -> Result<Option<DateTime<Utc>>, StorageError> {
-        Ok(sqlx::query_scalar::<_, DateTime<Utc>>(
+        let mut tx = self.pool.begin().await?;
+        let verified_at = sqlx::query_scalar::<_, DateTime<Utc>>(
             "UPDATE projects SET domain_verified_at = now() WHERE id = $1 AND domain_verification_token = $2 RETURNING domain_verified_at",
-        )
-        .bind(project_id)
-        .bind(token)
-        .fetch_optional(&self.pool)
-        .await?)
+        ).bind(project_id).bind(token).fetch_optional(&mut *tx).await?;
+        if verified_at.is_some() {
+            sqlx::query(
+                "INSERT INTO organization_audit_log (organization_id, actor_user_id, action, metadata) SELECT organization_id, $2, 'project.domain_verified', $3 FROM projects WHERE id = $1",
+            ).bind(project_id).bind(actor_user_id).bind(serde_json::json!({"project_id": project_id}))
+            .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(verified_at)
     }
 
     pub async fn create_api_key(
