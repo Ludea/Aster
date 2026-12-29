@@ -1786,6 +1786,96 @@ function OrganizationAuditLog({
   );
 }
 
+
+type BrowserSession = {
+  id: string;
+  created_at: string;
+  last_seen_at: string | null;
+  expires_at: string;
+  current: boolean;
+};
+
+function BrowserSessionManager({ apiBase }: { apiBase: string }) {
+  const [sessions, setSessions] = useState<BrowserSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiFetch(`${apiBase}/api/v1/auth/sessions`);
+      const body = (await response.json().catch(() => [])) as BrowserSession[] | { error?: string };
+      if (!response.ok || !Array.isArray(body)) {
+        throw new Error(!Array.isArray(body) && body.error ? body.error : `Session list returned HTTP ${response.status}`);
+      }
+      setSessions(body);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load browser sessions");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function revoke(session: BrowserSession) {
+    if (session.current) return;
+    setActionId(session.id);
+    setError(null);
+    setMessage(null);
+    try {
+      const response = await apiFetch(`${apiBase}/api/v1/auth/sessions/${session.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error(`Session revocation returned HTTP ${response.status}`);
+      setSessions((current) => current.filter((item) => item.id !== session.id));
+      setMessage("Session revoked.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to revoke session");
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  return (
+    <section className="analytics-card" aria-label="Browser sessions">
+      <div className="card-heading">
+        <h3>Signed-in sessions</h3>
+        <span>Review browsers that can access your Aster account.</span>
+      </div>
+      {error && <p className="analytics-error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {loading ? <p className="empty-state">Loading sessions…</p> : (
+        <ul className="top-list">
+          {sessions.map((session) => (
+            <li key={session.id}>
+              <span className="top-value">
+                {session.current ? "This browser" : "Other browser"}
+                <small className="goal-event">
+                  Created {new Date(session.created_at).toLocaleString()}
+                  {session.last_seen_at ? ` · Last active ${new Date(session.last_seen_at).toLocaleString()}` : ""}
+                  { ` · Expires ${new Date(session.expires_at).toLocaleString()}` }
+                </small>
+              </span>
+              {!session.current && (
+                <button type="button" disabled={actionId !== null} onClick={() => void revoke(session)}>
+                  {actionId === session.id ? "Revoking…" : "Revoke"}
+                </button>
+              )}
+              {session.current && <span className="environment">CURRENT</span>}
+            </li>
+          ))}
+          {sessions.length === 0 && <li><span className="empty-state">No active sessions found.</span></li>}
+        </ul>
+      )}
+      <button className="load-more-button" type="button" disabled={loading} onClick={() => void load()}>
+        Refresh sessions
+      </button>
+    </section>
+  );
+}
+
 export default function Dashboard({
   apiBaseUrl,
   analyticsKey,
@@ -1796,6 +1886,7 @@ export default function Dashboard({
   const [selectedSiteId, setSelectedSiteId] = useState(sites?.[0]?.id ?? projectId ?? "");
   const [sessionSites, setSessionSites] = useState<DashboardSite[]>([]);
   const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
   const rootApiBase = (apiBaseUrl ?? import.meta.env.VITE_ASTER_API_BASE_URL ?? "").replace(
     /\/+$/,
     "",
@@ -3192,6 +3283,11 @@ export default function Dashboard({
             {projectTimezone}
           </span>
           {sessionAuthenticated && (
+            <button className="export-button" type="button" onClick={() => setShowSessions((visible) => !visible)}>
+              {showSessions ? "Hide sessions" : "Manage sessions"}
+            </button>
+          )}
+          {sessionAuthenticated && (
             <button
               className="export-button"
               type="button"
@@ -3209,6 +3305,7 @@ export default function Dashboard({
           </span>
         </div>
       </header>
+      {showSessions && sessionAuthenticated && <BrowserSessionManager apiBase={apiBase} />}
       {rawExportError && (
         <p className="analytics-error" role="status">
           {rawExportError}
