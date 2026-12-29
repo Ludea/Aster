@@ -198,3 +198,7 @@ Les changements de fuseau horaire, de configuration des alertes et de domaine so
 Chaque événement est inséré dans la même transaction PostgreSQL que sa modification. Les actions OIDC conservent l'identifiant du membre ; les actions autorisées par le jeton administrateur ont un acteur nul.
 
 Les objectifs et les exclusions de trafic interne sont également audités : `project.goal_created` décrit le nouvel objectif (sans donnée de secret) et `project.internal_traffic_settings_updated` enregistre les listes d'adresses IP/CIDR et d'hôtes exclues. La mise à jour des deux listes est réalisée dans une transaction unique, puis journalisée dans cette même transaction. Une requête qui ne modifie aucun champ ne crée pas d'événement.
+
+### Paramètres Search Console
+
+La modification de la propriété Google Search Console est tracée sous `project.search_console_settings_updated`. L'événement contient l'identifiant du projet et la propriété configurée, mais aucun jeton OAuth. La mise à jour et l'insertion de l'événement sont atomiques. Les sessions OIDC enregistrent l'identifiant du membre ; les modifications par clé API ou jeton administrateur sont attribuées à un acteur système (acteur nul).
