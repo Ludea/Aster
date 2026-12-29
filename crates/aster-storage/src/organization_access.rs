@@ -1248,6 +1248,10 @@ mod role_policy_tests {
             created_events[0].metadata["session_id"],
             session.id.to_string()
         );
+        assert!(
+            created_events[0].metadata.get("token_digest").is_none(),
+            "security metadata must never expose the session token digest"
+        );
 
         store
             .revoke_user_session(&logout_digest)
@@ -1303,6 +1307,13 @@ mod role_policy_tests {
             )
             .await
             .expect("create second isolated user");
+        assert!(
+            !store
+                .revoke_user_session_by_id(other_user.id, manual_session.id)
+                .await
+                .expect("reject revocation by a different user"),
+            "a user must not be able to revoke another user's session"
+        );
         let other_events = store
             .list_user_security_events(other_user.id, 10, 0)
             .await
