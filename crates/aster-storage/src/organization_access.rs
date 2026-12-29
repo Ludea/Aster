@@ -455,7 +455,7 @@ impl PostgresStore {
     ) -> Result<bool, StorageError> {
         let result = sqlx::query(
             "UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, now())
-             WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+             WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
         )
         .bind(session_id)
         .bind(user_id)
