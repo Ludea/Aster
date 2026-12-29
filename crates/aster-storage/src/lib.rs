@@ -387,6 +387,24 @@ pub struct SavedFunnel {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct IngestionQueueMetrics {
+    pub pending_batches: i64,
+    pub processing_batches: i64,
+    pub failed_batches: i64,
+    pub retrying_batches: i64,
+    pub oldest_pending_age_seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct FailedEventBatch {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub attempts: i32,
+    pub last_error: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct PendingEventBatch {
     pub id: Uuid,
@@ -679,6 +697,66 @@ impl PostgresStore {
         .fetch_optional(&self.pool)
         .await?;
         Ok(status.map(|status| status == "failed"))
+    }
+
+    /// Aggregate queue health without exposing event payloads.
+    pub async fn ingestion_queue_metrics(&self) -> Result<IngestionQueueMetrics, StorageError> {
+        Ok(sqlx::query_as::<_, IngestionQueueMetrics>(
+            r#"
+            SELECT
+                count(*) FILTER (WHERE status = 'pending')::bigint AS pending_batches,
+                count(*) FILTER (WHERE status = 'processing')::bigint AS processing_batches,
+                count(*) FILTER (WHERE status = 'failed')::bigint AS failed_batches,
+                count(*) FILTER (WHERE status = 'pending' AND attempts > 0)::bigint AS retrying_batches,
+                COALESCE(
+                    FLOOR(EXTRACT(EPOCH FROM (now() - min(created_at)
+                        FILTER (WHERE status = 'pending'))))::bigint,
+                    0
+                ) AS oldest_pending_age_seconds
+            FROM event_ingestion_queue
+            "#,
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Return a bounded page of dead-letter metadata; payloads are intentionally omitted.
+    pub async fn list_failed_event_batches(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<FailedEventBatch>, StorageError> {
+        Ok(sqlx::query_as::<_, FailedEventBatch>(
+            r#"
+            SELECT id, project_id, attempts, last_error, created_at
+            FROM event_ingestion_queue
+            WHERE status = 'failed'
+            ORDER BY created_at, id
+            LIMIT $1
+            "#,
+        )
+        .bind(limit.clamp(1, 100))
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Requeue one dead-letter batch for an explicit operator replay.
+    pub async fn replay_failed_event_batch(&self, id: Uuid) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = 'pending',
+                attempts = 0,
+                available_at = now(),
+                locked_at = NULL,
+                lease_token = NULL,
+                last_error = NULL
+            WHERE id = $1 AND status = 'failed'
+            "#,
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 
     pub async fn list_organizations(&self) -> Result<Vec<Organization>, StorageError> {
