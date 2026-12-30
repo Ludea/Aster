@@ -2250,13 +2250,16 @@ mod tests {
             store.claim_event_batch_for_project(Some(project.id)),
             store.claim_event_batch_for_project(Some(project.id)),
         );
-        let first = first.expect("first worker claim should succeed").expect("first batch");
-        let second = second.expect("second worker claim should succeed").expect("second batch");
+        let first = first
+            .expect("first worker claim should succeed")
+            .expect("first batch");
+        let second = second
+            .expect("second worker claim should succeed")
+            .expect("second batch");
 
         assert_ne!(first.id, second.id, "workers must never own the same batch");
         assert!(
-            [first.id, second.id].contains(&first_id)
-                && [first.id, second.id].contains(&second_id),
+            [first.id, second.id].contains(&first_id) && [first.id, second.id].contains(&second_id),
             "both queued batches should be claimed"
         );
         assert_ne!(first.lease_token, second.lease_token);
