@@ -18,7 +18,7 @@ session_metrics AS (
         session_id,
         count() AS pageviews,
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
       AND device_type != 'bot'
       AND ({device:String} = '' OR device_type = {device:String})
@@ -53,7 +53,7 @@ SELECT
     any(session_summary.views_per_visit) AS views_per_visit,
     any(session_summary.bounce_rate) AS bounce_rate,
     any(session_summary.visit_duration) AS visit_duration
-FROM events
+FROM events FINAL
 CROSS JOIN session_summary
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -75,7 +75,7 @@ const REALTIME_SUMMARY_QUERY: &str = r#"
 SELECT
     uniqCombined64If(distinct_id, event_name = 'pageview') AS active_visitors,
     countIf(event_name = 'pageview') AS pageviews
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND occurred_at >= now() - INTERVAL 5 MINUTE
@@ -89,7 +89,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits,
     round(count() / sum(count()) OVER () * 100, 1) AS share
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND event_name = 'pageview'
@@ -107,7 +107,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits,
     round(count() / sum(count()) OVER () * 100, 1) AS share
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND event_name = 'pageview'
@@ -124,7 +124,7 @@ SELECT
     toString(toDate(occurred_at, {timezone:String})) AS date,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -148,7 +148,7 @@ SELECT
     toString(toUnixTimestamp(toStartOfHour(occurred_at, 'UTC'))) AS date,
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -170,7 +170,7 @@ FORMAT JSONEachRow
 const RETENTION_COHORTS_QUERY: &str = r#"
 WITH first_seen AS (
     SELECT distinct_id, min(occurred_at) AS first_seen_at
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
       AND event_name = 'pageview'
       AND device_type != 'bot'
@@ -186,7 +186,7 @@ WITH first_seen AS (
     FROM cohort_users GROUP BY cohort_week
 ), activity AS (
     SELECT distinct_id, toStartOfWeek(occurred_at, 1, {timezone:String}) AS activity_week
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
       AND event_name = 'pageview'
       AND device_type != 'bot'
@@ -227,7 +227,7 @@ FORMAT JSONEachRow
 const NEW_RETURNING_VISITORS_QUERY: &str = r#"
 WITH first_seen AS (
     SELECT distinct_id, min(occurred_at) AS first_seen_at
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
       AND event_name = 'pageview'
       AND device_type != 'bot'
@@ -235,7 +235,7 @@ WITH first_seen AS (
     GROUP BY distinct_id
 ), period_visitors AS (
     SELECT distinct_id
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
       AND event_name = 'pageview'
       AND device_type != 'bot'
@@ -273,7 +273,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits,
     round(count() / sum(count()) OVER () * 100, 1) AS share
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -302,7 +302,7 @@ WITH session_pages AS (
         argMin(distinct_id, tuple(occurred_at, event_id)) AS visitor_id,
         count() AS pageviews,
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -342,7 +342,7 @@ WITH session_pages AS (
         argMax(distinct_id, tuple(occurred_at, event_id)) AS visitor_id,
         count() AS pageviews,
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -381,7 +381,7 @@ SELECT
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits,
     round(count() / sum(count()) OVER () * 100, 1) AS share
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -414,7 +414,7 @@ SELECT
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
     uniqCombined64If(session_id, event_name = 'pageview' AND session_id != '') AS visits,
     count() AS events
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -455,7 +455,7 @@ SELECT
     countIf(event_name = 'pageview') AS pageviews,
     uniqCombined64If(distinct_id, event_name = 'pageview') AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -482,7 +482,7 @@ SELECT
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -509,7 +509,7 @@ SELECT
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -537,7 +537,7 @@ SELECT
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -565,7 +565,7 @@ SELECT
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -590,7 +590,7 @@ FORMAT JSONEachRow
 const REGIONS_QUERY: &str = r#"
 SELECT concat(region, ' (', country_code, ')') AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -612,7 +612,7 @@ FORMAT JSONEachRow
 const CITIES_QUERY: &str = r#"
 SELECT concat(city, ', ', region, ', ', country_code) AS value, count() AS pageviews, uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -634,7 +634,7 @@ GROUP BY city, region, country_code ORDER BY pageviews DESC, value ASC LIMIT 100
 FORMAT JSONEachRow
 "#;
 
-const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String})
+const FUNNEL_QUERY_PREFIX: &str = "WITH filtered_events AS (SELECT session_id, event_name, pathname, properties, occurred_at, row_number() OVER (PARTITION BY session_id ORDER BY occurred_at, event_id) AS event_index FROM events FINAL WHERE project_id = {project_id:UUID} AND device_type != 'bot' AND session_id IS NOT NULL AND session_id != '' AND ({device:String} = '' OR device_type = {device:String}) AND ({browser:String} = '' OR browser = {browser:String}) AND ({os:String} = '' OR operating_system = {os:String}) AND ({source:String} = '' OR referrer_source = {source:String}) AND ({campaign:String} = '' OR utm_campaign = {campaign:String}) AND ({pathname:String} = '' OR pathname = {pathname:String}) AND ({country:String} = '' OR country_code = {country:String}) AND ({region:String} = '' OR region = {region:String})
   AND ({city:String} = '' OR city = {city:String}) AND occurred_at >= toDateTime({from:Date}, {timezone:String}) AND occurred_at < toDateTime({to:Date}, {timezone:String}) + INTERVAL 1 DAY)";
 
 #[derive(Debug, Clone)]
@@ -695,7 +695,7 @@ fn build_funnel_query(step_count: usize, mode: FunnelMode) -> String {
 const AI_TRAFFIC_QUERY: &str = r#"
 SELECT referrer_source AS value, count() AS pageviews,
        uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'pageview' AND device_type != 'bot'
   AND referrer_source != ''
@@ -725,7 +725,7 @@ SELECT
     concat(query_parameter.1, '=', JSONExtractString(query_parameter.2)) AS value,
     count() AS pageviews,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 ARRAY JOIN JSONExtractKeysAndValuesRaw(JSONExtractRaw(properties, 'url_query')) AS query_parameter
 WHERE project_id = {project_id:UUID}
   AND event_name = 'pageview'
@@ -751,7 +751,7 @@ const NOT_FOUND_PAGES_QUERY: &str = r#"
 SELECT pathname AS value,
        count() AS events,
        uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = '404'
   AND pathname != ''
@@ -782,7 +782,7 @@ SELECT
     ) AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name IN ('Email Link: Click', 'Phone Link: Click')
   AND device_type != 'bot'
@@ -807,7 +807,7 @@ const SITE_SEARCH_QUERY: &str = r#"
 SELECT JSONExtractString(properties, 'search_query') AS value,
        count() AS searches,
        uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'Site Search'
   AND device_type != 'bot'
@@ -838,7 +838,7 @@ WITH page_sequence AS (
         leadInFrame(pathname, 1, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_1,
         leadInFrame(pathname, 2, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_2,
         leadInFrame(pathname, 3, '') OVER (PARTITION BY session_id ORDER BY occurred_at, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_3
-    FROM events
+    FROM events FINAL
     WHERE project_id = {project_id:UUID} AND event_name = 'pageview' AND device_type != 'bot'
       AND session_id IS NOT NULL AND session_id != ''
       AND ({device:String} = '' OR device_type = {device:String})
@@ -873,7 +873,7 @@ SELECT
     round(avg(JSONExtractUInt(properties, 'duration_seconds')), 1) AS average_seconds,
     uniqCombined64(distinct_id) AS visitors,
     uniqCombined64If(session_id, session_id != '') AS visits
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'Time on Page'
   AND device_type != 'bot'
@@ -900,7 +900,7 @@ SELECT
     toUInt64(JSONExtractUInt(properties, 'percent_scrolled')) AS percent,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'Scroll Depth'
   AND device_type != 'bot'
@@ -923,7 +923,7 @@ SELECT
     property AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 ARRAY JOIN JSONExtractKeys(properties) AS property
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
@@ -949,7 +949,7 @@ SELECT
     JSONExtractRaw(properties, {property:String}) AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -975,7 +975,7 @@ SELECT
     JSONExtractString(properties, 'url') AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'Outbound Link: Click'
   AND JSONExtractString(properties, 'url') != ''
@@ -1002,7 +1002,7 @@ SELECT
     JSONExtractString(properties, 'url') AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'File Download'
   AND JSONExtractString(properties, 'url') != ''
@@ -1034,7 +1034,7 @@ SELECT
     ) AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name = 'Form: Submission'
   AND device_type != 'bot'
@@ -1060,7 +1060,7 @@ SELECT
     event_name AS value,
     count() AS events,
     uniqCombined64(distinct_id) AS visitors
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -1087,7 +1087,7 @@ SELECT
     countIf(event_name = 'Content: Click') AS clicks,
     uniqCombined64(distinct_id) AS visitors,
     if(impressions = 0, 0., clicks / impressions * 100.) AS ctr
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND event_name IN ('Content: Impression', 'Content: Click')
   AND JSONExtractString(properties, 'content') != ''
@@ -2690,7 +2690,7 @@ pub async fn goals(
             .join(", ");
         let sql = format!(
             "SELECT goal.1 AS goal_id, count() AS events, uniqCombined64(distinct_id) AS visitors \\
-             FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
+             FROM events FINAL ARRAY JOIN [{goal_tuples}] AS goal \\
              WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
@@ -2742,7 +2742,7 @@ pub async fn goals(
             .join(", ");
         let sql = format!(
             "SELECT goal.1 AS goal_id, count() AS events, uniqCombined64(distinct_id) AS visitors \\
-             FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
+             FROM events FINAL ARRAY JOIN [{goal_tuples}] AS goal \\
              WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
@@ -2797,7 +2797,7 @@ pub async fn goals(
              if(goal.4 = '', '', JSONExtractString(properties, goal.4)) AS currency, \\
              sum(JSONExtractFloat(properties, goal.3)) AS amount, \\
              count() AS events, uniqCombined64(distinct_id) AS visitors \\
-             FROM events ARRAY JOIN [{goal_tuples}] AS goal \\
+             FROM events FINAL ARRAY JOIN [{goal_tuples}] AS goal \\
              WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' \\
              AND ({{device:String}} = '' OR device_type = {{device:String}}) \\
              AND ({{browser:String}} = '' OR browser = {{browser:String}}) \\
@@ -3240,7 +3240,7 @@ SELECT
     utm_campaign,
     utm_content,
     utm_term
-FROM events
+FROM events FINAL
 WHERE project_id = {project_id:UUID}
   AND device_type != 'bot'
   AND ({device:String} = '' OR device_type = {device:String})
@@ -3583,6 +3583,60 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analytics_reports_deduplicate_retried_event_rows_at_query_time() {
+        for query in [
+            SUMMARY_QUERY,
+            REALTIME_SUMMARY_QUERY,
+            REALTIME_PAGES_QUERY,
+            REALTIME_SOURCES_QUERY,
+            TIMESERIES_QUERY,
+            TIMESERIES_HOURLY_QUERY,
+            RETENTION_COHORTS_QUERY,
+            NEW_RETURNING_VISITORS_QUERY,
+            TOP_PAGES_QUERY,
+            ENTRY_PAGES_QUERY,
+            EXIT_PAGES_QUERY,
+            TOP_REFERRERS_QUERY,
+            TOP_CAMPAIGNS_QUERY,
+            CHANNELS_QUERY,
+            DEVICES_QUERY,
+            BROWSERS_QUERY,
+            OPERATING_SYSTEMS_QUERY,
+            COUNTRIES_QUERY,
+            REGIONS_QUERY,
+            CITIES_QUERY,
+            AI_TRAFFIC_QUERY,
+            QUERY_PARAMETERS_QUERY,
+            NOT_FOUND_PAGES_QUERY,
+            CONTACT_LINKS_QUERY,
+            SITE_SEARCH_QUERY,
+            JOURNEYS_QUERY,
+            TIME_ON_PAGE_QUERY,
+            SCROLL_DEPTH_QUERY,
+            TOP_PROPERTIES_QUERY,
+            PROPERTY_VALUES_QUERY,
+            TOP_OUTBOUND_LINKS_QUERY,
+            TOP_FILE_DOWNLOADS_QUERY,
+            TOP_FORM_SUBMISSIONS_QUERY,
+            TOP_EVENTS_QUERY,
+            CONTENT_PERFORMANCE_QUERY,
+            RAW_EVENTS_QUERY,
+        ] {
+            assert!(
+                query.contains("FROM events FINAL"),
+                "analytics query must use ReplacingMergeTree FINAL to collapse retry duplicates"
+            );
+        }
+
+        for steps in [2, 5] {
+            assert!(
+                build_funnel_query(steps, FunnelMode::Sequential).contains("FROM events FINAL"),
+                "generated funnel queries must also deduplicate retried events"
+            );
+        }
+    }
 
     #[test]
     fn entry_and_exit_page_reports_include_session_engagement_metrics() {
