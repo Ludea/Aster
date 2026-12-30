@@ -2174,7 +2174,7 @@ impl ClickHouseStore {
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
-    pub async fn insert_events<T: Serialize>(&self, events: &[T]) -> Result<(), StorageError> {
+    pub async fn insert_events<T: Serialize>(\n        &self,\n        events: &[T],\n        deduplication_token: Uuid,\n    ) -> Result<(), StorageError> {
         if events.is_empty() {
             return Ok(());
         }
@@ -2188,7 +2188,8 @@ impl ClickHouseStore {
         let mut endpoint = self.endpoint.clone();
         endpoint
             .query_pairs_mut()
-            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow");
+            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow")
+            .append_pair("insert_deduplication_token", &deduplication_token.to_string());
 
         let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
         let request = Request::post(endpoint.as_str())
