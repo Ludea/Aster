@@ -586,23 +586,34 @@ impl PostgresStore {
         records: &[T],
     ) -> Result<Vec<Uuid>, StorageError> {
         let global_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING")
-            .ok().and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value > 0).unwrap_or(100_000);
+            .ok()
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(100_000);
         let project_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING_PER_PROJECT")
-            .ok().and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value > 0).unwrap_or(10_000);
+            .ok()
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(10_000);
         let rate_per_second = std::env::var("ASTER_INGESTION_RATE_LIMIT_PER_SECOND")
-            .ok().and_then(|value| value.parse::<f64>().ok())
-            .filter(|value| value.is_finite() && *value > 0.0).unwrap_or(10.0);
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(10.0);
         let burst = std::env::var("ASTER_INGESTION_RATE_LIMIT_BURST")
-            .ok().and_then(|value| value.parse::<f64>().ok())
-            .filter(|value| value.is_finite() && *value >= 1.0).unwrap_or(100.0);
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value >= 1.0)
+            .unwrap_or(100.0);
 
         let serialized = serde_json::to_value(records)?;
-        let serialized_records = serialized.as_array().ok_or(StorageError::InvalidEventId)?;
+        let serialized_records = serialized
+            .as_array()
+            .ok_or(StorageError::InvalidEventId)?;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(781234567890123)")
-            .execute(&mut *tx).await?;
+            .execute(&mut *tx)
+            .await?;
 
         // Match the ClickHouse event retention window.
         sqlx::query("DELETE FROM event_ingestion_dedup WHERE created_at < now() - INTERVAL '25 months'")
@@ -611,7 +622,8 @@ impl PostgresStore {
         let mut accepted_records = Vec::with_capacity(serialized_records.len());
         let mut accepted_ids = Vec::with_capacity(serialized_records.len());
         for record in serialized_records {
-            let event_id = record.get("event_id")
+            let event_id = record
+                .get("event_id")
                 .and_then(serde_json::Value::as_str)
                 .and_then(|value| Uuid::parse_str(value).ok())
                 .ok_or(StorageError::InvalidEventId)?;
@@ -631,11 +643,16 @@ impl PostgresStore {
         }
 
         let global_pending = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM event_ingestion_queue WHERE status IN ('pending', 'processing')"
-        ).fetch_one(&mut *tx).await?;
+            "SELECT count(*) FROM event_ingestion_queue WHERE status IN ('pending', 'processing')",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
         let project_pending = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM event_ingestion_queue WHERE project_id = $1 AND status IN ('pending', 'processing')"
-        ).bind(project_id).fetch_one(&mut *tx).await?;
+            "SELECT count(*) FROM event_ingestion_queue WHERE project_id = $1 AND status IN ('pending', 'processing')",
+        )
+        .bind(project_id)
+        .fetch_one(&mut *tx)
+        .await?;
         if global_pending >= global_limit || project_pending >= project_limit {
             return Err(StorageError::QueueFull);
         }
@@ -660,16 +677,24 @@ impl PostgresStore {
                 SELECT GREATEST(1, CEIL((1.0 - LEAST($2, tokens
                     + EXTRACT(EPOCH FROM (now() - updated_at)) * $3)) / $3)::bigint)
                 FROM project_ingestion_rate_limits WHERE project_id = $1
-                "#
-            ).bind(project_id).bind(burst).bind(rate_per_second)
-                .fetch_one(&mut *tx).await?;
+                "#,
+            )
+            .bind(project_id)
+            .bind(burst)
+            .bind(rate_per_second)
+            .fetch_one(&mut *tx)
+            .await?;
             return Err(StorageError::RateLimited(retry_after as u64));
         }
 
-        sqlx::query("INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)")
-            .bind(Uuid::new_v4()).bind(project_id)
-            .bind(serde_json::Value::Array(accepted_records))
-            .execute(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(project_id)
+        .bind(serde_json::Value::Array(accepted_records))
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(accepted_ids)
     }
@@ -2235,15 +2260,21 @@ mod tests {
 
         let first_id = Uuid::new_v4();
         let second_id = Uuid::new_v4();
-        let first_batch = [serde_json::json!({"event_id": first_id, "event_name": "pageview"})];
+        let first_batch =
+            [serde_json::json!({"event_id": first_id, "event_name": "pageview"})];
         assert_eq!(
-            store.enqueue_event_batch_idempotent(project.id, &first_batch).await
+            store
+                .enqueue_event_batch_idempotent(project.id, &first_batch)
+                .await
                 .expect("enqueue initial event"),
             vec![first_id]
         );
         assert!(
-            store.enqueue_event_batch_idempotent(project.id, &first_batch).await
-                .expect("retry identical event").is_empty(),
+            store
+                .enqueue_event_batch_idempotent(project.id, &first_batch)
+                .await
+                .expect("retry identical event")
+                .is_empty(),
             "a retried event ID must not be queued twice"
         );
 
@@ -2252,7 +2283,9 @@ mod tests {
             serde_json::json!({"event_id": second_id, "event_name": "signup"}),
         ];
         assert_eq!(
-            store.enqueue_event_batch_idempotent(project.id, &overlapping_batch).await
+            store
+                .enqueue_event_batch_idempotent(project.id, &overlapping_batch)
+                .await
                 .expect("enqueue only new event from overlapping batch"),
             vec![second_id]
         );
