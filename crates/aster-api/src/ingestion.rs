@@ -511,7 +511,10 @@ async fn run_worker_loop(state: AppState) {
         // The UUID fencing token prevents an expired worker from mutating a reclaimed row.
         let mut heartbeat = tokio::time::interval(Duration::from_secs(60));
         heartbeat.tick().await; // The first interval tick is immediate.
-        let insert = state.clickhouse.insert_events(&records);
+        // The durable batch UUID is stable across worker retries and API restarts.
+        // ClickHouse uses it to discard a retry if the first insert committed but its
+        // HTTP response was lost before PostgreSQL acknowledged the batch.
+        let insert = state.clickhouse.insert_events(&records, batch.id);
         tokio::pin!(insert);
 
         let insert_result = loop {
