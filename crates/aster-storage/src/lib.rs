@@ -2957,17 +2957,22 @@ mod tests {
                 "ingested_at": "2026-12-30 10:00:02.000"
             }),
         ];
-        let insert = format!(
-            "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\n{}",
-            rows.iter()
-                .map(serde_json::Value::to_string)
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
         store
-            .query_json::<serde_json::Value>(&insert, &[])
+            .query_json::<serde_json::Value>(
+                "SYSTEM STOP MERGES aster_events_dedup_test",
+                &[],
+            )
             .await
-            .expect("insert duplicate event deliveries");
+            .expect("stop background merges for deterministic duplicate-read assertion");
+        for row in &rows {
+            let insert = format!(
+                "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\n{row}"
+            );
+            store
+                .query_json::<serde_json::Value>(&insert, &[])
+                .await
+                .expect("insert a retried event delivery as a separate batch");
+        }
 
         let predicate =
             format!("project_id = toUUID('{project_id}') AND event_id = toUUID('{event_id}')");
@@ -2992,5 +2997,13 @@ mod tests {
 
         assert_eq!(ordinary[0]["count"].as_u64(), Some(2));
         assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
+
+        store
+            .query_json::<serde_json::Value>(
+                "SYSTEM START MERGES aster_events_dedup_test",
+                &[],
+            )
+            .await
+            .expect("resume background merges");
     }
 }
