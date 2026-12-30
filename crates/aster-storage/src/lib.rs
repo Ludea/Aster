@@ -2359,7 +2359,9 @@ mod tests {
             .await
             .expect("read queue metrics");
         assert!(metrics.failed_batches >= 1);
+        assert!(metrics.stale_processing_batches >= 0);
         assert!(metrics.oldest_pending_age_seconds >= 0);
+        assert!(metrics.oldest_processing_age_seconds >= 0);
 
         let project_metrics = store
             .ingestion_queue_metrics_by_project()
@@ -2372,6 +2374,8 @@ mod tests {
         assert_eq!(project_metrics.failed_batches, 1);
         assert_eq!(project_metrics.pending_batches, 0);
         assert_eq!(project_metrics.processing_batches, 0);
+        assert_eq!(project_metrics.stale_processing_batches, 0);
+        assert_eq!(project_metrics.oldest_processing_age_seconds, 0);
 
         let failed = store
             .list_failed_event_batches(100, 0)
