@@ -1171,7 +1171,8 @@ fn stats_dimension_expression(dimension: &str, property_parameter: &str) -> Opti
         "visit:os" => "operating_system".to_owned(),
         _ => {
             let property = dimension.strip_prefix("event:props:")?;
-            if property.is_empty() || property.len() > 128 || property.chars().any(char::is_control) {
+            if property.is_empty() || property.len() > 128 || property.chars().any(char::is_control)
+            {
                 return None;
             }
             format!("JSONExtractString(properties, {{{property_parameter}:String}})")
