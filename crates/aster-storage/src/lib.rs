@@ -639,7 +639,7 @@ impl PostgresStore {
                 )
                 ON CONFLICT (project_id, event_id) DO NOTHING
                 RETURNING event_id
-                "#
+                "#,
             )
             .bind(project_id)
             .bind(event_id)
@@ -2353,7 +2353,10 @@ mod tests {
         .await
         .expect("read future event idempotency expiry");
         assert!(
-            future_expiry > "2092-01-01T00:00:00Z".parse::<chrono::DateTime<Utc>>().unwrap(),
+            future_expiry
+                > "2092-01-01T00:00:00Z"
+                    .parse::<chrono::DateTime<Utc>>()
+                    .unwrap(),
             "idempotency expiry must cover the event's full ClickHouse retention window"
         );
 
