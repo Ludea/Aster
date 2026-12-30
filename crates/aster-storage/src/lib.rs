@@ -2211,6 +2211,69 @@ mod tests {
         ));
     }
     #[tokio::test]
+    async fn event_ingestion_deduplicates_retried_event_ids_per_project() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Ingestion idempotency {suffix}"),
+                &format!("ingestion-idempotency-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Idempotency test", "web", "UTC")
+            .await
+            .expect("create isolated project");
+
+        let first_id = Uuid::new_v4();
+        let second_id = Uuid::new_v4();
+        let first_batch = [serde_json::json!({"event_id": first_id, "event_name": "pageview"})];
+        assert_eq!(
+            store.enqueue_event_batch_idempotent(project.id, &first_batch).await
+                .expect("enqueue initial event"),
+            vec![first_id]
+        );
+        assert!(
+            store.enqueue_event_batch_idempotent(project.id, &first_batch).await
+                .expect("retry identical event").is_empty(),
+            "a retried event ID must not be queued twice"
+        );
+
+        let overlapping_batch = [
+            serde_json::json!({"event_id": first_id, "event_name": "pageview"}),
+            serde_json::json!({"event_id": second_id, "event_name": "signup"}),
+        ];
+        assert_eq!(
+            store.enqueue_event_batch_idempotent(project.id, &overlapping_batch).await
+                .expect("enqueue only new event from overlapping batch"),
+            vec![second_id]
+        );
+
+        let queued_events = sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(sum(jsonb_array_length(payload)), 0)::bigint FROM event_ingestion_queue WHERE project_id = $1",
+        )
+        .bind(project.id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("count queued events");
+        assert_eq!(queued_events, 2, "only unique event IDs should be queued");
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and idempotency rows");
+    }
+
+    #[tokio::test]
     async fn event_ingestion_queue_retries_and_retains_terminal_batches() {
         let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
             eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
