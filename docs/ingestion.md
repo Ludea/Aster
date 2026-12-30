@@ -173,8 +173,13 @@ Authorization: Bearer $ASTER_ADMIN_TOKEN
 ```
 
 The response contains pending, processing, failed and retrying batch counts,
-plus the age in seconds of the oldest pending batch. Event payloads are never
-included in these metrics.
+plus the age in seconds of the oldest pending batch. It also reports
+`stale_processing_batches`, counting processing leases older than the worker's
+five-minute lease window, and `oldest_processing_age_seconds`, the age of the
+oldest active processing lease. These fields help distinguish a healthy queue
+from workers that stopped renewing leases; expired leases can be reclaimed by
+another worker. The project-level endpoint exposes the same fields per project.
+Event payloads are never included in these metrics.
 
 List dead-letter batches (metadata only), using offset pagination:
 
