@@ -2174,7 +2174,11 @@ impl ClickHouseStore {
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
-    pub async fn insert_events<T: Serialize>(\n        &self,\n        events: &[T],\n        deduplication_token: Uuid,\n    ) -> Result<(), StorageError> {
+    pub async fn insert_events<T: Serialize>(
+        &self,
+        events: &[T],
+        deduplication_token: Uuid,
+    ) -> Result<(), StorageError> {
         if events.is_empty() {
             return Ok(());
         }
