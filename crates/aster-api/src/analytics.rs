@@ -1324,9 +1324,8 @@ pub async fn stats_query(
         .iter()
         .map(|metric| {
             if has_session_metrics {
-                stats_session_metric_expression(metric).ok_or(AnalyticsError::Invalid(
-                    "unsupported session metric",
-                ))
+                stats_session_metric_expression(metric)
+                    .ok_or(AnalyticsError::Invalid("unsupported session metric"))
             } else {
                 stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
                     "unsupported metric; use visitors, pageviews, events or visits",
@@ -1351,14 +1350,11 @@ pub async fn stats_query(
             .enumerate()
             .map(|(index, expression)| format!("any({expression}) AS dimension_{index}"))
             .collect::<Vec<_>>();
-        let mut session_columns = vec![
-            "session_id".to_owned(),
-        ];
+        let mut session_columns = vec!["session_id".to_owned()];
         session_columns.extend(session_dimensions);
         session_columns.push("count() AS pageviews".to_owned());
         session_columns.push(
-            "dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds"
-                .to_owned(),
+            "dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds".to_owned(),
         );
         let dimension_columns = (0..dimension_expressions.len())
             .map(|index| format!("dimension_{index}"))
@@ -4001,14 +3997,7 @@ mod tests {
             .is_err()
         );
         assert!(validate_stats_session_query(&metrics, &dimensions, true).is_err());
-        assert!(
-            validate_stats_session_query(
-                &metrics,
-                &["event:page".to_owned()],
-                false
-            )
-            .is_err()
-        );
+        assert!(validate_stats_session_query(&metrics, &["event:page".to_owned()], false).is_err());
     }
 
     #[test]
