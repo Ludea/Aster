@@ -416,7 +416,7 @@ pub(crate) async fn replay_failed_event_batch(
     ))
 }
 
-/// Run a bounded pool of durable ingestion workers.
+/// ClickHouse client errors are permanent except for throttling and timeouts.\n/// Retrying schema, type, or authorization errors only delays operator visibility.\nfn is_permanent_clickhouse_rejection(error: &StorageError) -> bool {\n    matches!(error, StorageError::ClickHouseRejected { status, .. }\n        if status.is_client_error()\n            && *status != StatusCode::REQUEST_TIMEOUT\n            && *status != StatusCode::TOO_EARLY\n            && *status != StatusCode::TOO_MANY_REQUESTS)\n}\n\n/// Run a bounded pool of durable ingestion workers.
 pub(crate) async fn run_worker(state: AppState) {
     let concurrency = std::env::var("ASTER_INGESTION_WORKER_CONCURRENCY")
         .ok()
@@ -559,7 +559,7 @@ async fn run_worker_loop(state: AppState) {
                     "ClickHouse accepted an event batch but queue acknowledgement failed"
                 ),
             },
-            Err(error) => {
+            Err(error) if is_permanent_clickhouse_rejection(&error) => {\n                match state\n                    .postgres\n                    .fail_event_batch(batch.id, batch.lease_token, &error.to_string())\n                    .await\n                {\n                    Ok(true) => tracing::error!(batch_id = %batch.id, project_id = %batch.project_id, attempts = batch.attempts, %error, "ClickHouse permanently rejected event batch; moved to dead-letter queue"),\n                    Ok(false) => tracing::warn!(batch_id = %batch.id, project_id = %batch.project_id, "discarded permanent ClickHouse rejection because its lease was lost"),\n                    Err(storage_error) => tracing::error!(batch_id = %batch.id, project_id = %batch.project_id, error = %storage_error, "could not dead-letter permanently rejected event batch"),\n                }\n            }\n            Err(error) => {
                 match state
                     .postgres
                     .retry_event_batch(batch.id, batch.lease_token, &error.to_string())
