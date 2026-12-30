@@ -17,7 +17,10 @@ Supported event metrics are `visitors`, `pageviews`, `events` and `visits`.
 Session metrics `bounce_rate`, `visit_duration` and `views_per_visit` are
 also available. Request session metrics in a separate query, without filters;
 they can be grouped only by visit dimensions (`visit:source`,
-`visit:country`, `visit:device`, `visit:browser`, `visit:os`). These
+`visit:country`, `visit:device`, `visit:browser`, `visit:os`,
+`visit:entry_page` and `visit:exit_page`). Entry and exit pages are selected
+from the first and last pageview in each session, ordered by event timestamp
+and event ID. These
 metrics are calculated from deduplicated pageview rows per non-bot session:
 bounce rate is the percentage of sessions with exactly one pageview,
 visit duration is the average elapsed seconds between the first and last

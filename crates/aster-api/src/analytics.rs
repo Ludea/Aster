@@ -1181,6 +1181,8 @@ fn validate_stats_session_query(
                         | "visit:device"
                         | "visit:browser"
                         | "visit:os"
+                        | "visit:entry_page"
+                        | "visit:exit_page"
                 )
             }))
     {
@@ -1189,6 +1191,19 @@ fn validate_stats_session_query(
         ));
     }
     Ok(has_session_metrics)
+}
+
+fn stats_session_dimension_expression(dimension: &str) -> Option<&'static str> {
+    match dimension {
+        "visit:source" => Some("any(referrer_source)"),
+        "visit:country" => Some("any(country_code)"),
+        "visit:device" => Some("any(device_type)"),
+        "visit:browser" => Some("any(browser)"),
+        "visit:os" => Some("any(operating_system)"),
+        "visit:entry_page" => Some("argMin(pathname, tuple(occurred_at, event_id))"),
+        "visit:exit_page" => Some("argMax(pathname, tuple(occurred_at, event_id))"),
+        _ => None,
+    }
 }
 
 fn stats_session_metric_expression(metric: &str) -> Option<&'static str> {
@@ -1349,8 +1364,14 @@ pub async fn stats_query(
         .enumerate()
         .map(|(index, dimension)| {
             let parameter_name = format!("stats_dimension_property_{index}");
-            let expression = stats_dimension_expression(dimension, &parameter_name)
-                .ok_or(AnalyticsError::Invalid("unsupported dimension"))?;
+            let expression = if has_session_metrics {
+                stats_session_dimension_expression(dimension)
+                    .map(str::to_owned)
+                    .ok_or(AnalyticsError::Invalid("unsupported session dimension"))?
+            } else {
+                stats_dimension_expression(dimension, &parameter_name)
+                    .ok_or(AnalyticsError::Invalid("unsupported dimension"))?
+            };
             if let Some(property) = dimension.strip_prefix("event:props:") {
                 dimension_parameter_names.push(parameter_name);
                 dimension_parameter_values.push(property.to_owned());
@@ -1365,7 +1386,7 @@ pub async fn stats_query(
         let session_dimensions = dimension_expressions
             .iter()
             .enumerate()
-            .map(|(index, expression)| format!("any({expression}) AS dimension_{index}"))
+            .map(|(index, expression)| format!("{expression} AS dimension_{index}"))
             .collect::<Vec<_>>();
         let mut session_columns = vec!["session_id".to_owned()];
         session_columns.extend(session_dimensions);
@@ -4014,6 +4035,16 @@ mod tests {
             Some("JSONExtractString(properties, {property:String})")
         );
         assert!(stats_dimension_expression("arbitrary_sql", "property").is_none());
+        assert!(stats_dimension_expression("visit:entry_page", "property").is_none());
+        assert_eq!(
+            stats_session_dimension_expression("visit:entry_page"),
+            Some("argMin(pathname, tuple(occurred_at, event_id))")
+        );
+        assert_eq!(
+            stats_session_dimension_expression("visit:exit_page"),
+            Some("argMax(pathname, tuple(occurred_at, event_id))")
+        );
+        assert!(stats_session_dimension_expression("event:page").is_none());
         assert!(stats_dimension_expression("event:props:", "property").is_none());
         assert!(
             stats_dimension_expression(&format!("event:props:{}", "x".repeat(129)), "property")
@@ -4030,7 +4061,12 @@ mod tests {
         assert!(stats_session_metric_expression("pageviews").is_none());
 
         let metrics = vec!["bounce_rate".to_owned(), "visit_duration".to_owned()];
-        let dimensions = vec!["visit:country".to_owned(), "visit:device".to_owned()];
+        let dimensions = vec![
+            "visit:country".to_owned(),
+            "visit:device".to_owned(),
+            "visit:entry_page".to_owned(),
+            "visit:exit_page".to_owned(),
+        ];
         assert!(validate_stats_session_query(&metrics, &dimensions, false).unwrap());
         assert!(
             validate_stats_session_query(
