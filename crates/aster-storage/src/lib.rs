@@ -2924,4 +2924,75 @@ mod tests {
             .await
             .expect("clean up isolated organization and queue rows");
     }
+    #[tokio::test]
+    async fn replacing_merge_tree_final_collapses_duplicate_event_rows() {
+        let Ok(endpoint) = std::env::var("ASTER_TEST_CLICKHOUSE_URL") else {
+            eprintln!("skipping ClickHouse integration test: ASTER_TEST_CLICKHOUSE_URL is unset");
+            return;
+        };
+
+        let store = ClickHouseStore::new(
+            endpoint,
+            std::env::var("ASTER_TEST_CLICKHOUSE_USER").unwrap_or_else(|_| "aster".into()),
+            std::env::var("ASTER_TEST_CLICKHOUSE_PASSWORD").unwrap_or_else(|_| "aster".into()),
+        )
+        .expect("construct ClickHouse client");
+
+        let project_id = Uuid::new_v4();
+        let event_id = Uuid::new_v4();
+        let occurred_at = "2026-12-30 10:00:00.000";
+        let rows = [
+            serde_json::json!({
+                "project_id": project_id,
+                "event_id": event_id,
+                "event_name": "pageview",
+                "occurred_at": occurred_at,
+                "ingested_at": "2026-12-30 10:00:01.000"
+            }),
+            serde_json::json!({
+                "project_id": project_id,
+                "event_id": event_id,
+                "event_name": "pageview",
+                "occurred_at": occurred_at,
+                "ingested_at": "2026-12-30 10:00:02.000"
+            }),
+        ];
+        let insert = format!(
+            "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\\n{}",
+            rows.iter()
+                .map(serde_json::Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\\n")
+        );
+        store
+            .query_json::<serde_json::Value>(&insert, &[])
+            .await
+            .expect("insert duplicate event deliveries");
+
+        let predicate = format!(
+            "project_id = toUUID('{project_id}') AND event_id = toUUID('{event_id}')"
+        );
+        let ordinary = store
+            .query_json::<serde_json::Value>(
+                &format!(
+                    "SELECT count() AS count FROM aster_events_dedup_test WHERE {predicate} FORMAT JSONEachRow"
+                ),
+                &[],
+            )
+            .await
+            .expect("count physical event rows");
+        let deduplicated = store
+            .query_json::<serde_json::Value>(
+                &format!(
+                    "SELECT count() AS count FROM aster_events_dedup_test FINAL WHERE {predicate} FORMAT JSONEachRow"
+                ),
+                &[],
+            )
+            .await
+            .expect("count replacing-merge-tree rows with FINAL");
+
+        assert_eq!(ordinary[0]["count"].as_u64(), Some(2));
+        assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
+    }
+
 }
