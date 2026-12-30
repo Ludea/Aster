@@ -616,8 +616,11 @@ impl PostgresStore {
             .await?;
 
         // Match the ClickHouse event retention window.
-        sqlx::query("DELETE FROM event_ingestion_dedup WHERE created_at < now() - INTERVAL '25 months'")
-            .execute(&mut *tx).await?;
+        sqlx::query(
+            "DELETE FROM event_ingestion_dedup WHERE created_at < now() - INTERVAL '25 months'",
+        )
+        .execute(&mut *tx)
+        .await?;
 
         let mut accepted_records = Vec::with_capacity(serialized_records.len());
         let mut accepted_ids = Vec::with_capacity(serialized_records.len());
@@ -630,7 +633,10 @@ impl PostgresStore {
             let inserted = sqlx::query_scalar::<_, Uuid>(
                 "INSERT INTO event_ingestion_dedup (project_id, event_id) VALUES ($1, $2) ON CONFLICT (project_id, event_id) DO NOTHING RETURNING event_id"
             )
-            .bind(project_id).bind(event_id).fetch_optional(&mut *tx).await?;
+            .bind(project_id)
+            .bind(event_id)
+            .fetch_optional(&mut *tx)
+            .await?;
             if inserted.is_some() {
                 accepted_records.push(record.clone());
                 accepted_ids.push(event_id);
@@ -668,9 +674,13 @@ impl PostgresStore {
             WHERE LEAST($2, project_ingestion_rate_limits.tokens
                 + EXTRACT(EPOCH FROM (now() - project_ingestion_rate_limits.updated_at)) * $3) >= 1.0
             RETURNING project_id
-            "#
-        ).bind(project_id).bind(burst).bind(rate_per_second)
-            .fetch_optional(&mut *tx).await?;
+            "#,
+        )
+        .bind(project_id)
+        .bind(burst)
+        .bind(rate_per_second)
+        .fetch_optional(&mut *tx)
+        .await?;
         if admitted.is_none() {
             let retry_after = sqlx::query_scalar::<_, i64>(
                 r#"
