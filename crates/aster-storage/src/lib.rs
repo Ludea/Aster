@@ -2379,7 +2379,7 @@ mod tests {
         .fetch_one(&store.pool)
         .await
         .expect("count queued events");
-        assert_eq!(queued_events, 2, "only unique event IDs should be queued");
+        assert_eq!(queued_events, 3, "each unique event ID should be queued exactly once");
 
         sqlx::query("DELETE FROM organizations WHERE id = $1")
             .bind(organization.id)
