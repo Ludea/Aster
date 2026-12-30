@@ -365,7 +365,9 @@ pub(crate) async fn ingestion_queue_metrics_by_project(
     if state.admin_token.is_empty() || token != state.admin_token {
         return Err(IngestError::Unauthorized);
     }
-    Ok(Json(state.postgres.ingestion_queue_metrics_by_project().await?))
+    Ok(Json(
+        state.postgres.ingestion_queue_metrics_by_project().await?,
+    ))
 }
 
 /// List dead-letter batches without returning their potentially sensitive event payloads.
