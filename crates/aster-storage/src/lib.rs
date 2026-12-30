@@ -615,8 +615,8 @@ impl PostgresStore {
 
         // Keep each key for at least as long as its ClickHouse row can exist.
         sqlx::query("DELETE FROM event_ingestion_dedup WHERE expires_at <= now()")
-        .execute(&mut *tx)
-        .await?;
+            .execute(&mut *tx)
+            .await?;
 
         let mut accepted_records = Vec::with_capacity(serialized_records.len());
         let mut accepted_ids = Vec::with_capacity(serialized_records.len());
