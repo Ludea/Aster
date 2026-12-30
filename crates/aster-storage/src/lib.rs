@@ -391,9 +391,11 @@ pub struct SavedFunnel {
 pub struct IngestionQueueMetrics {
     pub pending_batches: i64,
     pub processing_batches: i64,
+    pub stale_processing_batches: i64,
     pub failed_batches: i64,
     pub retrying_batches: i64,
     pub oldest_pending_age_seconds: i64,
+    pub oldest_processing_age_seconds: i64,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -401,9 +403,11 @@ pub struct ProjectIngestionQueueMetrics {
     pub project_id: Uuid,
     pub pending_batches: i64,
     pub processing_batches: i64,
+    pub stale_processing_batches: i64,
     pub failed_batches: i64,
     pub retrying_batches: i64,
     pub oldest_pending_age_seconds: i64,
+    pub oldest_processing_age_seconds: i64,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -716,13 +720,22 @@ impl PostgresStore {
             SELECT
                 count(*) FILTER (WHERE status = 'pending')::bigint AS pending_batches,
                 count(*) FILTER (WHERE status = 'processing')::bigint AS processing_batches,
+                count(*) FILTER (
+                    WHERE status = 'processing'
+                      AND locked_at < now() - INTERVAL '5 minutes'
+                )::bigint AS stale_processing_batches,
                 count(*) FILTER (WHERE status = 'failed')::bigint AS failed_batches,
                 count(*) FILTER (WHERE status = 'pending' AND attempts > 0)::bigint AS retrying_batches,
                 COALESCE(
                     FLOOR(EXTRACT(EPOCH FROM (now() - min(created_at)
                         FILTER (WHERE status = 'pending'))))::bigint,
                     0
-                ) AS oldest_pending_age_seconds
+                ) AS oldest_pending_age_seconds,
+                COALESCE(
+                    FLOOR(EXTRACT(EPOCH FROM (now() - min(locked_at)
+                        FILTER (WHERE status = 'processing'))))::bigint,
+                    0
+                ) AS oldest_processing_age_seconds
             FROM event_ingestion_queue
             "#,
         )
@@ -740,13 +753,22 @@ impl PostgresStore {
                 project_id,
                 count(*) FILTER (WHERE status = 'pending')::bigint AS pending_batches,
                 count(*) FILTER (WHERE status = 'processing')::bigint AS processing_batches,
+                count(*) FILTER (
+                    WHERE status = 'processing'
+                      AND locked_at < now() - INTERVAL '5 minutes'
+                )::bigint AS stale_processing_batches,
                 count(*) FILTER (WHERE status = 'failed')::bigint AS failed_batches,
                 count(*) FILTER (WHERE status = 'pending' AND attempts > 0)::bigint AS retrying_batches,
                 COALESCE(
                     FLOOR(EXTRACT(EPOCH FROM (now() - min(created_at)
                         FILTER (WHERE status = 'pending'))))::bigint,
                     0
-                ) AS oldest_pending_age_seconds
+                ) AS oldest_pending_age_seconds,
+                COALESCE(
+                    FLOOR(EXTRACT(EPOCH FROM (now() - min(locked_at)
+                        FILTER (WHERE status = 'processing'))))::bigint,
+                    0
+                ) AS oldest_processing_age_seconds
             FROM event_ingestion_queue
             GROUP BY project_id
             ORDER BY project_id
