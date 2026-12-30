@@ -13,7 +13,16 @@ project read key in the bearer token. The required `site_id` is accepted as a
 compatibility identifier; it does not select or override the project bound to
 the bearer key.
 
-Supported metrics are `visitors`, `pageviews`, `events` and `visits`.
+Supported event metrics are `visitors`, `pageviews`, `events` and `visits`.
+Session metrics `bounce_rate`, `visit_duration` and `views_per_visit` are
+also available. Request session metrics in a separate query, without filters;
+they can be grouped only by visit dimensions (`visit:source`,
+`visit:country`, `visit:device`, `visit:browser`, `visit:os`). These
+metrics are calculated from deduplicated pageview rows per non-bot session:
+bounce rate is the percentage of sessions with exactly one pageview,
+visit duration is the average elapsed seconds between the first and last
+pageview (zero for a one-pageview session), and views per visit is the average
+number of pageviews per session.
 Supported dimensions are `event:page`, `event:name`, `visit:source`,
 `visit:country`, `visit:device`, `visit:browser` and `visit:os`.
 The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
