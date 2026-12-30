@@ -2193,7 +2193,10 @@ impl ClickHouseStore {
         endpoint
             .query_pairs_mut()
             .append_pair("query", "INSERT INTO events FORMAT JSONEachRow")
-            .append_pair("insert_deduplication_token", &deduplication_token.to_string());
+            .append_pair(
+                "insert_deduplication_token",
+                &deduplication_token.to_string(),
+            );
 
         let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
         let request = Request::post(endpoint.as_str())
