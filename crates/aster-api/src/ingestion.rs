@@ -5,7 +5,7 @@ use crate::{
 use aster_storage::{ClickHouseStore, DomainVerifier, PostgresStore, StorageError};
 use axum::{
     Json,
-    extract::{ConnectInfo, Path, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
@@ -371,15 +371,28 @@ pub(crate) async fn ingestion_queue_metrics_by_project(
 }
 
 /// List dead-letter batches without returning their potentially sensitive event payloads.
+#[derive(Debug, Deserialize)]
+pub(crate) struct FailedEventBatchQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+/// List a bounded page of dead-letter metadata without returning event payloads.
 pub(crate) async fn list_failed_event_batches(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<FailedEventBatchQuery>,
 ) -> Result<Json<Vec<aster_storage::FailedEventBatch>>, IngestError> {
     let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
     if state.admin_token.is_empty() || token != state.admin_token {
         return Err(IngestError::Unauthorized);
     }
-    Ok(Json(state.postgres.list_failed_event_batches(100).await?))
+    Ok(Json(
+        state
+            .postgres
+            .list_failed_event_batches(query.limit.unwrap_or(100), query.offset.unwrap_or(0))
+            .await?,
+    ))
 }
 
 /// Explicitly replay one dead-letter batch. The operation is idempotent and only
