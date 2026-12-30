@@ -1173,6 +1173,32 @@ fn stats_dimension_expression(dimension: &str) -> Option<&'static str> {
     }
 }
 
+fn stats_filter_predicate(
+    operator: &str,
+    expression: &str,
+    placeholders: &[String],
+) -> Option<String> {
+    if placeholders.is_empty() {
+        return None;
+    }
+    match operator {
+        "is" => Some(format!("{expression} IN ({})", placeholders.join(", "))),
+        "is_not" => Some(format!("NOT ({expression} IN ({}))", placeholders.join(", "))),
+        "contains" => Some(
+            placeholders
+                .iter()
+                .map(|placeholder| {
+                    format!(
+                        "positionCaseInsensitiveUTF8(toString({expression}), {placeholder}) > 0"
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" OR "),
+        ),
+        _ => None,
+    }
+}
+
 pub async fn stats_query(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1310,22 +1336,10 @@ pub async fn stats_query(
             filter_parameter_names.push(parameter_name);
             filter_parameter_values.push(value.to_owned());
         }
-        let predicate = match operator {
-            "is" => format!("{expression} IN ({})", placeholders.join(", ")),
-            "is_not" => format!("NOT ({expression} IN ({}))", placeholders.join(", ")),
-            "contains" => placeholders
-                .iter()
-                .map(|placeholder| {
-                    format!("positionCaseInsensitiveUTF8(toString({expression}), {placeholder}) > 0")
-                })
-                .collect::<Vec<_>>()
-                .join(" OR "),
-            _ => {
-                return Err(AnalyticsError::Invalid(
-                    "unsupported filter operator; use is, is_not or contains",
-                ));
-            }
-        };
+        let predicate = stats_filter_predicate(operator, expression, &placeholders)
+            .ok_or(AnalyticsError::Invalid(
+                "unsupported filter operator; use is, is_not or contains",
+            ))?;
         sql.push_str(&format!(" AND ({predicate})"));
     }
     if !dimension_expressions.is_empty() {
@@ -3881,6 +3895,27 @@ mod tests {
         assert!(stats_dimension_expression("event:page").is_some());
         assert!(stats_dimension_expression("visit:country").is_some());
         assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_filter_predicates_use_only_supported_operators_and_bound_values() {
+        let values = vec!["{value_0:String}".to_owned(), "{value_1:String}".to_owned()];
+        assert_eq!(
+            stats_filter_predicate("is", "country_code", &values).as_deref(),
+            Some("country_code IN ({value_0:String}, {value_1:String})")
+        );
+        assert_eq!(
+            stats_filter_predicate("is_not", "country_code", &values).as_deref(),
+            Some("NOT (country_code IN ({value_0:String}, {value_1:String}))")
+        );
+        assert_eq!(
+            stats_filter_predicate("contains", "pathname", &values).as_deref(),
+            Some(
+                "positionCaseInsensitiveUTF8(toString(pathname), {value_0:String}) > 0 OR positionCaseInsensitiveUTF8(toString(pathname), {value_1:String}) > 0"
+            )
+        );
+        assert!(stats_filter_predicate("matches", "pathname", &values).is_none());
+        assert!(stats_filter_predicate("is", "pathname", &[]).is_none());
     }
 
     #[test]
