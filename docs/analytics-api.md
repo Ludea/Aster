@@ -18,9 +18,9 @@ Supported dimensions are `event:page`, `event:name`, `visit:source`,
 `visit:country`, `visit:device`, `visit:browser` and `visit:os`.
 The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
 or an inclusive pair of `YYYY-MM-DD` dates. The optional IANA `timezone`
-defaults to UTC. Pagination accepts a `limit` from 1 to 100 and an `offset`
-from 0 to 10,000. Filters are not yet supported; non-empty filters are rejected
-rather than silently ignored.
+defaults to UTC. Pagination accepts a `limit` from 1 to 100 and a one-based
+`page` from 1 to 10,000. Filters and custom ordering are not yet supported;
+non-empty filters and `order_by` are rejected rather than silently ignored.
 
 Example:
 
