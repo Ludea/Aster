@@ -867,7 +867,7 @@ impl PostgresStore {
             UPDATE event_ingestion_queue
             SET status = CASE WHEN attempts >= 10 THEN 'failed' ELSE 'pending' END,
                 available_at = now() + make_interval(secs =>
-                    LEAST(300, power(2, LEAST(attempts, 8))::integer)),
+                    LEAST(300, power(2, LEAST(attempts, 9))::integer)),
                 locked_at = NULL,
                 lease_token = NULL,
                 last_error = left($3, 1000)
@@ -2983,6 +2983,78 @@ mod tests {
         sqlx::query("DELETE FROM organizations WHERE id = $1")
             .bind(organization.id)
             .execute(&restarted.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
+    #[tokio::test]
+    async fn transient_ingestion_failures_exhaust_retry_budget_and_dead_letter() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Retry exhaustion {suffix}"),
+                &format!("retry-exhaustion-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Retry exhaustion", "web", "UTC")
+            .await
+            .expect("create isolated project");
+        let batch_id = store
+            .enqueue_event_batch(
+                project.id,
+                &[serde_json::json!({"event_id": Uuid::new_v4(), "event_name": "pageview"})],
+            )
+            .await
+            .expect("enqueue test batch");
+
+        for attempt in 1..=10 {
+            let batch = store
+                .claim_event_batch_for_project(Some(project.id))
+                .await
+                .expect("claim batch for retry")
+                .expect("batch should be claimable for each configured attempt");
+            assert_eq!(batch.id, batch_id);
+            assert_eq!(batch.attempts, attempt);
+
+            let exhausted = store
+                .retry_event_batch(batch.id, batch.lease_token, "simulated transient failure")
+                .await
+                .expect("record transient failure");
+            assert_eq!(exhausted, Some(attempt == 10));
+
+            if attempt < 10 {
+                sqlx::query("UPDATE event_ingestion_queue SET available_at = now() WHERE id = $1")
+                    .bind(batch_id)
+                    .execute(&store.pool)
+                    .await
+                    .expect("make the next backoff retry immediately eligible");
+            }
+        }
+
+        let terminal = sqlx::query_as::<_, (String, i32, Option<String>)>(
+            "SELECT status, attempts, last_error FROM event_ingestion_queue WHERE id = $1",
+        )
+        .bind(batch_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read terminal batch");
+        assert_eq!(terminal.0, "failed");
+        assert_eq!(terminal.1, 10);
+        assert_eq!(terminal.2.as_deref(), Some("simulated transient failure"));
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
             .await
             .expect("clean up isolated organization and queue rows");
     }
