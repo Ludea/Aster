@@ -5,6 +5,53 @@ endpoint requires a read-scoped project API key in the `Authorization: Bearer`
 header. The key identifies the project; clients cannot choose another project
 ID in the request.
 
+## Plausible-style Stats API compatibility
+
+Aster exposes an initial subset of the Plausible Stats API query contract at
+`POST /api/v2/query`. Authentication remains project-scoped: provide an Aster
+project read key in the bearer token. The required `site_id` is accepted as a
+compatibility identifier; it does not select or override the project bound to
+the bearer key.
+
+Supported metrics are `visitors`, `pageviews`, `events` and `visits`.
+Supported dimensions are `event:page`, `event:name`, `visit:source`,
+`visit:country`, `visit:device`, `visit:browser` and `visit:os`.
+The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
+or an inclusive pair of `YYYY-MM-DD` dates. The optional IANA `timezone`
+defaults to UTC. Pagination accepts a `limit` from 1 to 100 and an `offset`
+from 0 to 10,000. Filters are not yet supported; non-empty filters are rejected
+rather than silently ignored.
+
+Example:
+
+```http
+POST /api/v2/query
+Authorization: Bearer ast_live_...
+Content-Type: application/json
+
+{
+  "site_id": "www.example.com",
+  "date_range": "30d",
+  "metrics": ["visitors", "pageviews"],
+  "dimensions": ["event:page"],
+  "pagination": { "limit": 20, "offset": 0 }
+}
+```
+
+The response follows the Stats API result shape, with each row containing
+`dimensions` and `metrics` arrays in the order requested:
+
+```json
+{
+  "results": [
+    { "dimensions": ["/pricing"], "metrics": [940, 1520] }
+  ]
+}
+```
+
+This compatibility endpoint is deliberately explicit about its supported
+subset; unsupported metrics, dimensions and non-empty filters return HTTP 400.
+
 ## Date range
 
 Analytics reports accept optional `from` and `to` query parameters in
