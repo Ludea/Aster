@@ -1156,6 +1156,10 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
         "pageviews" => Some("countIf(event_name = 'pageview')"),
         "events" => Some("count()"),
         "visits" => Some("uniqCombined64If(session_id, session_id != '')"),
+        "total_revenue" => Some("sumIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')"),
+        "average_revenue" => {
+            Some("avgIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')")
+        }
         _ => None,
     }
 }
@@ -1215,6 +1219,25 @@ fn stats_session_metric_expression(metric: &str) -> Option<&'static str> {
 }
 
 const STATS_GOAL_MATCH_PREDICATE: &str = "((goal.5 = 'event' AND event_name = goal.2) OR (goal.5 = 'pageview' AND event_name = 'pageview' AND pathname = goal.3) OR (goal.5 = 'revenue' AND event_name = goal.2 AND JSONHas(properties, goal.4))) AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.6, key), JSONExtractKeys(goal.6))";
+
+fn validate_stats_revenue_query(
+    metrics: &[String],
+    dimensions: &[String],
+    has_goal_filter: bool,
+) -> Result<bool, AnalyticsError> {
+    let has_revenue_metrics = metrics
+        .iter()
+        .any(|metric| matches!(metric.as_str(), "total_revenue" | "average_revenue"));
+    if has_revenue_metrics
+        && !has_goal_filter
+        && !dimensions.iter().any(|dimension| dimension == "event:goal")
+    {
+        return Err(AnalyticsError::Invalid(
+            "total_revenue and average_revenue require an event:goal dimension or filter",
+        ));
+    }
+    Ok(has_revenue_metrics)
+}
 
 fn stats_dimension_expression(dimension: &str, property_parameter: &str) -> Option<String> {
     let expression = match dimension {
@@ -1344,16 +1367,25 @@ pub async fn stats_query(
         &request.dimensions,
         !request.filters.is_empty(),
     )?;
-    let uses_goal_dimension = request
-        .dimensions
-        .iter()
-        .any(|dimension| dimension == "event:goal")
-        || request.filters.iter().any(|filter| {
-            filter
-                .get(1)
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|dimension| dimension == "event:goal")
-        });
+    let has_goal_filter = request.filters.iter().any(|filter| {
+        filter
+            .get(1)
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|dimension| dimension == "event:goal")
+    });
+    let has_revenue_metrics =
+        validate_stats_revenue_query(&request.metrics, &request.dimensions, has_goal_filter)?;
+    if has_revenue_metrics && has_session_metrics {
+        return Err(AnalyticsError::Invalid(
+            "revenue metrics cannot be combined with session metrics",
+        ));
+    }
+    let uses_goal_dimension = has_revenue_metrics
+        || request
+            .dimensions
+            .iter()
+            .any(|dimension| dimension == "event:goal")
+        || has_goal_filter;
     if has_session_metrics && uses_goal_dimension {
         return Err(AnalyticsError::Invalid(
             "event:goal cannot be combined with session metrics",
@@ -1361,7 +1393,10 @@ pub async fn stats_query(
     }
     let mut goal_parameter_values = Vec::<(String, String)>::new();
     let goal_array_expression = if uses_goal_dimension {
-        let goals = state.postgres.list_goals(project_id).await?;
+        let mut goals = state.postgres.list_goals(project_id).await?;
+        if has_revenue_metrics {
+            goals.retain(|goal| goal.goal_type == "revenue");
+        }
         if goals.is_empty() {
             return Ok(Json(serde_json::json!({ "results": [] })));
         }
@@ -1376,6 +1411,10 @@ pub async fn stats_query(
                     ("revenue", goal.revenue_property.clone().unwrap_or_default()),
                     ("type", goal.goal_type.clone()),
                     ("filters", goal.property_filters.to_string()),
+                    (
+                        "currency",
+                        goal.currency_property.clone().unwrap_or_default(),
+                    ),
                 ];
                 let placeholders = values
                     .iter()
@@ -1402,7 +1441,7 @@ pub async fn stats_query(
                     .ok_or(AnalyticsError::Invalid("unsupported session metric"))
             } else {
                 stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
-                    "unsupported metric; use visitors, pageviews, events or visits",
+                    "unsupported metric; use visitors, pageviews, events, visits, total_revenue or average_revenue",
                 ))
             }
         })
@@ -1466,6 +1505,19 @@ pub async fn stats_query(
         }
         for (index, expression) in metric_expressions.iter().enumerate() {
             selections.push(format!("{expression} AS metric_{index}"));
+            if has_revenue_metrics
+                && matches!(
+                    request.metrics[index].as_str(),
+                    "total_revenue" | "average_revenue"
+                )
+            {
+                selections.push(format!(
+                    "uniqExactIf(JSONExtractString(properties, goal.7), goal.5 = 'revenue') AS metric_currency_count_{index}"
+                ));
+                selections.push(format!(
+                    "anyIf(JSONExtractString(properties, goal.7), goal.5 = 'revenue') AS metric_currency_{index}"
+                ));
+            }
         }
         let goal_join = goal_array_expression
             .as_deref()
@@ -1592,6 +1644,7 @@ pub async fn stats_query(
         .query_json::<serde_json::Value>(&sql, &parameters)
         .await?;
 
+    let mut revenue_currency_mismatch = vec![false; metric_expressions.len()];
     let results = rows
         .into_iter()
         .map(|row| {
@@ -1604,15 +1657,83 @@ pub async fn stats_query(
                 .collect::<Vec<_>>();
             let metrics = (0..metric_expressions.len())
                 .map(|index| {
-                    row.get(format!("metric_{index}").as_str())
+                    let value = row
+                        .get(format!("metric_{index}").as_str())
                         .cloned()
-                        .unwrap_or(serde_json::Value::Null)
+                        .unwrap_or(serde_json::Value::Null);
+                    if !matches!(
+                        request.metrics[index].as_str(),
+                        "total_revenue" | "average_revenue"
+                    ) {
+                        return value;
+                    }
+                    let currency_count = row
+                        .get(format!("metric_currency_count_{index}").as_str())
+                        .and_then(serde_json::Value::as_u64)
+                        .unwrap_or_default();
+                    if currency_count != 1 {
+                        revenue_currency_mismatch[index] |= currency_count > 1;
+                        return serde_json::Value::Null;
+                    }
+                    let amount = value.as_f64().unwrap_or_default();
+                    let currency = row
+                        .get(format!("metric_currency_{index}").as_str())
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    stats_revenue_metric_value(amount, currency)
                 })
                 .collect::<Vec<_>>();
             serde_json::json!({ "dimensions": dimensions, "metrics": metrics })
         })
         .collect::<Vec<_>>();
-    Ok(Json(serde_json::json!({ "results": results })))
+    let mut response = serde_json::json!({ "results": results });
+    let warnings = request
+        .metrics
+        .iter()
+        .enumerate()
+        .filter(|(index, metric)| {
+            matches!(metric.as_str(), "total_revenue" | "average_revenue")
+                && revenue_currency_mismatch[*index]
+        })
+        .map(|(_, metric)| {
+            (
+                metric.clone(),
+                serde_json::json!({
+                    "code": "different_currencies",
+                    "warning": "Revenue is null because matching conversions use different currencies."
+                }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>();
+    if !warnings.is_empty() {
+        response["meta"] = serde_json::json!({ "metric_warnings": warnings });
+    }
+    Ok(Json(response))
+}
+
+fn stats_revenue_metric_value(amount: f64, currency: &str) -> serde_json::Value {
+    let symbol = match currency {
+        "USD" => "$",
+        "EUR" => "€",
+        "GBP" => "£",
+        "JPY" => "¥",
+        "CAD" => "CA$",
+        "AUD" => "A$",
+        "CHF" => "CHF ",
+        _ => "",
+    };
+    let formatted = format!("{amount:.2}");
+    let long = if symbol.is_empty() {
+        format!("{currency} {formatted}").trim().to_owned()
+    } else {
+        format!("{symbol}{formatted}")
+    };
+    serde_json::json!({
+        "value": amount,
+        "currency": currency,
+        "short": long,
+        "long": long
+    })
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -4096,7 +4217,20 @@ mod tests {
         assert!(stats_metric_expression("pageviews").is_some());
         assert!(stats_metric_expression("events").is_some());
         assert!(stats_metric_expression("visits").is_some());
+        assert!(stats_metric_expression("total_revenue").is_some());
+        assert!(stats_metric_expression("average_revenue").is_some());
         assert!(stats_metric_expression("arbitrary_sql").is_none());
+        assert!(
+            validate_stats_revenue_query(
+                &["total_revenue".to_owned()],
+                &["event:goal".to_owned()],
+                false
+            )
+            .is_ok()
+        );
+        assert!(validate_stats_revenue_query(&["average_revenue".to_owned()], &[], true).is_ok());
+        assert!(validate_stats_revenue_query(&["total_revenue".to_owned()], &[], false).is_err());
+        assert!(validate_stats_revenue_query(&["visitors".to_owned()], &[], false).is_ok());
 
         assert_eq!(
             stats_dimension_expression("event:page", "property").as_deref(),

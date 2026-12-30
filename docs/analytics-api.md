@@ -13,7 +13,7 @@ project read key in the bearer token. The required `site_id` is accepted as a
 compatibility identifier; it does not select or override the project bound to
 the bearer key.
 
-Supported event metrics are `visitors`, `pageviews`, `events` and `visits`.
+Supported event metrics are `visitors`, `pageviews`, `events` and `visits`. Revenue goals also support `total_revenue` and `average_revenue`; these metrics require an `event:goal` dimension or filter. Revenue metrics only include configured revenue goals and respect each goal's event name, numeric revenue property, currency property and exact custom-property filters. A revenue metric is returned as `{value, currency, short, long}` when all matching conversions use one currency; if matching conversions contain multiple currencies, the metric is `null` and `meta.metric_warnings` explains why. No currency conversion is attempted.
 Session metrics `bounce_rate`, `visit_duration` and `views_per_visit` are
 also available. Request session metrics in a separate query; they can be
 grouped only by visit dimensions (`visit:source`,
