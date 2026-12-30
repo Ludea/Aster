@@ -143,7 +143,7 @@ Fresh installations receive the UTM columns from `clickhouse/init/001_events.sql
 
 ### Visitor and bot enrichment
 
-Aster parses the HTTP `User-Agent` header during ingestion to derive device category, browser family/version and operating-system family/version. The raw header is not stored. Known crawler user agents are classified as bots and excluded from analytics reports. Existing ClickHouse installations must apply `clickhouse/migrations/003_visitor_dimensions.sql` before deploying this version.
+Aster parses the HTTP `User-Agent` header during ingestion to derive device category, browser family/version and operating-system family/version. The raw header is not stored. Known crawler user agents are classified as bots and excluded from analytics reports. Existing ClickHouse installations must apply `clickhouse/migrations/003_visitor_dimensions.sql` before deploying this version. They must also apply `clickhouse/migrations/004_insert_deduplication.sql` once to enable the bounded insert-deduplication log required for safe retries after a lost ClickHouse acknowledgement.
 
 
 ### GeoIP configuration
