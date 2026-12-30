@@ -1160,6 +1160,37 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
     }
 }
 
+fn validate_stats_session_query(
+    metrics: &[String],
+    dimensions: &[String],
+    has_filters: bool,
+) -> Result<bool, AnalyticsError> {
+    let has_session_metrics = metrics
+        .iter()
+        .any(|metric| stats_session_metric_expression(metric).is_some());
+    if has_session_metrics
+        && (metrics
+            .iter()
+            .any(|metric| stats_session_metric_expression(metric).is_none())
+            || has_filters
+            || dimensions.iter().any(|dimension| {
+                !matches!(
+                    dimension.as_str(),
+                    "visit:source"
+                        | "visit:country"
+                        | "visit:device"
+                        | "visit:browser"
+                        | "visit:os"
+                )
+            }))
+    {
+        return Err(AnalyticsError::Invalid(
+            "bounce_rate, visit_duration and views_per_visit must be requested alone, without filters and only with visit dimensions",
+        ));
+    }
+    Ok(has_session_metrics)
+}
+
 fn stats_session_metric_expression(metric: &str) -> Option<&'static str> {
     match metric {
         "bounce_rate" => Some("if(count() = 0, 0., countIf(pageviews = 1) / count() * 100.)"),
@@ -1283,28 +1314,11 @@ pub async fn stats_query(
         return Err(AnalyticsError::Invalid("date_range cannot exceed 365 days"));
     }
 
-    let has_session_metrics = request
-        .metrics
-        .iter()
-        .any(|metric| stats_session_metric_expression(metric).is_some());
-    if has_session_metrics
-        && (request.metrics.iter().any(|metric| stats_session_metric_expression(metric).is_none())
-            || !request.filters.is_empty()
-            || request.dimensions.iter().any(|dimension| {
-                !matches!(
-                    dimension.as_str(),
-                    "visit:source"
-                        | "visit:country"
-                        | "visit:device"
-                        | "visit:browser"
-                        | "visit:os"
-                )
-            }))
-    {
-        return Err(AnalyticsError::Invalid(
-            "bounce_rate, visit_duration and views_per_visit must be requested alone, without filters and only with visit dimensions",
-        ));
-    }
+    let has_session_metrics = validate_stats_session_query(
+        &request.metrics,
+        &request.dimensions,
+        !request.filters.is_empty(),
+    )?;
     let metric_expressions = request
         .metrics
         .iter()
@@ -3966,6 +3980,38 @@ mod tests {
         assert!(stats_dimension_expression("event:page").is_some());
         assert!(stats_dimension_expression("visit:country").is_some());
         assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_supports_session_metrics_with_explicit_session_semantics() {
+        assert!(stats_session_metric_expression("bounce_rate").is_some());
+        assert!(stats_session_metric_expression("visit_duration").is_some());
+        assert!(stats_session_metric_expression("views_per_visit").is_some());
+        assert!(stats_session_metric_expression("pageviews").is_none());
+
+        let metrics = vec!["bounce_rate".to_owned(), "visit_duration".to_owned()];
+        let dimensions = vec!["visit:country".to_owned(), "visit:device".to_owned()];
+        assert_eq!(
+            validate_stats_session_query(&metrics, &dimensions, false).unwrap(),
+            true
+        );
+        assert!(
+            validate_stats_session_query(
+                &["bounce_rate".to_owned(), "pageviews".to_owned()],
+                &[],
+                false
+            )
+            .is_err()
+        );
+        assert!(validate_stats_session_query(&metrics, &dimensions, true).is_err());
+        assert!(
+            validate_stats_session_query(
+                &metrics,
+                &["event:page".to_owned()],
+                false
+            )
+            .is_err()
+        );
     }
 
     #[test]
