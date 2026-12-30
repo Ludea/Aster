@@ -1129,26 +1129,32 @@ struct StatsQueryRequest {
     filters: Vec<serde_json::Value>,
     #[serde(default)]
     pagination: Option<StatsPagination>,
+    #[serde(default)]
+    order_by: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
 struct StatsPagination {
     #[serde(default = "default_stats_limit")]
     limit: u16,
-    #[serde(default)]
-    offset: u32,
+    #[serde(default = "default_stats_page")]
+    page: u32,
 }
 
 fn default_stats_limit() -> u16 {
     100
 }
 
+fn default_stats_page() -> u32 {
+    1
+}
+
 fn stats_metric_expression(metric: &str) -> Option<&'static str> {
     match metric {
-        "visitors" => Some("uniqCombined64If(distinct_id, event_name = 'pageview')"),
+        "visitors" => Some("uniqCombined64(distinct_id)"),
         "pageviews" => Some("countIf(event_name = 'pageview')"),
         "events" => Some("count()"),
-        "visits" => Some("uniqCombined64If(session_id, event_name = 'pageview' AND session_id != '')"),
+        "visits" => Some("uniqCombined64If(session_id, session_id != '')"),
         _ => None,
     }
 }
@@ -1183,6 +1189,9 @@ pub async fn stats_query(
     }
     if !request.filters.is_empty() {
         return Err(AnalyticsError::Invalid("filters are not supported by this Stats API compatibility endpoint yet"));
+    }
+    if request.order_by.is_some() {
+        return Err(AnalyticsError::Invalid("order_by is not supported by this Stats API compatibility endpoint yet"));
     }
 
     let timezone_name = request.timezone.as_deref().unwrap_or("UTC");
@@ -1250,12 +1259,13 @@ pub async fn stats_query(
 
     let pagination = request.pagination.unwrap_or(StatsPagination {
         limit: default_stats_limit(),
-        offset: 0,
+        page: default_stats_page(),
     });
-    if !(1..=100).contains(&pagination.limit) || pagination.offset > 10_000 {
-        return Err(AnalyticsError::Invalid("pagination limit must be 1–100 and offset must not exceed 10000"));
+    if !(1..=100).contains(&pagination.limit) || pagination.page == 0 || pagination.page > 10_000 {
+        return Err(AnalyticsError::Invalid("pagination limit must be 1–100 and page must be between 1 and 10000"));
     }
-    sql.push_str(&format!(" LIMIT {} OFFSET {} FORMAT JSONEachRow", pagination.limit, pagination.offset));
+    let offset = (pagination.page - 1) * u32::from(pagination.limit);
+    sql.push_str(&format!(" LIMIT {} OFFSET {} FORMAT JSONEachRow", pagination.limit, offset));
 
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
@@ -3751,6 +3761,29 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stats_api_exposes_only_allowlisted_metrics_and_dimensions() {
+        assert!(stats_metric_expression("visitors").is_some());
+        assert!(stats_metric_expression("pageviews").is_some());
+        assert!(stats_metric_expression("events").is_some());
+        assert!(stats_metric_expression("visits").is_some());
+        assert!(stats_metric_expression("arbitrary_sql").is_none());
+
+        assert!(stats_dimension_expression("event:page").is_some());
+        assert!(stats_dimension_expression("visit:country").is_some());
+        assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_accepts_preset_and_custom_date_ranges() {
+        let preset: StatsDateRange = serde_json::from_str("\"30d\"").unwrap();
+        assert!(matches!(preset, StatsDateRange::Preset(value) if value == "30d"));
+
+        let custom: StatsDateRange =
+            serde_json::from_str("[\"2026-01-01\",\"2026-01-31\"]").unwrap();
+        assert!(matches!(custom, StatsDateRange::Custom(range) if range[0] == "2026-01-01" && range[1] == "2026-01-31"));
+    }
 
     #[test]
     fn analytics_reports_deduplicate_retried_event_rows_at_query_time() {
