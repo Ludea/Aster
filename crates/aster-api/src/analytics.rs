@@ -1163,7 +1163,7 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
 fn validate_stats_session_query(
     metrics: &[String],
     dimensions: &[String],
-    has_filters: bool,
+    _has_filters: bool,
 ) -> Result<bool, AnalyticsError> {
     let has_session_metrics = metrics
         .iter()
