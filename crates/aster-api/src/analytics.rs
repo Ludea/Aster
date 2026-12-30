@@ -20,7 +20,8 @@ session_metrics AS (
         dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds
     FROM events
     WHERE project_id = {project_id:UUID}
-  AND ({device:String} = '' OR device_type = {device:String})
+      AND device_type != 'bot'
+      AND ({device:String} = '' OR device_type = {device:String})
   AND ({browser:String} = '' OR browser = {browser:String})
   AND ({os:String} = '' OR operating_system = {os:String})
   AND ({source:String} = '' OR referrer_source = {source:String})
@@ -4349,6 +4350,21 @@ mod tests {
         };
         assert!(
             resolve_date_range(&query, NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()).is_err()
+        );
+    }
+    #[test]
+    fn summary_session_metrics_exclude_bots() {
+        let session_metrics = SUMMARY_QUERY
+            .split("session_metrics AS (")
+            .nth(1)
+            .expect("summary query contains session metrics")
+            .split("),\nsession_summary AS")
+            .next()
+            .expect("session metrics CTE has an end");
+
+        assert!(
+            session_metrics.contains("device_type != 'bot'"),
+            "session-derived KPIs must exclude bots just like the main summary"
         );
     }
 }
