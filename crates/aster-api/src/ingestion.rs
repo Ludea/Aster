@@ -511,7 +511,12 @@ async fn run_worker_loop(state: AppState) {
         // The UUID fencing token prevents an expired worker from mutating a reclaimed row.
         let mut heartbeat = tokio::time::interval(Duration::from_secs(60));
         heartbeat.tick().await; // The first interval tick is immediate.
-        let insert = state.clickhouse.insert_events(&records);
+        // Reuse the durable queue batch ID as ClickHouse's insert deduplication token.
+        // If ClickHouse committed the batch but the API lost the response, retrying this
+        // exact batch is idempotent while its token remains in the table's deduplication log.
+        let insert = state
+            .clickhouse
+            .insert_events(&records, batch.id);
         tokio::pin!(insert);
 
         let insert_result = loop {
