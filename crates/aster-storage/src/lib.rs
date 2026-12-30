@@ -613,10 +613,8 @@ impl PostgresStore {
             .execute(&mut *tx)
             .await?;
 
-        // Match the ClickHouse event retention window.
-        sqlx::query(
-            "DELETE FROM event_ingestion_dedup WHERE created_at < now() - INTERVAL '25 months'",
-        )
+        // Keep each key for at least as long as its ClickHouse row can exist.
+        sqlx::query("DELETE FROM event_ingestion_dedup WHERE expires_at <= now()")
         .execute(&mut *tx)
         .await?;
 
@@ -629,10 +627,23 @@ impl PostgresStore {
                 .and_then(|value| Uuid::parse_str(value).ok())
                 .ok_or(StorageError::InvalidEventId)?;
             let inserted = sqlx::query_scalar::<_, Uuid>(
-                "INSERT INTO event_ingestion_dedup (project_id, event_id) VALUES ($1, $2) ON CONFLICT (project_id, event_id) DO NOTHING RETURNING event_id"
+                r#"
+                INSERT INTO event_ingestion_dedup (project_id, event_id, expires_at)
+                VALUES (
+                    $1,
+                    $2,
+                    GREATEST(
+                        now(),
+                        COALESCE(($3->>'occurred_at')::timestamptz, now())
+                    ) + INTERVAL '25 months'
+                )
+                ON CONFLICT (project_id, event_id) DO NOTHING
+                RETURNING event_id
+                "#
             )
             .bind(project_id)
             .bind(event_id)
+            .bind(record)
             .fetch_optional(&mut *tx)
             .await?;
             if inserted.is_some() {
@@ -2307,6 +2318,14 @@ mod tests {
                 .expect("enqueue initial event"),
             vec![first_id]
         );
+        sqlx::query(
+            "UPDATE event_ingestion_dedup SET created_at = now() - INTERVAL '26 months', expires_at = now() + INTERVAL '1 month' WHERE project_id = $1 AND event_id = $2",
+        )
+        .bind(project.id)
+        .bind(first_id)
+        .execute(&store.pool)
+        .await
+        .expect("simulate an event retained in ClickHouse beyond 25 months since ingestion");
         assert!(
             store
                 .enqueue_event_batch_idempotent(project.id, &first_batch)
@@ -2314,6 +2333,28 @@ mod tests {
                 .expect("retry identical event")
                 .is_empty(),
             "a retried event ID must not be queued twice"
+        );
+
+        let future_id = Uuid::new_v4();
+        let future_batch = [serde_json::json!({
+            "event_id": future_id,
+            "occurred_at": "2090-01-01T00:00:00Z"
+        })];
+        store
+            .enqueue_event_batch_idempotent(project.id, &future_batch)
+            .await
+            .expect("enqueue future-dated event");
+        let future_expiry = sqlx::query_scalar::<_, chrono::DateTime<Utc>>(
+            "SELECT expires_at FROM event_ingestion_dedup WHERE project_id = $1 AND event_id = $2",
+        )
+        .bind(project.id)
+        .bind(future_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read future event idempotency expiry");
+        assert!(
+            future_expiry > "2092-01-01T00:00:00Z".parse::<chrono::DateTime<Utc>>().unwrap(),
+            "idempotency expiry must cover the event's full ClickHouse retention window"
         );
 
         let overlapping_batch = [
