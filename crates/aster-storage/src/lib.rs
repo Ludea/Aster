@@ -2986,5 +2986,4 @@ mod tests {
             .await
             .expect("clean up isolated organization and queue rows");
     }
-
 }
