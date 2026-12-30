@@ -1118,7 +1118,7 @@ enum StatsDateRange {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StatsQueryRequest {
+pub(crate) struct StatsQueryRequest {
     site_id: String,
     date_range: StatsDateRange,
     metrics: Vec<String>,
@@ -1180,19 +1180,29 @@ pub async fn stats_query(
 ) -> Result<Json<serde_json::Value>, AnalyticsError> {
     let project_id = authenticate_project(&state, &headers).await?;
     if request.site_id.trim().is_empty() || request.site_id.len() > 253 {
-        return Err(AnalyticsError::Invalid("site_id must contain 1 to 253 bytes"));
+        return Err(AnalyticsError::Invalid(
+            "site_id must contain 1 to 253 bytes",
+        ));
     }
     if request.metrics.is_empty() || request.metrics.len() > 8 {
-        return Err(AnalyticsError::Invalid("metrics must contain between 1 and 8 entries"));
+        return Err(AnalyticsError::Invalid(
+            "metrics must contain between 1 and 8 entries",
+        ));
     }
     if request.dimensions.len() > 4 {
-        return Err(AnalyticsError::Invalid("dimensions must contain at most 4 entries"));
+        return Err(AnalyticsError::Invalid(
+            "dimensions must contain at most 4 entries",
+        ));
     }
     if !request.filters.is_empty() {
-        return Err(AnalyticsError::Invalid("filters are not supported by this Stats API compatibility endpoint yet"));
+        return Err(AnalyticsError::Invalid(
+            "filters are not supported by this Stats API compatibility endpoint yet",
+        ));
     }
     if request.order_by.is_some() {
-        return Err(AnalyticsError::Invalid("order_by is not supported by this Stats API compatibility endpoint yet"));
+        return Err(AnalyticsError::Invalid(
+            "order_by is not supported by this Stats API compatibility endpoint yet",
+        ));
     }
 
     let timezone_name = request.timezone.as_deref().unwrap_or("UTC");
@@ -1219,23 +1229,38 @@ pub async fn stats_query(
                     .ok_or(AnalyticsError::Invalid("invalid current month"))?,
                 today,
             ),
-            _ => return Err(AnalyticsError::Invalid("date_range must be day, 7d, 30d, 90d, 365d, month or a [from, to] date pair")),
+            _ => {
+                return Err(AnalyticsError::Invalid(
+                    "date_range must be day, 7d, 30d, 90d, 365d, month or a [from, to] date pair",
+                ));
+            }
         },
     };
     if from > to {
-        return Err(AnalyticsError::Invalid("date_range start must be on or before its end"));
+        return Err(AnalyticsError::Invalid(
+            "date_range start must be on or before its end",
+        ));
     }
     if (to - from).num_days() > 364 {
         return Err(AnalyticsError::Invalid("date_range cannot exceed 365 days"));
     }
 
-    let metric_expressions = request.metrics.iter()
-        .map(|metric| stats_metric_expression(metric)
-            .ok_or(AnalyticsError::Invalid("unsupported metric; use visitors, pageviews, events or visits")))
+    let metric_expressions = request
+        .metrics
+        .iter()
+        .map(|metric| {
+            stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
+                "unsupported metric; use visitors, pageviews, events or visits",
+            ))
+        })
         .collect::<Result<Vec<_>, _>>()?;
-    let dimension_expressions = request.dimensions.iter()
-        .map(|dimension| stats_dimension_expression(dimension)
-            .ok_or(AnalyticsError::Invalid("unsupported dimension")))
+    let dimension_expressions = request
+        .dimensions
+        .iter()
+        .map(|dimension| {
+            stats_dimension_expression(dimension)
+                .ok_or(AnalyticsError::Invalid("unsupported dimension"))
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut selections = Vec::new();
@@ -1263,28 +1288,52 @@ pub async fn stats_query(
         page: default_stats_page(),
     });
     if !(1..=100).contains(&pagination.limit) || pagination.page == 0 || pagination.page > 10_000 {
-        return Err(AnalyticsError::Invalid("pagination limit must be 1–100 and page must be between 1 and 10000"));
+        return Err(AnalyticsError::Invalid(
+            "pagination limit must be 1–100 and page must be between 1 and 10000",
+        ));
     }
     let offset = (pagination.page - 1) * u32::from(pagination.limit);
-    sql.push_str(&format!(" LIMIT {} OFFSET {} FORMAT JSONEachRow", pagination.limit, offset));
+    sql.push_str(&format!(
+        " LIMIT {} OFFSET {} FORMAT JSONEachRow",
+        pagination.limit, offset
+    ));
 
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
-    let rows = state.clickhouse.query_json::<serde_json::Value>(
-        &sql,
-        &[("project_id", &project_id), ("from", &from), ("to", &to), ("timezone", timezone_name)],
-    ).await?;
+    let rows = state
+        .clickhouse
+        .query_json::<serde_json::Value>(
+            &sql,
+            &[
+                ("project_id", &project_id),
+                ("from", &from),
+                ("to", &to),
+                ("timezone", timezone_name),
+            ],
+        )
+        .await?;
 
-    let results = rows.into_iter().map(|row| {
-        let dimensions = (0..dimension_expressions.len())
-            .map(|index| row.get(format!("dimension_{index}").as_str()).cloned().unwrap_or(serde_json::Value::Null))
-            .collect::<Vec<_>>();
-        let metrics = (0..metric_expressions.len())
-            .map(|index| row.get(format!("metric_{index}").as_str()).cloned().unwrap_or(serde_json::Value::Null))
-            .collect::<Vec<_>>();
-        serde_json::json!({ "dimensions": dimensions, "metrics": metrics })
-    }).collect::<Vec<_>>();
+    let results = rows
+        .into_iter()
+        .map(|row| {
+            let dimensions = (0..dimension_expressions.len())
+                .map(|index| {
+                    row.get(format!("dimension_{index}").as_str())
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null)
+                })
+                .collect::<Vec<_>>();
+            let metrics = (0..metric_expressions.len())
+                .map(|index| {
+                    row.get(format!("metric_{index}").as_str())
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null)
+                })
+                .collect::<Vec<_>>();
+            serde_json::json!({ "dimensions": dimensions, "metrics": metrics })
+        })
+        .collect::<Vec<_>>();
     Ok(Json(serde_json::json!({ "results": results })))
 }
 
@@ -3798,7 +3847,9 @@ mod tests {
 
         let custom: StatsDateRange =
             serde_json::from_str("[\"2026-01-01\",\"2026-01-31\"]").unwrap();
-        assert!(matches!(custom, StatsDateRange::Custom(range) if range[0] == "2026-01-01" && range[1] == "2026-01-31"));
+        assert!(
+            matches!(custom, StatsDateRange::Custom(range) if range[0] == "2026-01-01" && range[1] == "2026-01-31")
+        );
     }
 
     #[test]
