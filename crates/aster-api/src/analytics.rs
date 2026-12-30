@@ -1214,8 +1214,11 @@ fn stats_session_metric_expression(metric: &str) -> Option<&'static str> {
     }
 }
 
+const STATS_GOAL_MATCH_PREDICATE: &str = "((goal.5 = 'event' AND event_name = goal.2) OR (goal.5 = 'pageview' AND event_name = 'pageview' AND pathname = goal.3) OR (goal.5 = 'revenue' AND event_name = goal.2 AND JSONHas(properties, goal.4))) AND arrayAll(key -> JSONExtractRaw(properties, key) = JSONExtractRaw(goal.6, key), JSONExtractKeys(goal.6))";
+
 fn stats_dimension_expression(dimension: &str, property_parameter: &str) -> Option<String> {
     let expression = match dimension {
+        "event:goal" => "goal.1".to_owned(),
         "event:page" => "pathname".to_owned(),
         "event:name" => "event_name".to_owned(),
         "visit:source" => "referrer_source".to_owned(),
@@ -1341,6 +1344,55 @@ pub async fn stats_query(
         &request.dimensions,
         !request.filters.is_empty(),
     )?;
+    let uses_goal_dimension = request
+        .dimensions
+        .iter()
+        .any(|dimension| dimension == "event:goal")
+        || request.filters.iter().any(|filter| {
+            filter
+                .get(1)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|dimension| dimension == "event:goal")
+        });
+    if has_session_metrics && uses_goal_dimension {
+        return Err(AnalyticsError::Invalid(
+            "event:goal cannot be combined with session metrics",
+        ));
+    }
+    let mut goal_parameter_values = Vec::<(String, String)>::new();
+    let goal_array_expression = if uses_goal_dimension {
+        let goals = state.postgres.list_goals(project_id).await?;
+        if goals.is_empty() {
+            return Ok(Json(serde_json::json!({ "results": [] })));
+        }
+        let tuples = goals
+            .iter()
+            .enumerate()
+            .map(|(index, goal)| {
+                let values = [
+                    ("name", goal.name.clone()),
+                    ("event", goal.event_name.clone().unwrap_or_default()),
+                    ("path", goal.pathname.clone().unwrap_or_default()),
+                    ("revenue", goal.revenue_property.clone().unwrap_or_default()),
+                    ("type", goal.goal_type.clone()),
+                    ("filters", goal.property_filters.to_string()),
+                ];
+                let placeholders = values
+                    .iter()
+                    .map(|(field, value)| {
+                        let name = format!("stats_goal_{field}_{index}");
+                        goal_parameter_values.push((name.clone(), value.clone()));
+                        format!("{{{name}:String}}")
+                    })
+                    .collect::<Vec<_>>();
+                format!("tuple({})", placeholders.join(", "))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!("ARRAY JOIN [{tuples}] AS goal"))
+    } else {
+        None
+    };
     let metric_expressions = request
         .metrics
         .iter()
@@ -1415,10 +1467,18 @@ pub async fn stats_query(
         for (index, expression) in metric_expressions.iter().enumerate() {
             selections.push(format!("{expression} AS metric_{index}"));
         }
+        let goal_join = goal_array_expression
+            .as_deref()
+            .map(|join| format!(" {join}"))
+            .unwrap_or_default();
         sql = format!(
-            "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
-            selections.join(", ")
+            "SELECT {} FROM events FINAL{} WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
+            selections.join(", "),
+            goal_join
         );
+        if uses_goal_dimension {
+            sql.push_str(&format!(" AND ({STATS_GOAL_MATCH_PREDICATE})"));
+        }
     }
     let mut filter_parameter_names = Vec::new();
     let mut filter_parameter_values = Vec::new();
@@ -1520,6 +1580,11 @@ pub async fn stats_query(
         filter_parameter_names
             .iter()
             .zip(filter_parameter_values.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
+    parameters.extend(
+        goal_parameter_values
+            .iter()
             .map(|(name, value)| (name.as_str(), value.as_str())),
     );
     let rows = state
@@ -4045,6 +4110,10 @@ mod tests {
             stats_dimension_expression("event:props:plan", "property").as_deref(),
             Some("JSONExtractString(properties, {property:String})")
         );
+        assert_eq!(
+            stats_dimension_expression("event:goal", "property").as_deref(),
+            Some("goal.1")
+        );
         assert!(stats_dimension_expression("arbitrary_sql", "property").is_none());
         assert!(stats_dimension_expression("visit:entry_page", "property").is_none());
         assert_eq!(
@@ -4360,6 +4429,10 @@ mod tests {
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(properties, key)"));
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractRaw(goal.3, key)"));
         assert!(GOAL_PROPERTY_FILTER_PREDICATE.contains("JSONExtractKeys(goal.3)"));
+        assert!(STATS_GOAL_MATCH_PREDICATE.contains("goal.5 = 'event'"));
+        assert!(STATS_GOAL_MATCH_PREDICATE.contains("goal.5 = 'pageview'"));
+        assert!(STATS_GOAL_MATCH_PREDICATE.contains("goal.5 = 'revenue'"));
+        assert!(STATS_GOAL_MATCH_PREDICATE.contains("JSONExtractKeys(goal.6)"));
     }
 
     #[test]
