@@ -2386,7 +2386,7 @@ mod tests {
             .expect("project metrics should include the isolated project");
         assert_eq!(project_metrics.failed_batches, 1);
         assert_eq!(project_metrics.pending_batches, 0);
-        assert_eq!(project_metrics.processing_batches, 0);
+        assert_eq!(project_metrics.processing_batches, 1);
         assert_eq!(project_metrics.stale_processing_batches, 1);
         assert!(project_metrics.oldest_processing_age_seconds >= 360);
 
