@@ -2174,7 +2174,7 @@ impl ClickHouseStore {
     }
 
     /// Insert a batch using ClickHouse's HTTP JSONEachRow interface.
-    pub async fn insert_events<T: Serialize>(&self, events: &[T]) -> Result<(), StorageError> {
+    pub async fn insert_events<T: Serialize>(\n        &self,\n        events: &[T],\n        deduplication_token: Uuid,\n    ) -> Result<(), StorageError> {
         if events.is_empty() {
             return Ok(());
         }
@@ -2188,7 +2188,8 @@ impl ClickHouseStore {
         let mut endpoint = self.endpoint.clone();
         endpoint
             .query_pairs_mut()
-            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow");
+            .append_pair("query", "INSERT INTO events FORMAT JSONEachRow")
+            .append_pair("insert_deduplication_token", &deduplication_token.to_string());
 
         let credentials = STANDARD.encode(format!("{}:{}", self.username, self.password));
         let request = Request::post(endpoint.as_str())
@@ -2262,11 +2263,18 @@ mod tests {
             .query_pairs_mut()
             .append_pair("query", "INSERT INTO events FORMAT JSONEachRow");
 
+        let token = Uuid::new_v4();
+        endpoint
+            .query_pairs_mut()
+            .append_pair("insert_deduplication_token", &token.to_string());
+
         let query = endpoint.query_pairs().collect::<Vec<_>>();
         assert_eq!(query[0].0, "database");
         assert_eq!(query[0].1, "aster");
         assert_eq!(query[1].0, "query");
         assert_eq!(query[1].1, "INSERT INTO events FORMAT JSONEachRow");
+        assert_eq!(query[2].0, "insert_deduplication_token");
+        assert_eq!(query[2].1, token.to_string());
     }
 
     #[test]
@@ -3123,6 +3131,33 @@ mod tests {
             )
             .await;
 
+        let retry_event_id = Uuid::new_v4();
+        let retry_token = Uuid::new_v4();
+        for ingested_at in ["2026-12-30 10:01:01.000", "2026-12-30 10:01:02.000"] {
+            let retry_row = serde_json::json!({
+                "project_id": project_id,
+                "event_id": retry_event_id,
+                "event_name": "pageview",
+                "occurred_at": occurred_at,
+                "ingested_at": ingested_at
+            });
+            let retry_insert = format!(
+                "INSERT INTO aster_events_dedup_test SETTINGS insert_deduplication_token = '{retry_token}' FORMAT JSONEachRow\n{retry_row}"
+            );
+            store
+                .query_json::<serde_json::Value>(&retry_insert, &[])
+                .await
+                .expect("retry the same ClickHouse batch with its stable deduplication token");
+        }
+        let retried_count = store
+            .query_json::<serde_json::Value>(
+                &format!(
+                    "SELECT count() AS count FROM aster_events_dedup_test WHERE project_id = toUUID('{project_id}') AND event_id = toUUID('{retry_event_id}') FORMAT JSONEachRow"
+                ),
+                &[],
+            )
+            .await;
+
         // Always resume merges before asserting query results so a failed read
         // does not leave the shared integration-test table with merges disabled.
         let resume = store
@@ -3132,7 +3167,9 @@ mod tests {
 
         let ordinary = ordinary.expect("count physical event rows");
         let deduplicated = deduplicated.expect("count replacing-merge-tree rows with FINAL");
+        let retried_count = retried_count.expect("count rows after retry with stable insert token");
         assert_eq!(ordinary[0]["count"].as_u64(), Some(2));
         assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
+        assert_eq!(retried_count[0]["count"].as_u64(), Some(1));
     }
 }
