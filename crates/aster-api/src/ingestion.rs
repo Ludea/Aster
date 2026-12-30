@@ -416,7 +416,20 @@ pub(crate) async fn replay_failed_event_batch(
     ))
 }
 
-/// ClickHouse client errors are permanent except for throttling and timeouts.\n/// Retrying schema, type, or authorization errors only delays operator visibility.\nfn is_permanent_clickhouse_rejection(error: &StorageError) -> bool {\n    matches!(error, StorageError::ClickHouseRejected { status, .. }\n        if status.is_client_error()\n            && *status != StatusCode::REQUEST_TIMEOUT\n            && *status != StatusCode::TOO_EARLY\n            && *status != StatusCode::TOO_MANY_REQUESTS)\n}\n\n/// Run a bounded pool of durable ingestion workers.
+/// ClickHouse client errors are permanent except for throttling and timeouts.
+/// Retrying schema, type, or authorization errors only delays operator visibility.
+fn is_permanent_clickhouse_rejection(error: &StorageError) -> bool {
+    matches!(
+        error,
+        StorageError::ClickHouseRejected { status, .. }
+            if status.is_client_error()
+                && *status != StatusCode::REQUEST_TIMEOUT
+                && *status != StatusCode::TOO_EARLY
+                && *status != StatusCode::TOO_MANY_REQUESTS
+    )
+}
+
+/// Run a bounded pool of durable ingestion workers.
 pub(crate) async fn run_worker(state: AppState) {
     let concurrency = std::env::var("ASTER_INGESTION_WORKER_CONCURRENCY")
         .ok()
@@ -559,7 +572,33 @@ async fn run_worker_loop(state: AppState) {
                     "ClickHouse accepted an event batch but queue acknowledgement failed"
                 ),
             },
-            Err(error) if is_permanent_clickhouse_rejection(&error) => {\n                match state\n                    .postgres\n                    .fail_event_batch(batch.id, batch.lease_token, &error.to_string())\n                    .await\n                {\n                    Ok(true) => tracing::error!(batch_id = %batch.id, project_id = %batch.project_id, attempts = batch.attempts, %error, "ClickHouse permanently rejected event batch; moved to dead-letter queue"),\n                    Ok(false) => tracing::warn!(batch_id = %batch.id, project_id = %batch.project_id, "discarded permanent ClickHouse rejection because its lease was lost"),\n                    Err(storage_error) => tracing::error!(batch_id = %batch.id, project_id = %batch.project_id, error = %storage_error, "could not dead-letter permanently rejected event batch"),\n                }\n            }\n            Err(error) => {
+            Err(error) if is_permanent_clickhouse_rejection(&error) => {
+                match state
+                    .postgres
+                    .fail_event_batch(batch.id, batch.lease_token, &error.to_string())
+                    .await
+                {
+                    Ok(true) => tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        attempts = batch.attempts,
+                        %error,
+                        "ClickHouse permanently rejected event batch; moved to dead-letter queue"
+                    ),
+                    Ok(false) => tracing::warn!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        "discarded permanent ClickHouse rejection because its lease was lost"
+                    ),
+                    Err(storage_error) => tracing::error!(
+                        batch_id = %batch.id,
+                        project_id = %batch.project_id,
+                        error = %storage_error,
+                        "could not dead-letter permanently rejected event batch"
+                    ),
+                }
+            }
+            Err(error) => {
                 match state
                     .postgres
                     .retry_event_batch(batch.id, batch.lease_token, &error.to_string())
@@ -809,6 +848,41 @@ mod tests {
             utm_campaign: None,
             utm_content: None,
             utm_term: None,
+        }
+    }
+
+    #[test]
+    fn clickhouse_permanent_client_rejections_are_not_retried() {
+        for status in [
+            StatusCode::BAD_REQUEST,
+            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ] {
+            let error = StorageError::ClickHouseRejected {
+                status,
+                body: "permanent rejection".into(),
+            };
+            assert!(is_permanent_clickhouse_rejection(&error), "{status}");
+        }
+    }
+
+    #[test]
+    fn clickhouse_transient_client_rejections_are_retried() {
+        for status in [
+            StatusCode::REQUEST_TIMEOUT,
+            StatusCode::TOO_EARLY,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ] {
+            let error = StorageError::ClickHouseRejected {
+                status,
+                body: "transient rejection".into(),
+            };
+            assert!(!is_permanent_clickhouse_rejection(&error), "{status}");
         }
     }
 
