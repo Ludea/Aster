@@ -2958,11 +2958,11 @@ mod tests {
             }),
         ];
         let insert = format!(
-            "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\\n{}",
+            "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\n{}",
             rows.iter()
                 .map(serde_json::Value::to_string)
                 .collect::<Vec<_>>()
-                .join("\\n")
+                .join("\n")
         );
         store
             .query_json::<serde_json::Value>(&insert, &[])
