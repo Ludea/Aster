@@ -760,6 +760,7 @@ impl PostgresStore {
     pub async fn list_failed_event_batches(
         &self,
         limit: i64,
+        offset: i64,
     ) -> Result<Vec<FailedEventBatch>, StorageError> {
         Ok(sqlx::query_as::<_, FailedEventBatch>(
             r#"
@@ -767,10 +768,11 @@ impl PostgresStore {
             FROM event_ingestion_queue
             WHERE status = 'failed'
             ORDER BY created_at, id
-            LIMIT $1
+            LIMIT $1 OFFSET $2
             "#,
         )
         .bind(limit.clamp(1, 100))
+        .bind(offset.clamp(0, 100_000))
         .fetch_all(&self.pool)
         .await?)
     }
@@ -2350,7 +2352,7 @@ mod tests {
         assert_eq!(project_metrics.processing_batches, 0);
 
         let failed = store
-            .list_failed_event_batches(100)
+            .list_failed_event_batches(100, 0)
             .await
             .expect("list dead-letter batches");
         let listed = failed
