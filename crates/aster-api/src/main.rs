@@ -46,7 +46,8 @@ use control_plane::{
 use geoip::GeoIpResolver;
 use ingestion::{
     AppState, import_historical_events, ingest_events, ingestion_queue_metrics,
-    list_failed_event_batches, replay_failed_event_batch, run_worker,
+    ingestion_queue_metrics_by_project, list_failed_event_batches, replay_failed_event_batch,
+    run_worker,
 };
 use ipnet::IpNet;
 use mcp::handle as mcp_handler;
@@ -226,6 +227,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/admin/ingestion/queue",
             get(ingestion_queue_metrics),
+        )
+        .route(
+            "/api/v1/admin/ingestion/projects",
+            get(ingestion_queue_metrics_by_project),
         )
         .route(
             "/api/v1/admin/ingestion/failed",

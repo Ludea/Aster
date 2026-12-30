@@ -356,6 +356,20 @@ pub(crate) async fn ingestion_queue_metrics(
     Ok(Json(state.postgres.ingestion_queue_metrics().await?))
 }
 
+/// Read queue health grouped by project for operational triage.
+pub(crate) async fn ingestion_queue_metrics_by_project(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<aster_storage::ProjectIngestionQueueMetrics>>, IngestError> {
+    let token = bearer_token(&headers).ok_or(IngestError::Unauthorized)?;
+    if state.admin_token.is_empty() || token != state.admin_token {
+        return Err(IngestError::Unauthorized);
+    }
+    Ok(Json(
+        state.postgres.ingestion_queue_metrics_by_project().await?,
+    ))
+}
+
 /// List dead-letter batches without returning their potentially sensitive event payloads.
 pub(crate) async fn list_failed_event_batches(
     State(state): State<AppState>,
