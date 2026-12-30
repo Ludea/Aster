@@ -16,9 +16,9 @@ use analytics::{
     exit_pages, file_downloads, form_submissions, funnel, funnel_comparison, goal_definitions,
     goals, journeys, list_share_links, new_returning_visitors, not_found_pages, operating_systems,
     outbound_links, properties, property_values, raw_events, realtime, regions, retention_cohorts,
-    revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, stats_query, summary,
-    time_on_page, timeseries, top_events, top_pages, top_referrers, update_goal_definition,
-    update_saved_funnel, update_saved_segment, url_query_parameters,
+    revoke_share_link, saved_funnels, saved_segments, scroll_depth, site_search, stats_query,
+    summary, time_on_page, timeseries, top_events, top_pages, top_referrers,
+    update_goal_definition, update_saved_funnel, update_saved_segment, url_query_parameters,
 };
 use anyhow::Context;
 use aster_config::Settings;
