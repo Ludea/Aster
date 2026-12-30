@@ -2924,6 +2924,7 @@ mod tests {
             .await
             .expect("clean up isolated organization and queue rows");
     }
+
     #[tokio::test]
     async fn durable_ingestion_batch_survives_postgres_store_restart() {
         let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
