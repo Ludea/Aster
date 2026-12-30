@@ -1160,6 +1160,46 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
     }
 }
 
+fn validate_stats_session_query(
+    metrics: &[String],
+    dimensions: &[String],
+    has_filters: bool,
+) -> Result<bool, AnalyticsError> {
+    let has_session_metrics = metrics
+        .iter()
+        .any(|metric| stats_session_metric_expression(metric).is_some());
+    if has_session_metrics
+        && (metrics
+            .iter()
+            .any(|metric| stats_session_metric_expression(metric).is_none())
+            || has_filters
+            || dimensions.iter().any(|dimension| {
+                !matches!(
+                    dimension.as_str(),
+                    "visit:source"
+                        | "visit:country"
+                        | "visit:device"
+                        | "visit:browser"
+                        | "visit:os"
+                )
+            }))
+    {
+        return Err(AnalyticsError::Invalid(
+            "bounce_rate, visit_duration and views_per_visit must be requested alone, without filters and only with visit dimensions",
+        ));
+    }
+    Ok(has_session_metrics)
+}
+
+fn stats_session_metric_expression(metric: &str) -> Option<&'static str> {
+    match metric {
+        "bounce_rate" => Some("if(count() = 0, 0., 100.0 * countIf(pageviews = 1) / count())"),
+        "visit_duration" => Some("avg(duration_seconds)"),
+        "views_per_visit" => Some("avg(pageviews)"),
+        _ => None,
+    }
+}
+
 fn stats_dimension_expression(dimension: &str, property_parameter: &str) -> Option<String> {
     let expression = match dimension {
         "event:page" => "pathname".to_owned(),
@@ -1282,13 +1322,23 @@ pub async fn stats_query(
         return Err(AnalyticsError::Invalid("date_range cannot exceed 365 days"));
     }
 
+    let has_session_metrics = validate_stats_session_query(
+        &request.metrics,
+        &request.dimensions,
+        !request.filters.is_empty(),
+    )?;
     let metric_expressions = request
         .metrics
         .iter()
         .map(|metric| {
-            stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
-                "unsupported metric; use visitors, pageviews, events or visits",
-            ))
+            if has_session_metrics {
+                stats_session_metric_expression(metric)
+                    .ok_or(AnalyticsError::Invalid("unsupported session metric"))
+            } else {
+                stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
+                    "unsupported metric; use visitors, pageviews, events or visits",
+                ))
+            }
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut dimension_parameter_names = Vec::new();
@@ -1310,16 +1360,46 @@ pub async fn stats_query(
         .collect::<Result<Vec<_>, AnalyticsError>>()?;
 
     let mut selections = Vec::new();
-    for (index, expression) in dimension_expressions.iter().enumerate() {
-        selections.push(format!("{expression} AS dimension_{index}"));
+    let mut sql;
+    if has_session_metrics {
+        let session_dimensions = dimension_expressions
+            .iter()
+            .enumerate()
+            .map(|(index, expression)| format!("any({expression}) AS dimension_{index}"))
+            .collect::<Vec<_>>();
+        let mut session_columns = vec!["session_id".to_owned()];
+        session_columns.extend(session_dimensions);
+        session_columns.push("count() AS pageviews".to_owned());
+        session_columns.push(
+            "dateDiff('second', min(occurred_at), max(occurred_at)) AS duration_seconds".to_owned(),
+        );
+        let dimension_columns = (0..dimension_expressions.len())
+            .map(|index| format!("dimension_{index}"))
+            .collect::<Vec<_>>();
+        selections.extend(dimension_columns.iter().cloned());
+        for (index, expression) in metric_expressions.iter().enumerate() {
+            selections.push(format!("{expression} AS metric_{index}"));
+        }
+        sql = format!(
+            "WITH session_metrics AS (SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}}) AND event_name = 'pageview' AND session_id IS NOT NULL AND session_id != '' GROUP BY session_id) SELECT {} FROM session_metrics",
+            session_columns.join(", "),
+            selections.join(", ")
+        );
+        if !dimension_columns.is_empty() {
+            sql.push_str(&format!(" GROUP BY {}", dimension_columns.join(", ")));
+        }
+    } else {
+        for (index, expression) in dimension_expressions.iter().enumerate() {
+            selections.push(format!("{expression} AS dimension_{index}"));
+        }
+        for (index, expression) in metric_expressions.iter().enumerate() {
+            selections.push(format!("{expression} AS metric_{index}"));
+        }
+        sql = format!(
+            "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
+            selections.join(", ")
+        );
     }
-    for (index, expression) in metric_expressions.iter().enumerate() {
-        selections.push(format!("{expression} AS metric_{index}"));
-    }
-    let mut sql = format!(
-        "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
-        selections.join(", ")
-    );
     let mut filter_parameter_names = Vec::new();
     let mut filter_parameter_values = Vec::new();
     for (filter_index, filter) in request.filters.iter().enumerate() {
@@ -1365,7 +1445,7 @@ pub async fn stats_query(
         )?;
         sql.push_str(&format!(" AND ({predicate})"));
     }
-    if !dimension_expressions.is_empty() {
+    if !has_session_metrics && !dimension_expressions.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
     }
     let mut ordering = vec!["metric_0 DESC".to_owned()];
@@ -3940,6 +4020,28 @@ mod tests {
                 .is_none()
         );
         assert!(stats_dimension_expression("event:props:bad\nkey", "property").is_none());
+    }
+
+    #[test]
+    fn stats_api_supports_session_metrics_with_explicit_session_semantics() {
+        assert!(stats_session_metric_expression("bounce_rate").is_some());
+        assert!(stats_session_metric_expression("visit_duration").is_some());
+        assert!(stats_session_metric_expression("views_per_visit").is_some());
+        assert!(stats_session_metric_expression("pageviews").is_none());
+
+        let metrics = vec!["bounce_rate".to_owned(), "visit_duration".to_owned()];
+        let dimensions = vec!["visit:country".to_owned(), "visit:device".to_owned()];
+        assert!(validate_stats_session_query(&metrics, &dimensions, false).unwrap());
+        assert!(
+            validate_stats_session_query(
+                &["bounce_rate".to_owned(), "pageviews".to_owned()],
+                &[],
+                false
+            )
+            .is_err()
+        );
+        assert!(validate_stats_session_query(&metrics, &dimensions, true).is_err());
+        assert!(validate_stats_session_query(&metrics, &["event:page".to_owned()], false).is_err());
     }
 
     #[test]
