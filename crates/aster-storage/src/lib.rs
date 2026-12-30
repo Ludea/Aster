@@ -2924,6 +2924,69 @@ mod tests {
             .await
             .expect("clean up isolated organization and queue rows");
     }
+
+    #[tokio::test]
+    async fn durable_ingestion_batch_survives_postgres_store_restart() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Ingestion restart {suffix}"),
+                &format!("ingestion-restart-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Restart recovery", "web", "UTC")
+            .await
+            .expect("create isolated project");
+        let event_id = Uuid::new_v4();
+        let batch_id = store
+            .enqueue_event_batch(
+                project.id,
+                &[serde_json::json!({"event_id": event_id, "event_name": "pageview"})],
+            )
+            .await
+            .expect("commit batch to durable PostgreSQL queue");
+
+        // Close the original pool to model the API process going away after
+        // acknowledging the request but before a worker writes to ClickHouse.
+        store.pool.close().await;
+
+        let restarted = PostgresStore::connect(&database_url)
+            .await
+            .expect("reconnect as a fresh API process");
+        let recovered = restarted
+            .claim_event_batch_for_project(Some(project.id))
+            .await
+            .expect("claim batch after restart")
+            .expect("acknowledged batch must remain available after restart");
+
+        assert_eq!(recovered.id, batch_id);
+        assert_eq!(recovered.project_id, project.id);
+        assert_eq!(recovered.payload[0]["event_id"], event_id.to_string());
+        assert!(
+            restarted
+                .complete_event_batch(recovered.id, recovered.lease_token)
+                .await
+                .expect("complete recovered batch"),
+            "recovered worker should own the current lease"
+        );
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&restarted.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
     #[tokio::test]
     async fn replacing_merge_tree_final_collapses_duplicate_event_rows() {
         let Ok(endpoint) = std::env::var("ASTER_TEST_CLICKHOUSE_URL") else {
