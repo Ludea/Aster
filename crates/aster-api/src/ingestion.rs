@@ -469,26 +469,25 @@ async fn run_worker_loop(state: AppState) {
             Err(error) => {
                 match state
                     .postgres
-                    .retry_event_batch(batch.id, batch.lease_token, &error.to_string())
+                    .fail_event_batch(batch.id, batch.lease_token, &error.to_string())
                     .await
                 {
-                    Ok(Some(terminal)) => tracing::error!(
+                    Ok(true) => tracing::error!(
                         batch_id = %batch.id,
                         project_id = %batch.project_id,
-                        terminal,
                         %error,
-                        "event ingestion batch payload could not be decoded"
+                        "event ingestion batch payload is permanently invalid and was dead-lettered"
                     ),
-                    Ok(None) => tracing::warn!(
+                    Ok(false) => tracing::warn!(
                         batch_id = %batch.id,
                         project_id = %batch.project_id,
-                        "discarded malformed batch retry because its lease was lost"
+                        "discarded malformed batch failure because its lease was lost"
                     ),
                     Err(storage_error) => tracing::error!(
                         batch_id = %batch.id,
                         project_id = %batch.project_id,
                         error = %storage_error,
-                        "could not schedule malformed event batch retry"
+                        "could not dead-letter malformed event batch"
                     ),
                 }
                 continue;
