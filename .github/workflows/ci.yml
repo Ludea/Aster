@@ -27,14 +27,37 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.12-alpine
+        env:
+          CLICKHOUSE_DB: aster
+          CLICKHOUSE_USER: aster
+          CLICKHOUSE_PASSWORD: aster
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --user aster --password aster --query 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
       ASTER_TEST_DATABASE_URL: postgres://aster:aster@localhost:5432/aster_test
+      ASTER_TEST_CLICKHOUSE_URL: http://localhost:8123
+      ASTER_TEST_CLICKHOUSE_USER: aster
+      ASTER_TEST_CLICKHOUSE_PASSWORD: aster
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Prepare ClickHouse deduplication test table
+        run: |
+          curl --fail --retry 30 --retry-connrefused --retry-delay 2 \
+            --user aster:aster \
+            --data-binary "CREATE TABLE IF NOT EXISTS aster_events_dedup_test (event_id UUID, project_id UUID, event_name LowCardinality(String), occurred_at DateTime64(3, 'UTC'), ingested_at DateTime64(3, 'UTC')) ENGINE = ReplacingMergeTree(ingested_at) PARTITION BY toYYYYMM(occurred_at) ORDER BY (project_id, toDate(occurred_at), event_name, occurred_at, event_id)" \
+            "http://localhost:8123/?database=aster"
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
