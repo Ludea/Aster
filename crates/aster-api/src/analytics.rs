@@ -1157,7 +1157,9 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
         "events" => Some("count()"),
         "visits" => Some("uniqCombined64If(session_id, session_id != '')"),
         "total_revenue" => Some("sumIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')"),
-        "average_revenue" => Some("avgIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')"),
+        "average_revenue" => {
+            Some("avgIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')")
+        },
         _ => None,
     }
 }
@@ -1371,18 +1373,18 @@ pub async fn stats_query(
             .and_then(serde_json::Value::as_str)
             .is_some_and(|dimension| dimension == "event:goal")
     });
-    let has_revenue_metrics = validate_stats_revenue_query(
-        &request.metrics,
-        &request.dimensions,
-        has_goal_filter,
-    )?;
+    let has_revenue_metrics =
+        validate_stats_revenue_query(&request.metrics, &request.dimensions, has_goal_filter)?;
     if has_revenue_metrics && has_session_metrics {
         return Err(AnalyticsError::Invalid(
             "revenue metrics cannot be combined with session metrics",
         ));
     }
     let uses_goal_dimension = has_revenue_metrics
-        || request.dimensions.iter().any(|dimension| dimension == "event:goal")
+        || request
+            .dimensions
+            .iter()
+            .any(|dimension| dimension == "event:goal")
         || has_goal_filter;
     if has_session_metrics && uses_goal_dimension {
         return Err(AnalyticsError::Invalid(
@@ -1409,7 +1411,10 @@ pub async fn stats_query(
                     ("revenue", goal.revenue_property.clone().unwrap_or_default()),
                     ("type", goal.goal_type.clone()),
                     ("filters", goal.property_filters.to_string()),
-                    ("currency", goal.currency_property.clone().unwrap_or_default()),
+                    (
+                        "currency",
+                        goal.currency_property.clone().unwrap_or_default(),
+                    ),
                 ];
                 let placeholders = values
                     .iter()
@@ -4215,30 +4220,17 @@ mod tests {
         assert!(stats_metric_expression("total_revenue").is_some());
         assert!(stats_metric_expression("average_revenue").is_some());
         assert!(stats_metric_expression("arbitrary_sql").is_none());
-        assert!(validate_stats_revenue_query(
-            &["total_revenue".to_owned()],
-            &["event:goal".to_owned()],
-            false
-        )
-        .is_ok());
-        assert!(validate_stats_revenue_query(
-            &["average_revenue".to_owned()],
-            &[],
-            true
-        )
-        .is_ok());
-        assert!(validate_stats_revenue_query(
-            &["total_revenue".to_owned()],
-            &[],
-            false
-        )
-        .is_err());
-        assert!(validate_stats_revenue_query(
-            &["visitors".to_owned()],
-            &[],
-            false
-        )
-        .is_ok());
+        assert!(
+            validate_stats_revenue_query(
+                &["total_revenue".to_owned()],
+                &["event:goal".to_owned()],
+                false
+            )
+            .is_ok()
+        );
+        assert!(validate_stats_revenue_query(&["average_revenue".to_owned()], &[], true).is_ok());
+        assert!(validate_stats_revenue_query(&["total_revenue".to_owned()], &[], false).is_err());
+        assert!(validate_stats_revenue_query(&["visitors".to_owned()], &[], false).is_ok());
 
         assert_eq!(
             stats_dimension_expression("event:page", "property").as_deref(),
