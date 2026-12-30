@@ -19,8 +19,12 @@ Supported dimensions are `event:page`, `event:name`, `visit:source`,
 The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
 or an inclusive pair of `YYYY-MM-DD` dates. The optional IANA `timezone`
 defaults to UTC. Pagination accepts a `limit` from 1 to 100 and a one-based
-`page` from 1 to 10,000. Filters and custom ordering are not yet supported;
-non-empty filters and `order_by` are rejected rather than silently ignored.
+`page` from 1 to 10,000. Filters support `is`, `is_not` and case-insensitive
+`contains` on the listed dimensions. Each filter has the shape
+`[operator, dimension, values]`, with 1–20 string values (maximum 200 bytes
+each) and up to 8 clauses. Clauses are combined with AND; values within a
+clause are combined with OR. Regex matching (`matches`) and custom
+`order_by` are not yet supported.
 
 Example:
 
@@ -34,6 +38,7 @@ Content-Type: application/json
   "date_range": "30d",
   "metrics": ["visitors", "pageviews"],
   "dimensions": ["event:page"],
+  "filters": [["is", "visit:country", ["FR", "BE"]], ["contains", "event:page", ["/docs"]]],
   "pagination": { "limit": 20, "page": 1 }
 }
 ```
@@ -50,7 +55,7 @@ The response follows the Stats API result shape, with each row containing
 ```
 
 This compatibility endpoint is deliberately explicit about its supported
-subset; unsupported metrics, dimensions, non-empty filters, custom ordering and unknown request fields return HTTP 400.
+subset; unsupported metrics, dimensions, filter operators, custom ordering and unknown request fields return HTTP 400.
 
 ## Date range
 

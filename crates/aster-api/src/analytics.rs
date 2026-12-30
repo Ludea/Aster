@@ -1173,6 +1173,35 @@ fn stats_dimension_expression(dimension: &str) -> Option<&'static str> {
     }
 }
 
+fn stats_filter_predicate(
+    operator: &str,
+    expression: &str,
+    placeholders: &[String],
+) -> Option<String> {
+    if placeholders.is_empty() {
+        return None;
+    }
+    match operator {
+        "is" => Some(format!("{expression} IN ({})", placeholders.join(", "))),
+        "is_not" => Some(format!(
+            "NOT ({expression} IN ({}))",
+            placeholders.join(", ")
+        )),
+        "contains" => Some(
+            placeholders
+                .iter()
+                .map(|placeholder| {
+                    format!(
+                        "positionCaseInsensitiveUTF8(toString({expression}), {placeholder}) > 0"
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" OR "),
+        ),
+        _ => None,
+    }
+}
+
 pub async fn stats_query(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1194,9 +1223,9 @@ pub async fn stats_query(
             "dimensions must contain at most 4 entries",
         ));
     }
-    if !request.filters.is_empty() {
+    if request.filters.len() > 8 {
         return Err(AnalyticsError::Invalid(
-            "filters are not supported by this Stats API compatibility endpoint yet",
+            "filters must contain at most 8 clauses",
         ));
     }
     if request.order_by.is_some() {
@@ -1274,6 +1303,46 @@ pub async fn stats_query(
         "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
         selections.join(", ")
     );
+    let mut filter_parameter_names = Vec::new();
+    let mut filter_parameter_values = Vec::new();
+    for (filter_index, filter) in request.filters.iter().enumerate() {
+        let clause = filter.as_array().ok_or(AnalyticsError::Invalid(
+            "each filter must be [operator, dimension, values]",
+        ))?;
+        if clause.len() != 3 {
+            return Err(AnalyticsError::Invalid(
+                "each filter must be [operator, dimension, values]",
+            ));
+        }
+        let operator = clause[0]
+            .as_str()
+            .ok_or(AnalyticsError::Invalid("filter operator must be a string"))?;
+        let dimension = clause[1]
+            .as_str()
+            .ok_or(AnalyticsError::Invalid("filter dimension must be a string"))?;
+        let expression = stats_dimension_expression(dimension)
+            .ok_or(AnalyticsError::Invalid("unsupported filter dimension"))?;
+        let values = clause[2]
+            .as_array()
+            .filter(|values| !values.is_empty() && values.len() <= 20)
+            .ok_or(AnalyticsError::Invalid(
+                "filter values must contain between 1 and 20 strings",
+            ))?;
+        let mut placeholders = Vec::with_capacity(values.len());
+        for (value_index, value) in values.iter().enumerate() {
+            let value = value.as_str().filter(|value| value.len() <= 200).ok_or(
+                AnalyticsError::Invalid("filter values must be strings of at most 200 bytes"),
+            )?;
+            let parameter_name = format!("stats_filter_{filter_index}_{value_index}");
+            placeholders.push(format!("{{{parameter_name}:String}}"));
+            filter_parameter_names.push(parameter_name);
+            filter_parameter_values.push(value.to_owned());
+        }
+        let predicate = stats_filter_predicate(operator, expression, &placeholders).ok_or(
+            AnalyticsError::Invalid("unsupported filter operator; use is, is_not or contains"),
+        )?;
+        sql.push_str(&format!(" AND ({predicate})"));
+    }
     if !dimension_expressions.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
     }
@@ -1301,17 +1370,21 @@ pub async fn stats_query(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
+    let mut parameters = vec![
+        ("project_id", project_id.as_str()),
+        ("from", from.as_str()),
+        ("to", to.as_str()),
+        ("timezone", timezone_name),
+    ];
+    parameters.extend(
+        filter_parameter_names
+            .iter()
+            .zip(filter_parameter_values.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
     let rows = state
         .clickhouse
-        .query_json::<serde_json::Value>(
-            &sql,
-            &[
-                ("project_id", &project_id),
-                ("from", &from),
-                ("to", &to),
-                ("timezone", timezone_name),
-            ],
-        )
+        .query_json::<serde_json::Value>(&sql, &parameters)
         .await?;
 
     let results = rows
@@ -3823,6 +3896,27 @@ mod tests {
         assert!(stats_dimension_expression("event:page").is_some());
         assert!(stats_dimension_expression("visit:country").is_some());
         assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_filter_predicates_use_only_supported_operators_and_bound_values() {
+        let values = vec!["{value_0:String}".to_owned(), "{value_1:String}".to_owned()];
+        assert_eq!(
+            stats_filter_predicate("is", "country_code", &values).as_deref(),
+            Some("country_code IN ({value_0:String}, {value_1:String})")
+        );
+        assert_eq!(
+            stats_filter_predicate("is_not", "country_code", &values).as_deref(),
+            Some("NOT (country_code IN ({value_0:String}, {value_1:String}))")
+        );
+        assert_eq!(
+            stats_filter_predicate("contains", "pathname", &values).as_deref(),
+            Some(
+                "positionCaseInsensitiveUTF8(toString(pathname), {value_0:String}) > 0 OR positionCaseInsensitiveUTF8(toString(pathname), {value_1:String}) > 0"
+            )
+        );
+        assert!(stats_filter_predicate("matches", "pathname", &values).is_none());
+        assert!(stats_filter_predicate("is", "pathname", &[]).is_none());
     }
 
     #[test]
