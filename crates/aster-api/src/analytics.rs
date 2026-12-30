@@ -1194,10 +1194,8 @@ pub async fn stats_query(
             "dimensions must contain at most 4 entries",
         ));
     }
-    if !request.filters.is_empty() {
-        return Err(AnalyticsError::Invalid(
-            "filters are not supported by this Stats API compatibility endpoint yet",
-        ));
+    if request.filters.len() > 8 {
+        return Err(AnalyticsError::Invalid("filters must contain at most 8 clauses"));
     }
     if request.order_by.is_some() {
         return Err(AnalyticsError::Invalid(
@@ -1274,6 +1272,62 @@ pub async fn stats_query(
         "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
         selections.join(", ")
     );
+    let mut filter_parameter_names = Vec::new();
+    let mut filter_parameter_values = Vec::new();
+    for (filter_index, filter) in request.filters.iter().enumerate() {
+        let clause = filter.as_array().ok_or(AnalyticsError::Invalid(
+            "each filter must be [operator, dimension, values]",
+        ))?;
+        if clause.len() != 3 {
+            return Err(AnalyticsError::Invalid(
+                "each filter must be [operator, dimension, values]",
+            ));
+        }
+        let operator = clause[0]
+            .as_str()
+            .ok_or(AnalyticsError::Invalid("filter operator must be a string"))?;
+        let dimension = clause[1]
+            .as_str()
+            .ok_or(AnalyticsError::Invalid("filter dimension must be a string"))?;
+        let expression = stats_dimension_expression(dimension)
+            .ok_or(AnalyticsError::Invalid("unsupported filter dimension"))?;
+        let values = clause[2]
+            .as_array()
+            .filter(|values| !values.is_empty() && values.len() <= 20)
+            .ok_or(AnalyticsError::Invalid(
+                "filter values must contain between 1 and 20 strings",
+            ))?;
+        let mut placeholders = Vec::with_capacity(values.len());
+        for (value_index, value) in values.iter().enumerate() {
+            let value = value
+                .as_str()
+                .filter(|value| value.len() <= 200)
+                .ok_or(AnalyticsError::Invalid(
+                    "filter values must be strings of at most 200 bytes",
+                ))?;
+            let parameter_name = format!("stats_filter_{filter_index}_{value_index}");
+            placeholders.push(format!("{{{parameter_name}:String}}"));
+            filter_parameter_names.push(parameter_name);
+            filter_parameter_values.push(value.to_owned());
+        }
+        let predicate = match operator {
+            "is" => format!("{expression} IN ({})", placeholders.join(", ")),
+            "is_not" => format!("NOT ({expression} IN ({}))", placeholders.join(", ")),
+            "contains" => placeholders
+                .iter()
+                .map(|placeholder| {
+                    format!("positionCaseInsensitiveUTF8(toString({expression}), {placeholder}) > 0")
+                })
+                .collect::<Vec<_>>()
+                .join(" OR "),
+            _ => {
+                return Err(AnalyticsError::Invalid(
+                    "unsupported filter operator; use is, is_not or contains",
+                ));
+            }
+        };
+        sql.push_str(&format!(" AND ({predicate})"));
+    }
     if !dimension_expressions.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
     }
@@ -1301,17 +1355,21 @@ pub async fn stats_query(
     let project_id = project_id.to_string();
     let from = from.format("%Y-%m-%d").to_string();
     let to = to.format("%Y-%m-%d").to_string();
+    let mut parameters = vec![
+        ("project_id", project_id.as_str()),
+        ("from", from.as_str()),
+        ("to", to.as_str()),
+        ("timezone", timezone_name),
+    ];
+    parameters.extend(
+        filter_parameter_names
+            .iter()
+            .zip(filter_parameter_values.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
     let rows = state
         .clickhouse
-        .query_json::<serde_json::Value>(
-            &sql,
-            &[
-                ("project_id", &project_id),
-                ("from", &from),
-                ("to", &to),
-                ("timezone", timezone_name),
-            ],
-        )
+        .query_json::<serde_json::Value>(&sql, &parameters)
         .await?;
 
     let results = rows
