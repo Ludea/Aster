@@ -1183,7 +1183,10 @@ fn stats_filter_predicate(
     }
     match operator {
         "is" => Some(format!("{expression} IN ({})", placeholders.join(", "))),
-        "is_not" => Some(format!("NOT ({expression} IN ({}))", placeholders.join(", "))),
+        "is_not" => Some(format!(
+            "NOT ({expression} IN ({}))",
+            placeholders.join(", ")
+        )),
         "contains" => Some(
             placeholders
                 .iter()
@@ -1335,10 +1338,9 @@ pub async fn stats_query(
             filter_parameter_names.push(parameter_name);
             filter_parameter_values.push(value.to_owned());
         }
-        let predicate = stats_filter_predicate(operator, expression, &placeholders)
-            .ok_or(AnalyticsError::Invalid(
-                "unsupported filter operator; use is, is_not or contains",
-            ))?;
+        let predicate = stats_filter_predicate(operator, expression, &placeholders).ok_or(
+            AnalyticsError::Invalid("unsupported filter operator; use is, is_not or contains"),
+        )?;
         sql.push_str(&format!(" AND ({predicate})"));
     }
     if !dimension_expressions.is_empty() {
