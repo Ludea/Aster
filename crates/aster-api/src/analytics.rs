@@ -1344,7 +1344,10 @@ pub async fn stats_query(
         &request.dimensions,
         !request.filters.is_empty(),
     )?;
-    let uses_goal_dimension = request.dimensions.iter().any(|dimension| dimension == "event:goal")
+    let uses_goal_dimension = request
+        .dimensions
+        .iter()
+        .any(|dimension| dimension == "event:goal")
         || request.filters.iter().any(|filter| {
             filter
                 .get(1)
@@ -4107,7 +4110,10 @@ mod tests {
             stats_dimension_expression("event:props:plan", "property").as_deref(),
             Some("JSONExtractString(properties, {property:String})")
         );
-        assert_eq!(stats_dimension_expression("event:goal", "property").as_deref(), Some("goal.1"));
+        assert_eq!(
+            stats_dimension_expression("event:goal", "property").as_deref(),
+            Some("goal.1")
+        );
         assert!(stats_dimension_expression("arbitrary_sql", "property").is_none());
         assert!(stats_dimension_expression("visit:entry_page", "property").is_none());
         assert_eq!(
