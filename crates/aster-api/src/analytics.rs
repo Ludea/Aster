@@ -1117,6 +1117,7 @@ enum StatsDateRange {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct StatsQueryRequest {
     site_id: String,
     date_range: StatsDateRange,
@@ -3773,6 +3774,21 @@ mod tests {
         assert!(stats_dimension_expression("event:page").is_some());
         assert!(stats_dimension_expression("visit:country").is_some());
         assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_request_defaults_to_first_page() {
+        let request: StatsQueryRequest = serde_json::from_value(serde_json::json!({
+            "site_id": "www.example.com",
+            "date_range": "30d",
+            "metrics": ["visitors", "pageviews"],
+            "dimensions": ["event:page"],
+            "pagination": { "limit": 20 }
+        }))
+        .unwrap();
+        let pagination = request.pagination.unwrap();
+        assert_eq!(pagination.limit, 20);
+        assert_eq!(pagination.page, 1);
     }
 
     #[test]
