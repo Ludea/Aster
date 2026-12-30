@@ -13,7 +13,7 @@ project read key in the bearer token. The required `site_id` is accepted as a
 compatibility identifier; it does not select or override the project bound to
 the bearer key.
 
-Supported event metrics are `visitors`, `pageviews`, `events` and `visits`. Revenue goals also support `total_revenue` and `average_revenue`; these metrics must be requested with both `event:goal` and `event:goal_currency` dimensions so values in different currencies are never combined. Revenue metrics only include configured revenue goals and respect each goal's event name, numeric revenue property, currency property and exact custom-property filters.
+Supported event metrics are `visitors`, `pageviews`, `events` and `visits`. Revenue goals also support `total_revenue` and `average_revenue`; these metrics require an `event:goal` dimension or filter. Revenue metrics only include configured revenue goals and respect each goal's event name, numeric revenue property, currency property and exact custom-property filters. A revenue metric is returned as `{value, currency, short, long}` when all matching conversions use one currency; if matching conversions contain multiple currencies, the metric is `null` and `meta.metric_warnings` explains why. No currency conversion is attempted.
 Session metrics `bounce_rate`, `visit_duration` and `views_per_visit` are
 also available. Request session metrics in a separate query; they can be
 grouped only by visit dimensions (`visit:source`,
@@ -31,7 +31,7 @@ Supported dimensions are `event:goal`, `event:page`, `event:name`, `visit:source
 `event:props:<key>` for string-valued custom event properties. Property keys
 must contain 1–128 UTF-8 bytes and must not contain control characters.
 Property keys are passed as ClickHouse query parameters, not interpolated into
-SQL. Custom properties can also be used in the supported filter operators. `event:goal` groups and filters events by the display name of configured project goals. `event:goal_currency` extracts the currency value from the currency property configured on a revenue goal (and is empty when that goal has no currency property). A goal match uses its configured event name or pageview pathname and exact custom-property filters; revenue goals additionally require the configured revenue property. The goal dimension cannot be combined with session metrics.
+SQL. Custom properties can also be used in the supported filter operators. `event:goal` groups and filters events by the display name of configured project goals. A goal match uses its configured event name or pageview pathname and exact custom-property filters; revenue goals additionally require the configured revenue property. The goal dimension cannot be combined with session metrics.
 The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
 or an inclusive pair of `YYYY-MM-DD` dates. The optional IANA `timezone`
 defaults to UTC. Pagination accepts a `limit` from 1 to 100 and a one-based
