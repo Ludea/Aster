@@ -812,6 +812,37 @@ impl PostgresStore {
         Ok(deleted.rows_affected() == 1)
     }
 
+    /// Move a permanently invalid batch to the dead-letter queue without retrying it.
+    /// The lease token fences stale workers from changing a reclaimed batch.
+    pub async fn fail_event_batch(
+        &self,
+        id: Uuid,
+        lease_token: Uuid,
+        error: &str,
+    ) -> Result<bool, StorageError> {
+        let failed = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            UPDATE event_ingestion_queue
+            SET status = 'failed',
+                available_at = now(),
+                locked_at = NULL,
+                lease_token = NULL,
+                last_error = left($3, 1000)
+            WHERE id = $1
+              AND lease_token = $2
+              AND status = 'processing'
+              AND locked_at > now() - INTERVAL '5 minutes'
+            RETURNING id
+            "#,
+        )
+        .bind(id)
+        .bind(lease_token)
+        .bind(error)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(failed.is_some())
+    }
+
     /// Retry transient failures with bounded exponential backoff; retain terminal failures.
     /// A missing result means the worker no longer owns the lease and must not mutate the row.
     pub async fn retry_event_batch(
@@ -2390,6 +2421,38 @@ mod tests {
         .await
         .expect("check completed batch");
         assert_eq!(completed_count, 0, "successful batches are removed");
+
+        let invalid_payload_id = store
+            .enqueue_event_batch(
+                project.id,
+                &[serde_json::json!({"event_id": Uuid::new_v4()})],
+            )
+            .await
+            .expect("persist malformed-payload test batch");
+        let invalid_payload_claim = store
+            .claim_event_batch_for_project(Some(project.id))
+            .await
+            .expect("claim malformed-payload test batch")
+            .expect("malformed-payload batch should be available");
+        assert!(
+            store
+                .fail_event_batch(
+                    invalid_payload_id,
+                    invalid_payload_claim.lease_token,
+                    "stored event payload is malformed",
+                )
+                .await
+                .expect("dead-letter permanently invalid payload"),
+            "the current lease must be able to fail a permanent payload"
+        );
+        let invalid_payload_state = sqlx::query_as::<_, (String, i32)>(
+            "SELECT status, attempts FROM event_ingestion_queue WHERE id = $1",
+        )
+        .bind(invalid_payload_id)
+        .fetch_one(&store.pool)
+        .await
+        .expect("read malformed-payload queue state");
+        assert_eq!(invalid_payload_state, ("failed".into(), 1));
 
         let terminal_id = store
             .enqueue_event_batch(
