@@ -2354,12 +2354,25 @@ mod tests {
         .await
         .expect("move test batch to dead-letter state");
 
+        let stale_batch_id = store
+            .enqueue_event_batch(project.id, &[serde_json::json!({"event": "stale-worker"})])
+            .await
+            .expect("persist stale-worker test batch");
+        sqlx::query(
+            "UPDATE event_ingestion_queue SET status = 'processing', locked_at = now() - INTERVAL '6 minutes', lease_token = $2 WHERE id = $1",
+        )
+        .bind(stale_batch_id)
+        .bind(Uuid::new_v4())
+        .execute(&store.pool)
+        .await
+        .expect("simulate an expired worker lease");
+
         let metrics = store
             .ingestion_queue_metrics()
             .await
             .expect("read queue metrics");
         assert!(metrics.failed_batches >= 1);
-        assert!(metrics.stale_processing_batches >= 0);
+        assert!(metrics.stale_processing_batches >= 1);
         assert!(metrics.oldest_pending_age_seconds >= 0);
         assert!(metrics.oldest_processing_age_seconds >= 0);
 
@@ -2374,8 +2387,8 @@ mod tests {
         assert_eq!(project_metrics.failed_batches, 1);
         assert_eq!(project_metrics.pending_batches, 0);
         assert_eq!(project_metrics.processing_batches, 0);
-        assert_eq!(project_metrics.stale_processing_batches, 0);
-        assert_eq!(project_metrics.oldest_processing_age_seconds, 0);
+        assert_eq!(project_metrics.stale_processing_batches, 1);
+        assert!(project_metrics.oldest_processing_age_seconds >= 360);
 
         let failed = store
             .list_failed_event_batches(100, 0)
