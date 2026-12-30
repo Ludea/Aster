@@ -15,8 +15,8 @@ the bearer key.
 
 Supported event metrics are `visitors`, `pageviews`, `events` and `visits`.
 Session metrics `bounce_rate`, `visit_duration` and `views_per_visit` are
-also available. Request session metrics in a separate query, without filters;
-they can be grouped only by visit dimensions (`visit:source`,
+also available. Request session metrics in a separate query; they can be
+grouped only by visit dimensions (`visit:source`,
 `visit:country`, `visit:device`, `visit:browser`, `visit:os`,
 `visit:entry_page` and `visit:exit_page`). Entry and exit pages are selected
 from the first and last pageview in each session, ordered by event timestamp
@@ -39,7 +39,9 @@ defaults to UTC. Pagination accepts a `limit` from 1 to 100 and a one-based
 `contains` on the listed dimensions. Each filter has the shape
 `[operator, dimension, values]`, with 1–20 string values (maximum 200 bytes
 each) and up to 8 clauses. Clauses are combined with AND; values within a
-clause are combined with OR. Regex matching (`matches`) and custom
+clause are combined with OR. For session metrics, filters first select matching
+sessions, then metrics use all pageviews in those sessions within the date range.
+Regex matching (`matches`) and custom
 `order_by` are not yet supported.
 
 Example:
