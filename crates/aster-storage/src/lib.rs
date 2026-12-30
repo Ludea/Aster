@@ -607,9 +607,7 @@ impl PostgresStore {
             .unwrap_or(100.0);
 
         let serialized = serde_json::to_value(records)?;
-        let serialized_records = serialized
-            .as_array()
-            .ok_or(StorageError::InvalidEventId)?;
+        let serialized_records = serialized.as_array().ok_or(StorageError::InvalidEventId)?;
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(781234567890123)")
             .execute(&mut *tx)
@@ -2270,8 +2268,7 @@ mod tests {
 
         let first_id = Uuid::new_v4();
         let second_id = Uuid::new_v4();
-        let first_batch =
-            [serde_json::json!({"event_id": first_id, "event_name": "pageview"})];
+        let first_batch = [serde_json::json!({"event_id": first_id, "event_name": "pageview"})];
         assert_eq!(
             store
                 .enqueue_event_batch_idempotent(project.id, &first_batch)
