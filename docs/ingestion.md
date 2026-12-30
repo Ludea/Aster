@@ -176,14 +176,19 @@ The response contains pending, processing, failed and retrying batch counts,
 plus the age in seconds of the oldest pending batch. Event payloads are never
 included in these metrics.
 
-List up to 100 dead-letter batches (metadata only):
+List dead-letter batches (metadata only), using offset pagination:
 
 ```http
-GET /api/v1/admin/ingestion/failed
+GET /api/v1/admin/ingestion/failed?limit=100&offset=0
 Authorization: Bearer $ASTER_ADMIN_TOKEN
 ```
 
-A failed batch is retained after exhausting its ten-attempt retry budget.
+- `limit`: number of rows (1–100, default 100).
+- `offset`: number of rows to skip (0–100000, default 0).
+- Results use stable `created_at, id` ordering so pages do not reorder when timestamps match.
+
+The endpoint returns at most 100 rows per request. Event payloads are never
+included. A failed batch is retained after exhausting its ten-attempt retry budget.
 Operators can explicitly put one back into the pending queue:
 
 ```http
