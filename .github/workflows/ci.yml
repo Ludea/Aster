@@ -43,7 +43,7 @@ jobs:
           --health-retries 10
     env:
       ASTER_TEST_DATABASE_URL: postgres://aster:aster@localhost:5432/aster_test
-      ASTER_TEST_CLICKHOUSE_URL: http://localhost:8123
+      ASTER_TEST_CLICKHOUSE_URL: http://localhost:8123/?database=aster
       ASTER_TEST_CLICKHOUSE_USER: aster
       ASTER_TEST_CLICKHOUSE_PASSWORD: aster
     steps:
