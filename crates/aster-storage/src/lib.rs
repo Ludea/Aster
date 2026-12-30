@@ -2969,9 +2969,8 @@ mod tests {
             .await
             .expect("insert duplicate event deliveries");
 
-        let predicate = format!(
-            "project_id = toUUID('{project_id}') AND event_id = toUUID('{event_id}')"
-        );
+        let predicate =
+            format!("project_id = toUUID('{project_id}') AND event_id = toUUID('{event_id}')");
         let ordinary = store
             .query_json::<serde_json::Value>(
                 &format!(
@@ -2994,5 +2993,4 @@ mod tests {
         assert_eq!(ordinary[0]["count"].as_u64(), Some(2));
         assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
     }
-
 }
