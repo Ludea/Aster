@@ -2978,8 +2978,7 @@ mod tests {
                 ),
                 &[],
             )
-            .await
-            .expect("count physical event rows");
+            .await;
         let deduplicated = store
             .query_json::<serde_json::Value>(
                 &format!(
@@ -2987,15 +2986,18 @@ mod tests {
                 ),
                 &[],
             )
-            .await
-            .expect("count replacing-merge-tree rows with FINAL");
+            .await;
 
+        // Always resume merges before asserting query results so a failed read
+        // does not leave the shared integration-test table with merges disabled.
+        let resume = store
+            .query_json::<serde_json::Value>("SYSTEM START MERGES aster_events_dedup_test", &[])
+            .await;
+        resume.expect("resume background merges");
+
+        let ordinary = ordinary.expect("count physical event rows");
+        let deduplicated = deduplicated.expect("count replacing-merge-tree rows with FINAL");
         assert_eq!(ordinary[0]["count"].as_u64(), Some(2));
         assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
-
-        store
-            .query_json::<serde_json::Value>("SYSTEM START MERGES aster_events_dedup_test", &[])
-            .await
-            .expect("resume background merges");
     }
 }
