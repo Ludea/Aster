@@ -419,8 +419,39 @@ pub(crate) async fn replay_failed_event_batch(
     ))
 }
 
-/// Drain durable event batches. Multiple replicas coordinate through PostgreSQL row locks.
+/// Run a bounded pool of durable ingestion workers.
 pub(crate) async fn run_worker(state: AppState) {
+    let concurrency = std::env::var("ASTER_INGESTION_WORKER_CONCURRENCY")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(1)
+        .min(64);
+
+    let mut workers = tokio::task::JoinSet::new();
+    for _ in 0..concurrency {
+        let worker_state = state.clone();
+        workers.spawn(async move {
+            run_worker_loop(worker_state).await;
+        });
+    }
+
+    // Replace a worker if it exits or panics so one faulty task does not
+    // permanently reduce ingestion capacity for this API replica.
+    while let Some(result) = workers.join_next().await {
+        match result {
+            Ok(()) => tracing::warn!("event ingestion worker exited unexpectedly"),
+            Err(error) => tracing::error!(%error, "event ingestion worker task failed"),
+        }
+        let worker_state = state.clone();
+        workers.spawn(async move {
+            run_worker_loop(worker_state).await;
+        });
+    }
+}
+
+/// Claim and persist batches until this worker task is cancelled or fails.
+async fn run_worker_loop(state: AppState) {
     use std::time::Duration;
 
     let mut ticker = tokio::time::interval(Duration::from_secs(1));
