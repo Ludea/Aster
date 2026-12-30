@@ -15,7 +15,11 @@ the bearer key.
 
 Supported metrics are `visitors`, `pageviews`, `events` and `visits`.
 Supported dimensions are `event:page`, `event:name`, `visit:source`,
-`visit:country`, `visit:device`, `visit:browser` and `visit:os`.
+`visit:country`, `visit:device`, `visit:browser`, `visit:os` and
+`event:props:<key>` for string-valued custom event properties. Property keys
+must contain 1–128 UTF-8 bytes and must not contain control characters.
+Property keys are passed as ClickHouse query parameters, not interpolated into
+SQL. Custom properties can also be used in the supported filter operators.
 The date range can be one of `day`, `7d`, `30d`, `90d`, `365d`, `month`,
 or an inclusive pair of `YYYY-MM-DD` dates. The optional IANA `timezone`
 defaults to UTC. Pagination accepts a `limit` from 1 to 100 and a one-based
@@ -37,8 +41,8 @@ Content-Type: application/json
   "site_id": "www.example.com",
   "date_range": "30d",
   "metrics": ["visitors", "pageviews"],
-  "dimensions": ["event:page"],
-  "filters": [["is", "visit:country", ["FR", "BE"]], ["contains", "event:page", ["/docs"]]],
+  "dimensions": ["event:page", "event:props:plan"],
+  "filters": [["is", "visit:country", ["FR", "BE"]], ["is", "event:props:plan", ["pro"]], ["contains", "event:page", ["/docs"]]],
   "pagination": { "limit": 20, "page": 1 }
 }
 ```
