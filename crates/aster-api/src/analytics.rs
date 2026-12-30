@@ -1172,7 +1172,6 @@ fn validate_stats_session_query(
         && (metrics
             .iter()
             .any(|metric| stats_session_metric_expression(metric).is_none())
-            || has_filters
             || dimensions.iter().any(|dimension| {
                 !matches!(
                     dimension.as_str(),
@@ -1187,7 +1186,7 @@ fn validate_stats_session_query(
             }))
     {
         return Err(AnalyticsError::Invalid(
-            "bounce_rate, visit_duration and views_per_visit must be requested alone, without filters and only with visit dimensions",
+            "bounce_rate, visit_duration and views_per_visit must be requested together and only with visit dimensions",
         ));
     }
     Ok(has_session_metrics)
@@ -1402,7 +1401,7 @@ pub async fn stats_query(
             selections.push(format!("{expression} AS metric_{index}"));
         }
         sql = format!(
-            "WITH session_metrics AS (SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}}) AND event_name = 'pageview' AND session_id IS NOT NULL AND session_id != '' GROUP BY session_id) SELECT {} FROM session_metrics",
+            "WITH matching_sessions AS (SELECT DISTINCT session_id FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}}) AND session_id IS NOT NULL AND session_id != '' __SESSION_FILTERS__), session_metrics AS (SELECT {} FROM events FINAL INNER JOIN matching_sessions USING (session_id) WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}}) AND event_name = 'pageview' AND session_id IS NOT NULL AND session_id != '' GROUP BY session_id) SELECT {} FROM session_metrics",
             session_columns.join(", "),
             selections.join(", ")
         );
@@ -1423,6 +1422,7 @@ pub async fn stats_query(
     }
     let mut filter_parameter_names = Vec::new();
     let mut filter_parameter_values = Vec::new();
+    let mut session_filter_predicates = Vec::new();
     for (filter_index, filter) in request.filters.iter().enumerate() {
         let clause = filter.as_array().ok_or(AnalyticsError::Invalid(
             "each filter must be [operator, dimension, values]",
@@ -1464,7 +1464,18 @@ pub async fn stats_query(
         let predicate = stats_filter_predicate(operator, &expression, &placeholders).ok_or(
             AnalyticsError::Invalid("unsupported filter operator; use is, is_not or contains"),
         )?;
-        sql.push_str(&format!(" AND ({predicate})"));
+        if has_session_metrics {
+            session_filter_predicates.push(format!("({predicate})"));
+        } else {
+            sql.push_str(&format!(" AND ({predicate})"));
+        }
+    }
+    if has_session_metrics {
+        let predicates = session_filter_predicates
+            .iter()
+            .map(|predicate| format!(" AND {predicate}"))
+            .collect::<String>();
+        sql = sql.replace("__SESSION_FILTERS__", &predicates);
     }
     if !has_session_metrics && !dimension_expressions.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
@@ -4076,7 +4087,7 @@ mod tests {
             )
             .is_err()
         );
-        assert!(validate_stats_session_query(&metrics, &dimensions, true).is_err());
+        assert!(validate_stats_session_query(&metrics, &dimensions, true).unwrap());
         assert!(validate_stats_session_query(&metrics, &["event:page".to_owned()], false).is_err());
     }
 
