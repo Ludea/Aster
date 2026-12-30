@@ -1160,17 +1160,25 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
     }
 }
 
-fn stats_dimension_expression(dimension: &str) -> Option<&'static str> {
-    match dimension {
-        "event:page" => Some("pathname"),
-        "event:name" => Some("event_name"),
-        "visit:source" => Some("referrer_source"),
-        "visit:country" => Some("country_code"),
-        "visit:device" => Some("device_type"),
-        "visit:browser" => Some("browser"),
-        "visit:os" => Some("operating_system"),
-        _ => None,
-    }
+fn stats_dimension_expression(dimension: &str, property_parameter: &str) -> Option<String> {
+    let expression = match dimension {
+        "event:page" => "pathname".to_owned(),
+        "event:name" => "event_name".to_owned(),
+        "visit:source" => "referrer_source".to_owned(),
+        "visit:country" => "country_code".to_owned(),
+        "visit:device" => "device_type".to_owned(),
+        "visit:browser" => "browser".to_owned(),
+        "visit:os" => "operating_system".to_owned(),
+        _ => {
+            let property = dimension.strip_prefix("event:props:")?;
+            if property.is_empty() || property.len() > 128 || property.chars().any(char::is_control)
+            {
+                return None;
+            }
+            format!("JSONExtractString(properties, {{{property_parameter}:String}})")
+        }
+    };
+    Some(expression)
 }
 
 fn stats_filter_predicate(
@@ -1283,14 +1291,23 @@ pub async fn stats_query(
             ))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let mut dimension_parameter_names = Vec::new();
+    let mut dimension_parameter_values = Vec::new();
     let dimension_expressions = request
         .dimensions
         .iter()
-        .map(|dimension| {
-            stats_dimension_expression(dimension)
-                .ok_or(AnalyticsError::Invalid("unsupported dimension"))
+        .enumerate()
+        .map(|(index, dimension)| {
+            let parameter_name = format!("stats_dimension_property_{index}");
+            let expression = stats_dimension_expression(dimension, &parameter_name)
+                .ok_or(AnalyticsError::Invalid("unsupported dimension"))?;
+            if let Some(property) = dimension.strip_prefix("event:props:") {
+                dimension_parameter_names.push(parameter_name);
+                dimension_parameter_values.push(property.to_owned());
+            }
+            Ok(expression)
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, AnalyticsError>>()?;
 
     let mut selections = Vec::new();
     for (index, expression) in dimension_expressions.iter().enumerate() {
@@ -1320,8 +1337,13 @@ pub async fn stats_query(
         let dimension = clause[1]
             .as_str()
             .ok_or(AnalyticsError::Invalid("filter dimension must be a string"))?;
-        let expression = stats_dimension_expression(dimension)
+        let property_parameter = format!("stats_filter_property_{filter_index}");
+        let expression = stats_dimension_expression(dimension, &property_parameter)
             .ok_or(AnalyticsError::Invalid("unsupported filter dimension"))?;
+        if let Some(property) = dimension.strip_prefix("event:props:") {
+            filter_parameter_names.push(property_parameter);
+            filter_parameter_values.push(property.to_owned());
+        }
         let values = clause[2]
             .as_array()
             .filter(|values| !values.is_empty() && values.len() <= 20)
@@ -1338,7 +1360,7 @@ pub async fn stats_query(
             filter_parameter_names.push(parameter_name);
             filter_parameter_values.push(value.to_owned());
         }
-        let predicate = stats_filter_predicate(operator, expression, &placeholders).ok_or(
+        let predicate = stats_filter_predicate(operator, &expression, &placeholders).ok_or(
             AnalyticsError::Invalid("unsupported filter operator; use is, is_not or contains"),
         )?;
         sql.push_str(&format!(" AND ({predicate})"));
@@ -1376,6 +1398,12 @@ pub async fn stats_query(
         ("to", to.as_str()),
         ("timezone", timezone_name),
     ];
+    parameters.extend(
+        dimension_parameter_names
+            .iter()
+            .zip(dimension_parameter_values.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
     parameters.extend(
         filter_parameter_names
             .iter()
@@ -3893,9 +3921,25 @@ mod tests {
         assert!(stats_metric_expression("visits").is_some());
         assert!(stats_metric_expression("arbitrary_sql").is_none());
 
-        assert!(stats_dimension_expression("event:page").is_some());
-        assert!(stats_dimension_expression("visit:country").is_some());
-        assert!(stats_dimension_expression("arbitrary_sql").is_none());
+        assert_eq!(
+            stats_dimension_expression("event:page", "property").as_deref(),
+            Some("pathname")
+        );
+        assert_eq!(
+            stats_dimension_expression("visit:country", "property").as_deref(),
+            Some("country_code")
+        );
+        assert_eq!(
+            stats_dimension_expression("event:props:plan", "property").as_deref(),
+            Some("JSONExtractString(properties, {property:String})")
+        );
+        assert!(stats_dimension_expression("arbitrary_sql", "property").is_none());
+        assert!(stats_dimension_expression("event:props:", "property").is_none());
+        assert!(
+            stats_dimension_expression(&format!("event:props:{}", "x".repeat(129)), "property")
+                .is_none()
+        );
+        assert!(stats_dimension_expression("event:props:bad\nkey", "property").is_none());
     }
 
     #[test]
