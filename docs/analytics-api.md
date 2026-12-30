@@ -50,7 +50,7 @@ The response follows the Stats API result shape, with each row containing
 ```
 
 This compatibility endpoint is deliberately explicit about its supported
-subset; unsupported metrics, dimensions and non-empty filters return HTTP 400.
+subset; unsupported metrics, dimensions, non-empty filters, custom ordering and unknown request fields return HTTP 400.
 
 ## Date range
 
