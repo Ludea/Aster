@@ -2958,16 +2958,11 @@ mod tests {
             }),
         ];
         store
-            .query_json::<serde_json::Value>(
-                "SYSTEM STOP MERGES aster_events_dedup_test",
-                &[],
-            )
+            .query_json::<serde_json::Value>("SYSTEM STOP MERGES aster_events_dedup_test", &[])
             .await
             .expect("stop background merges for deterministic duplicate-read assertion");
         for row in &rows {
-            let insert = format!(
-                "INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\n{row}"
-            );
+            let insert = format!("INSERT INTO aster_events_dedup_test FORMAT JSONEachRow\n{row}");
             store
                 .query_json::<serde_json::Value>(&insert, &[])
                 .await
@@ -2999,10 +2994,7 @@ mod tests {
         assert_eq!(deduplicated[0]["count"].as_u64(), Some(1));
 
         store
-            .query_json::<serde_json::Value>(
-                "SYSTEM START MERGES aster_events_dedup_test",
-                &[],
-            )
+            .query_json::<serde_json::Value>("SYSTEM START MERGES aster_events_dedup_test", &[])
             .await
             .expect("resume background merges");
     }
