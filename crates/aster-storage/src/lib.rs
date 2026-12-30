@@ -201,6 +201,8 @@ pub enum StorageError {
     OrganizationAccess(&'static str),
     #[error("event ingestion queue capacity reached")]
     QueueFull,
+    #[error("event batch contains a missing or invalid event_id")]
+    InvalidEventId,
     #[error("project ingestion rate limit exceeded; retry after {0} seconds")]
     RateLimited(u64),
     #[error("ClickHouse TLS configuration failed: {0}")]
@@ -574,6 +576,102 @@ impl PostgresStore {
         .await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    /// Enqueue only event IDs that have not previously been accepted for this project.
+    /// Deduplication and queue admission share one transaction across all API replicas.
+    pub async fn enqueue_event_batch_idempotent<T: Serialize>(
+        &self,
+        project_id: Uuid,
+        records: &[T],
+    ) -> Result<Vec<Uuid>, StorageError> {
+        let global_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING")
+            .ok().and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0).unwrap_or(100_000);
+        let project_limit = std::env::var("ASTER_INGESTION_QUEUE_MAX_PENDING_PER_PROJECT")
+            .ok().and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0).unwrap_or(10_000);
+        let rate_per_second = std::env::var("ASTER_INGESTION_RATE_LIMIT_PER_SECOND")
+            .ok().and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0).unwrap_or(10.0);
+        let burst = std::env::var("ASTER_INGESTION_RATE_LIMIT_BURST")
+            .ok().and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value >= 1.0).unwrap_or(100.0);
+
+        let serialized = serde_json::to_value(records)?;
+        let serialized_records = serialized.as_array().ok_or(StorageError::InvalidEventId)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(781234567890123)")
+            .execute(&mut *tx).await?;
+
+        // Match the ClickHouse event retention window.
+        sqlx::query("DELETE FROM event_ingestion_dedup WHERE created_at < now() - INTERVAL '25 months'")
+            .execute(&mut *tx).await?;
+
+        let mut accepted_records = Vec::with_capacity(serialized_records.len());
+        let mut accepted_ids = Vec::with_capacity(serialized_records.len());
+        for record in serialized_records {
+            let event_id = record.get("event_id")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|value| Uuid::parse_str(value).ok())
+                .ok_or(StorageError::InvalidEventId)?;
+            let inserted = sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO event_ingestion_dedup (project_id, event_id) VALUES ($1, $2) ON CONFLICT (project_id, event_id) DO NOTHING RETURNING event_id"
+            )
+            .bind(project_id).bind(event_id).fetch_optional(&mut *tx).await?;
+            if inserted.is_some() {
+                accepted_records.push(record.clone());
+                accepted_ids.push(event_id);
+            }
+        }
+
+        if accepted_records.is_empty() {
+            tx.commit().await?;
+            return Ok(accepted_ids);
+        }
+
+        let global_pending = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM event_ingestion_queue WHERE status IN ('pending', 'processing')"
+        ).fetch_one(&mut *tx).await?;
+        let project_pending = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM event_ingestion_queue WHERE project_id = $1 AND status IN ('pending', 'processing')"
+        ).bind(project_id).fetch_one(&mut *tx).await?;
+        if global_pending >= global_limit || project_pending >= project_limit {
+            return Err(StorageError::QueueFull);
+        }
+
+        let admitted = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            INSERT INTO project_ingestion_rate_limits (project_id, tokens, updated_at)
+            VALUES ($1, $2 - 1, now())
+            ON CONFLICT (project_id) DO UPDATE
+            SET tokens = GREATEST(0.0, LEAST($2, project_ingestion_rate_limits.tokens
+                + EXTRACT(EPOCH FROM (now() - project_ingestion_rate_limits.updated_at)) * $3) - 1.0),
+                updated_at = now()
+            WHERE LEAST($2, project_ingestion_rate_limits.tokens
+                + EXTRACT(EPOCH FROM (now() - project_ingestion_rate_limits.updated_at)) * $3) >= 1.0
+            RETURNING project_id
+            "#
+        ).bind(project_id).bind(burst).bind(rate_per_second)
+            .fetch_optional(&mut *tx).await?;
+        if admitted.is_none() {
+            let retry_after = sqlx::query_scalar::<_, i64>(
+                r#"
+                SELECT GREATEST(1, CEIL((1.0 - LEAST($2, tokens
+                    + EXTRACT(EPOCH FROM (now() - updated_at)) * $3)) / $3)::bigint)
+                FROM project_ingestion_rate_limits WHERE project_id = $1
+                "#
+            ).bind(project_id).bind(burst).bind(rate_per_second)
+                .fetch_one(&mut *tx).await?;
+            return Err(StorageError::RateLimited(retry_after as u64));
+        }
+
+        sqlx::query("INSERT INTO event_ingestion_queue (id, project_id, payload) VALUES ($1, $2, $3)")
+            .bind(Uuid::new_v4()).bind(project_id)
+            .bind(serde_json::Value::Array(accepted_records))
+            .execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(accepted_ids)
     }
 
     /// Claim one due batch. SKIP LOCKED allows multiple API replicas to run workers safely.
