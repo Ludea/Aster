@@ -3937,10 +3937,13 @@ mod tests {
         );
         assert!(stats_dimension_expression("arbitrary_sql", "property").is_none());
         assert!(stats_dimension_expression("event:props:", "property").is_none());
-        assert!(stats_dimension_expression(
-            &format!("event:props:{}", "x".repeat(129)),
-            "property"
-        ).is_none());
+        assert!(
+            stats_dimension_expression(
+                &format!("event:props:{}", "x".repeat(129)),
+                "property"
+            )
+            .is_none()
+        );
         assert!(stats_dimension_expression("event:props:bad\nkey", "property").is_none());
     }
 
