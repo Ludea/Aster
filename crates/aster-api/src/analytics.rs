@@ -200,7 +200,7 @@ WITH first_seen AS (
       AND ({country:String} = '' OR country_code = {country:String})
       AND ({region:String} = '' OR region = {region:String})
       AND ({city:String} = '' OR city = {city:String})
-      AND occurred_at >= toDateTime({from:Date}, {timezone:String})
+      AND occurred_at >= toStartOfWeek(toDateTime({from:Date}, {timezone:String}), 1, {timezone:String})
       AND occurred_at < toDateTime(addDays({to:Date}, 1), {timezone:String})
     GROUP BY distinct_id, activity_week
 ), cohort_periods AS (
@@ -3718,6 +3718,12 @@ mod tests {
     fn retention_cohorts_use_project_first_pageview_and_weekly_activity() {
         assert!(RETENTION_COHORTS_QUERY.contains("min(occurred_at) AS first_seen_at"));
         assert!(RETENTION_COHORTS_QUERY.contains("toStartOfWeek(first_seen_at"));
+        assert!(
+            RETENTION_COHORTS_QUERY.contains(
+                "occurred_at >= toStartOfWeek(toDateTime({from:Date}, {timezone:String}), 1, {timezone:String})"
+            ),
+            "retention period zero must include the complete first cohort week"
+        );
         assert!(RETENTION_COHORTS_QUERY.contains("arrayJoin(range(0, 13))"));
         assert!(
             RETENTION_COHORTS_QUERY
