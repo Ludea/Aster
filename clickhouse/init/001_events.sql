@@ -31,4 +31,4 @@ ENGINE = ReplacingMergeTree(ingested_at)
 PARTITION BY toYYYYMM(occurred_at)
 ORDER BY (project_id, toDate(occurred_at), event_name, occurred_at, event_id)
 TTL occurred_at + INTERVAL 25 MONTH DELETE
-SETTINGS index_granularity = 8192;
+SETTINGS index_granularity = 8192, non_replicated_deduplication_window = 10000;
