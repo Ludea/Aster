@@ -1180,7 +1180,9 @@ fn validate_stats_session_query(
                         | "visit:country"
                         | "visit:device"
                         | "visit:browser"
-                        | "visit:os" | "visit:entry_page" | "visit:exit_page"
+                        | "visit:os"
+                        | "visit:entry_page"
+                        | "visit:exit_page"
                 )
             }))
     {
