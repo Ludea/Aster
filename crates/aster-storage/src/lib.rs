@@ -2214,6 +2214,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_ingestion_workers_claim_distinct_batches() {
+        let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
+            eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
+            return;
+        };
+
+        let store = PostgresStore::connect(&database_url)
+            .await
+            .expect("connect to PostgreSQL and apply migrations");
+        let suffix = Uuid::new_v4();
+        let organization = store
+            .create_organization(
+                &format!("Concurrent ingestion {suffix}"),
+                &format!("concurrent-ingestion-{suffix}"),
+            )
+            .await
+            .expect("create isolated organization");
+        let project = store
+            .create_project(organization.id, "Concurrent workers", "web", "UTC")
+            .await
+            .expect("create isolated project");
+
+        let first_id = store
+            .enqueue_event_batch(project.id, &[serde_json::json!({"event": "first"})])
+            .await
+            .expect("enqueue first batch");
+        let second_id = store
+            .enqueue_event_batch(project.id, &[serde_json::json!({"event": "second"})])
+            .await
+            .expect("enqueue second batch");
+
+        // Run two independent pool-backed claims concurrently, as separate API replicas do.
+        let (first, second) = tokio::join!(
+            store.claim_event_batch_for_project(Some(project.id)),
+            store.claim_event_batch_for_project(Some(project.id)),
+        );
+        let first = first.expect("first worker claim should succeed").expect("first batch");
+        let second = second.expect("second worker claim should succeed").expect("second batch");
+
+        assert_ne!(first.id, second.id, "workers must never own the same batch");
+        assert!(
+            [first.id, second.id].contains(&first_id)
+                && [first.id, second.id].contains(&second_id),
+            "both queued batches should be claimed"
+        );
+        assert_ne!(first.lease_token, second.lease_token);
+
+        assert!(
+            store
+                .complete_event_batch(first.id, first.lease_token)
+                .await
+                .expect("complete first batch"),
+        );
+        assert!(
+            store
+                .complete_event_batch(second.id, second.lease_token)
+                .await
+                .expect("complete second batch"),
+        );
+
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization.id)
+            .execute(&store.pool)
+            .await
+            .expect("clean up isolated organization and queue rows");
+    }
+
+    #[tokio::test]
     async fn stale_ingestion_lease_cannot_renew_complete_or_retry_reclaimed_batch() {
         let Ok(database_url) = std::env::var("ASTER_TEST_DATABASE_URL") else {
             eprintln!("skipping PostgreSQL integration test: ASTER_TEST_DATABASE_URL is unset");
