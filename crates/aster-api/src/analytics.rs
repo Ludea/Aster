@@ -1159,7 +1159,7 @@ fn stats_metric_expression(metric: &str) -> Option<&'static str> {
         "total_revenue" => Some("sumIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')"),
         "average_revenue" => {
             Some("avgIf(JSONExtractFloat(properties, goal.4), goal.5 = 'revenue')")
-        },
+        }
         _ => None,
     }
 }
