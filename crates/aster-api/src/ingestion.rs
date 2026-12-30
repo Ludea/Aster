@@ -326,14 +326,11 @@ pub(crate) async fn ingest_events(
         })
         .collect();
 
-    let event_ids = records.iter().map(|event| event.event_id).collect();
-    let accepted = records.len();
-    if accepted > 0 {
-        state
-            .postgres
-            .enqueue_event_batch(project_id, &records)
-            .await?;
-    }
+    let event_ids = state
+        .postgres
+        .enqueue_event_batch_idempotent(project_id, &records)
+        .await?;
+    let accepted = event_ids.len();
 
     Ok((
         StatusCode::ACCEPTED,
