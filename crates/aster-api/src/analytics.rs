@@ -1221,7 +1221,9 @@ pub async fn stats_query(
         ));
     }
     if request.filters.len() > 8 {
-        return Err(AnalyticsError::Invalid("filters must contain at most 8 clauses"));
+        return Err(AnalyticsError::Invalid(
+            "filters must contain at most 8 clauses",
+        ));
     }
     if request.order_by.is_some() {
         return Err(AnalyticsError::Invalid(
@@ -1325,12 +1327,9 @@ pub async fn stats_query(
             ))?;
         let mut placeholders = Vec::with_capacity(values.len());
         for (value_index, value) in values.iter().enumerate() {
-            let value = value
-                .as_str()
-                .filter(|value| value.len() <= 200)
-                .ok_or(AnalyticsError::Invalid(
-                    "filter values must be strings of at most 200 bytes",
-                ))?;
+            let value = value.as_str().filter(|value| value.len() <= 200).ok_or(
+                AnalyticsError::Invalid("filter values must be strings of at most 200 bytes"),
+            )?;
             let parameter_name = format!("stats_filter_{filter_index}_{value_index}");
             placeholders.push(format!("{{{parameter_name}:String}}"));
             filter_parameter_names.push(parameter_name);
