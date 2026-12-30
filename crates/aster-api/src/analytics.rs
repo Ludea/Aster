@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -1108,6 +1108,234 @@ ORDER BY impressions DESC, clicks DESC, content ASC
 LIMIT {limit:UInt8} OFFSET {offset:UInt32}
 FORMAT JSONEachRow
 "#;
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum StatsDateRange {
+    Preset(String),
+    Custom([String; 2]),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StatsQueryRequest {
+    site_id: String,
+    date_range: StatsDateRange,
+    metrics: Vec<String>,
+    #[serde(default)]
+    dimensions: Vec<String>,
+    #[serde(default)]
+    timezone: Option<String>,
+    #[serde(default)]
+    filters: Vec<serde_json::Value>,
+    #[serde(default)]
+    pagination: Option<StatsPagination>,
+    #[serde(default)]
+    order_by: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StatsPagination {
+    #[serde(default = "default_stats_limit")]
+    limit: u16,
+    #[serde(default = "default_stats_page")]
+    page: u32,
+}
+
+fn default_stats_limit() -> u16 {
+    100
+}
+
+fn default_stats_page() -> u32 {
+    1
+}
+
+fn stats_metric_expression(metric: &str) -> Option<&'static str> {
+    match metric {
+        "visitors" => Some("uniqCombined64(distinct_id)"),
+        "pageviews" => Some("countIf(event_name = 'pageview')"),
+        "events" => Some("count()"),
+        "visits" => Some("uniqCombined64If(session_id, session_id != '')"),
+        _ => None,
+    }
+}
+
+fn stats_dimension_expression(dimension: &str) -> Option<&'static str> {
+    match dimension {
+        "event:page" => Some("pathname"),
+        "event:name" => Some("event_name"),
+        "visit:source" => Some("referrer_source"),
+        "visit:country" => Some("country_code"),
+        "visit:device" => Some("device_type"),
+        "visit:browser" => Some("browser"),
+        "visit:os" => Some("operating_system"),
+        _ => None,
+    }
+}
+
+pub async fn stats_query(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<StatsQueryRequest>,
+) -> Result<Json<serde_json::Value>, AnalyticsError> {
+    let project_id = authenticate_project(&state, &headers).await?;
+    if request.site_id.trim().is_empty() || request.site_id.len() > 253 {
+        return Err(AnalyticsError::Invalid(
+            "site_id must contain 1 to 253 bytes",
+        ));
+    }
+    if request.metrics.is_empty() || request.metrics.len() > 8 {
+        return Err(AnalyticsError::Invalid(
+            "metrics must contain between 1 and 8 entries",
+        ));
+    }
+    if request.dimensions.len() > 4 {
+        return Err(AnalyticsError::Invalid(
+            "dimensions must contain at most 4 entries",
+        ));
+    }
+    if !request.filters.is_empty() {
+        return Err(AnalyticsError::Invalid(
+            "filters are not supported by this Stats API compatibility endpoint yet",
+        ));
+    }
+    if request.order_by.is_some() {
+        return Err(AnalyticsError::Invalid(
+            "order_by is not supported by this Stats API compatibility endpoint yet",
+        ));
+    }
+
+    let timezone_name = request.timezone.as_deref().unwrap_or("UTC");
+    let timezone = timezone_name
+        .parse::<Tz>()
+        .map_err(|_| AnalyticsError::Invalid("timezone must be a valid IANA timezone"))?;
+    let today = Utc::now().with_timezone(&timezone).date_naive();
+    let (from, to) = match &request.date_range {
+        StatsDateRange::Custom(range) => {
+            let from = NaiveDate::parse_from_str(&range[0], "%Y-%m-%d")
+                .map_err(|_| AnalyticsError::Invalid("date_range dates must use YYYY-MM-DD"))?;
+            let to = NaiveDate::parse_from_str(&range[1], "%Y-%m-%d")
+                .map_err(|_| AnalyticsError::Invalid("date_range dates must use YYYY-MM-DD"))?;
+            (from, to)
+        }
+        StatsDateRange::Preset(preset) => match preset.as_str() {
+            "day" => (today, today),
+            "7d" => (today - Duration::days(6), today),
+            "30d" => (today - Duration::days(29), today),
+            "90d" => (today - Duration::days(89), today),
+            "365d" => (today - Duration::days(364), today),
+            "month" => (
+                NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
+                    .ok_or(AnalyticsError::Invalid("invalid current month"))?,
+                today,
+            ),
+            _ => {
+                return Err(AnalyticsError::Invalid(
+                    "date_range must be day, 7d, 30d, 90d, 365d, month or a [from, to] date pair",
+                ));
+            }
+        },
+    };
+    if from > to {
+        return Err(AnalyticsError::Invalid(
+            "date_range start must be on or before its end",
+        ));
+    }
+    if (to - from).num_days() > 364 {
+        return Err(AnalyticsError::Invalid("date_range cannot exceed 365 days"));
+    }
+
+    let metric_expressions = request
+        .metrics
+        .iter()
+        .map(|metric| {
+            stats_metric_expression(metric).ok_or(AnalyticsError::Invalid(
+                "unsupported metric; use visitors, pageviews, events or visits",
+            ))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let dimension_expressions = request
+        .dimensions
+        .iter()
+        .map(|dimension| {
+            stats_dimension_expression(dimension)
+                .ok_or(AnalyticsError::Invalid("unsupported dimension"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut selections = Vec::new();
+    for (index, expression) in dimension_expressions.iter().enumerate() {
+        selections.push(format!("{expression} AS dimension_{index}"));
+    }
+    for (index, expression) in metric_expressions.iter().enumerate() {
+        selections.push(format!("{expression} AS metric_{index}"));
+    }
+    let mut sql = format!(
+        "SELECT {} FROM events FINAL WHERE project_id = {{project_id:UUID}} AND device_type != 'bot' AND occurred_at >= toDateTime({{from:Date}}, {{timezone:String}}) AND occurred_at < toDateTime(addDays({{to:Date}}, 1), {{timezone:String}})",
+        selections.join(", ")
+    );
+    if !dimension_expressions.is_empty() {
+        sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
+    }
+    let mut ordering = vec!["metric_0 DESC".to_owned()];
+    for index in 0..dimension_expressions.len() {
+        ordering.push(format!("dimension_{index} ASC"));
+    }
+    sql.push_str(&format!(" ORDER BY {}", ordering.join(", ")));
+
+    let pagination = request.pagination.unwrap_or(StatsPagination {
+        limit: default_stats_limit(),
+        page: default_stats_page(),
+    });
+    if !(1..=100).contains(&pagination.limit) || pagination.page == 0 || pagination.page > 10_000 {
+        return Err(AnalyticsError::Invalid(
+            "pagination limit must be 1–100 and page must be between 1 and 10000",
+        ));
+    }
+    let offset = (pagination.page - 1) * u32::from(pagination.limit);
+    sql.push_str(&format!(
+        " LIMIT {} OFFSET {} FORMAT JSONEachRow",
+        pagination.limit, offset
+    ));
+
+    let project_id = project_id.to_string();
+    let from = from.format("%Y-%m-%d").to_string();
+    let to = to.format("%Y-%m-%d").to_string();
+    let rows = state
+        .clickhouse
+        .query_json::<serde_json::Value>(
+            &sql,
+            &[
+                ("project_id", &project_id),
+                ("from", &from),
+                ("to", &to),
+                ("timezone", timezone_name),
+            ],
+        )
+        .await?;
+
+    let results = rows
+        .into_iter()
+        .map(|row| {
+            let dimensions = (0..dimension_expressions.len())
+                .map(|index| {
+                    row.get(format!("dimension_{index}").as_str())
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null)
+                })
+                .collect::<Vec<_>>();
+            let metrics = (0..metric_expressions.len())
+                .map(|index| {
+                    row.get(format!("metric_{index}").as_str())
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null)
+                })
+                .collect::<Vec<_>>();
+            serde_json::json!({ "dimensions": dimensions, "metrics": metrics })
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(serde_json::json!({ "results": results })))
+}
 
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -3583,6 +3811,46 @@ pub async fn campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stats_api_exposes_only_allowlisted_metrics_and_dimensions() {
+        assert!(stats_metric_expression("visitors").is_some());
+        assert!(stats_metric_expression("pageviews").is_some());
+        assert!(stats_metric_expression("events").is_some());
+        assert!(stats_metric_expression("visits").is_some());
+        assert!(stats_metric_expression("arbitrary_sql").is_none());
+
+        assert!(stats_dimension_expression("event:page").is_some());
+        assert!(stats_dimension_expression("visit:country").is_some());
+        assert!(stats_dimension_expression("arbitrary_sql").is_none());
+    }
+
+    #[test]
+    fn stats_api_request_defaults_to_first_page() {
+        let request: StatsQueryRequest = serde_json::from_value(serde_json::json!({
+            "site_id": "www.example.com",
+            "date_range": "30d",
+            "metrics": ["visitors", "pageviews"],
+            "dimensions": ["event:page"],
+            "pagination": { "limit": 20 }
+        }))
+        .unwrap();
+        let pagination = request.pagination.unwrap();
+        assert_eq!(pagination.limit, 20);
+        assert_eq!(pagination.page, 1);
+    }
+
+    #[test]
+    fn stats_api_accepts_preset_and_custom_date_ranges() {
+        let preset: StatsDateRange = serde_json::from_str("\"30d\"").unwrap();
+        assert!(matches!(preset, StatsDateRange::Preset(value) if value == "30d"));
+
+        let custom: StatsDateRange =
+            serde_json::from_str("[\"2026-01-01\",\"2026-01-31\"]").unwrap();
+        assert!(
+            matches!(custom, StatsDateRange::Custom(range) if range[0] == "2026-01-01" && range[1] == "2026-01-31")
+        );
+    }
 
     #[test]
     fn analytics_reports_deduplicate_retried_event_rows_at_query_time() {
