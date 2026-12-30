@@ -1427,7 +1427,7 @@ pub async fn stats_query(
         )?;
         sql.push_str(&format!(" AND ({predicate})"));
     }
-    if !dimension_expressions.is_empty() {
+    if !has_session_metrics && !dimension_expressions.is_empty() {
         sql.push_str(&format!(" GROUP BY {}", dimension_expressions.join(", ")));
     }
     let mut ordering = vec!["metric_0 DESC".to_owned()];
@@ -3991,10 +3991,7 @@ mod tests {
 
         let metrics = vec!["bounce_rate".to_owned(), "visit_duration".to_owned()];
         let dimensions = vec!["visit:country".to_owned(), "visit:device".to_owned()];
-        assert_eq!(
-            validate_stats_session_query(&metrics, &dimensions, false).unwrap(),
-            true
-        );
+        assert!(validate_stats_session_query(&metrics, &dimensions, false).unwrap());
         assert!(
             validate_stats_session_query(
                 &["bounce_rate".to_owned(), "pageviews".to_owned()],
