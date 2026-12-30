@@ -132,11 +132,9 @@ The ClickHouse delivery pipeline remains at-least-once: if ClickHouse commits an
 
 Per-project ingestion is also rate-limited with a PostgreSQL-backed token bucket shared by all API replicas. Defaults are 10 accepted batches per second with a burst of 100 batches per project. Configure `ASTER_INGESTION_RATE_LIMIT_PER_SECOND` and `ASTER_INGESTION_RATE_LIMIT_BURST` consistently across replicas. A rate-limited request receives HTTP 429 and a `Retry-After` value in seconds. Queue-capacity rejection remains HTTP 503 with its own retry delay. Queue admission and token consumption share one PostgreSQL transaction, so a full queue does not consume rate-limit tokens.
 
-Operator-facing dead-letter replay/metrics and materialized aggregates remain follow-up work.
+Dead-letter replay, queue metrics, and project-level queue triage are available through the administrator endpoints below. Materialized analytics aggregates are not enabled yet. Do not add additive ClickHouse materialized views directly over `events`: delivery is at-least-once, and `ReplacingMergeTree` only collapses duplicate rows during background merges. Such views can permanently overcount retries. Until an idempotent/rebuildable rollup pipeline is implemented, analytics reports query the raw event table.
 
-The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. They can also be supplied by a custom `contextProvider`. Campaign dimensions are available through the analytics campaigns report.
-
-The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. Once observed, campaign dimensions are retained in the SDK client's in-memory session context for subsequent events in that client session. They are also available through a custom `contextProvider`.
+The JavaScript SDK reads the five standard UTM query parameters from the page URL and attaches them to events automatically. Once observed, campaign dimensions are retained in the SDK client's in-memory session context for subsequent events in that client session. A custom `contextProvider` can also supply campaign dimensions. Campaign dimensions are available through the analytics campaigns report.
 
 ### Existing ClickHouse installations
 
