@@ -34,7 +34,7 @@ Content-Type: application/json
   "date_range": "30d",
   "metrics": ["visitors", "pageviews"],
   "dimensions": ["event:page"],
-  "pagination": { "limit": 20, "offset": 0 }
+  "pagination": { "limit": 20, "page": 1 }
 }
 ```
 
